@@ -8,8 +8,8 @@ import (
 
 // InstanceCreator defines Lima instance creation operations.
 type InstanceCreator interface {
-	CreateInstance(ctx context.Context, name, templateRef string, args ...string) error
-	CloneInstance(ctx context.Context, from, name string, args ...string) error
+	CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error
+	CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error
 }
 
 // InstanceReader defines Lima instance read operations.
@@ -21,7 +21,7 @@ type InstanceReader interface {
 // InstanceUpdater defines Lima instance update operations.
 type InstanceUpdater interface {
 	RenameInstance(ctx context.Context, oldName, newName string) error
-	EditInstance(ctx context.Context, name string, args ...string) error
+	EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error
 }
 
 // InstanceDeleter defines Lima instance deletion operations.
@@ -120,11 +120,6 @@ type InfoClient interface {
 	Version(ctx context.Context) (*version.Version, error)
 }
 
-// Runner defines raw Lima CLI execution.
-type Runner interface {
-	Run(ctx context.Context, args ...string) (string, error)
-}
-
 // TemplateClient specifies the interface for template resolution.
 type TemplateClient interface {
 	ResolveTemplate(ctx context.Context, ref string) (Template, error)
@@ -147,7 +142,6 @@ type Client interface {
 	NetworkCreator
 	NetworkDeleter
 	InfoClient
-	Runner
 	TemplateClient
 }
 

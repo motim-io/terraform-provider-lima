@@ -155,6 +155,7 @@ type Ctl struct {
 	NamePrefix     string
 	DefaultTimeout string
 	Mutex          *KeyedMutex
+	Router         *ConfigRouter
 }
 
 // Run executes Limactl with the given arguments and returns stdout.

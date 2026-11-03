@@ -245,3 +245,10 @@ func ParseHostInfo(r io.Reader) (HostInfo, error) {
 
 	return info, nil
 }
+
+// CreateInstance errors.
+var (
+	// ErrCreateInstanceRequiresConfig is returned when CreateInstance is called
+	// without an InstanceConfig and a configured ConfigRouter.
+	ErrCreateInstanceRequiresConfig = errors.New("CreateInstance requires InstanceConfig")
+)

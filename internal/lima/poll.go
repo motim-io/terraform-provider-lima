@@ -8,7 +8,7 @@ import (
 
 // Default polling constants.
 const (
-	PollDefaultTimeout  = 2 * time.Minute
+	DefaultPollTimeout  = 2 * time.Minute
 	DefaultRetries      = 120
 	DefaultInitialDelay = 1 * time.Second
 	DefaultMaxDelay     = 5 * time.Second
@@ -73,7 +73,7 @@ func poll(ctx context.Context, check func(ctx context.Context) (bool, string, er
 // defaultPollConfig applies defaults and user overrides.
 func defaultPollConfig(opts []PollOption) PollConfig {
 	cfg := PollConfig{
-		Timeout:      PollDefaultTimeout,
+		Timeout:      DefaultPollTimeout,
 		MaxRetries:   DefaultRetries,
 		InitialDelay: DefaultInitialDelay,
 		MaxDelay:     DefaultMaxDelay,
