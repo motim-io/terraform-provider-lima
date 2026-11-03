@@ -26,18 +26,18 @@ type YAML interface {
 	MarshalWithOptions(v any, opts ...any) ([]byte, error)
 }
 
-// goYAML wraps goccy/go-yaml for dependency injection.
-type goYAML struct{}
+// GoYAML wraps goccy/go-yaml for dependency injection.
+type GoYAML struct{}
 
-func (g goYAML) Marshal(v any) ([]byte, error) {
+func (g GoYAML) Marshal(v any) ([]byte, error) {
 	return yaml.Marshal(v)
 }
 
-func (g goYAML) Unmarshal(data []byte, v any) error {
+func (g GoYAML) Unmarshal(data []byte, v any) error {
 	return yaml.Unmarshal(data, v)
 }
 
-func (g goYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
+func (g GoYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
 	yamlOpts := make([]yaml.EncodeOption, len(opts))
 	for i, opt := range opts {
 		yamlOpts[i] = opt.(yaml.EncodeOption)
@@ -152,7 +152,7 @@ type ConfigRouter struct {
 func NewConfigRouter(client TemplateClient, opts ...ConfigRouterOption) *ConfigRouter {
 	r := &ConfigRouter{
 		client: client,
-		yaml:   goYAML{}, // production default
+		yaml:   GoYAML{}, // production default
 	}
 
 	for _, opt := range opts {
@@ -177,44 +177,44 @@ func NewConfigRouter(client TemplateClient, opts ...ConfigRouterOption) *ConfigR
 //
 //  5. Retorna ResolvedConfig com YAML final, flags CLI e hash.
 func (r *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
-	err := r.validateInput(cfg)
+	err := r.ValidateInput(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	doc, err := r.resolveBase(ctx, cfg)
+	doc, err := r.ResolveBase(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	err = r.applyOverrides(cfg, &doc)
+	err = r.ApplyOverrides(cfg, &doc)
 	if err != nil {
 		return nil, err
 	}
 
-	if !configuresAnything(doc) {
+	if !ConfiguresAnything(doc) {
 		return nil, ErrEmptyConfig
 	}
 
-	out, err := r.marshalDeterministic(doc)
+	out, err := r.MarshalDeterministic(doc)
 	if err != nil {
 		return nil, fmt.Errorf("serialising Lima configuration: %w", err)
 	}
 
-	err = r.validateYAML(out)
+	err = r.ValidateYAML(out)
 	if err != nil {
 		return nil, err
 	}
 
 	return &ResolvedConfig{
 		YAML:  out,
-		Flags: buildFlags(cfg),
-		Hash:  hashDocument(out),
+		Flags: BuildFlags(cfg),
+		Hash:  HashDocument(out),
 	}, nil
 }
 
-// validateInput checks for configuration errors.
-func (r *ConfigRouter) validateInput(cfg InstanceConfig) error {
+// ValidateInput checks for configuration errors.
+func (r *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
 	if strings.HasPrefix(cfg.Template, "template:") && r.client == nil {
 		return ErrNoTemplateClient
 	}
@@ -222,10 +222,10 @@ func (r *ConfigRouter) validateInput(cfg InstanceConfig) error {
 	return nil
 }
 
-// resolveBase merges template and config into a single document.
+// ResolveBase merges template and config into a single document.
 // Template is the base, config overlays on top.
 // Returns an empty map when neither is provided.
-func (r *ConfigRouter) resolveBase(ctx context.Context, cfg InstanceConfig) (map[string]any, error) {
+func (r *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig) (map[string]any, error) {
 	var doc map[string]any
 
 	if cfg.Template != "" {
@@ -238,12 +238,12 @@ func (r *ConfigRouter) resolveBase(ctx context.Context, cfg InstanceConfig) (map
 	}
 
 	if cfg.Config != "" {
-		overlay, err := r.parseMapping(cfg.Config, "config")
+		overlay, err := r.ParseMapping(cfg.Config, "config")
 		if err != nil {
 			return nil, err
 		}
 
-		doc = mergeMaps(doc, overlay)
+		doc = MergeMaps(doc, overlay)
 	}
 
 	if doc == nil {
@@ -264,7 +264,7 @@ func (r *ConfigRouter) resolveTemplate(ctx context.Context, ref string) (map[str
 
 // resolveLocalTemplate reads a local template file.
 func (r *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, error) {
-	if !templateExists(path) {
+	if !TemplateExists(path) {
 		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
 	}
 
@@ -273,7 +273,7 @@ func (r *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, error)
 		return nil, fmt.Errorf("read template %q: %w", path, err)
 	}
 
-	return r.parseMapping(string(data), "template")
+	return r.ParseMapping(string(data), "template")
 }
 
 // resolveLimaTemplate resolves a Lima template reference via the client.
@@ -291,7 +291,7 @@ func (r *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string) (map
 
 	for _, img := range tmpl.Images {
 		if img.Location != "" {
-			doc["images"] = append(docImages(doc), map[string]any{
+			doc["images"] = append(DocImages(doc), map[string]any{
 				"location": img.Location,
 				"arch":     img.Arch,
 			})
@@ -301,20 +301,20 @@ func (r *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string) (map
 	return doc, nil
 }
 
-// applyOverrides merges typed fields and user overrides into the config.
-func (r *ConfigRouter) applyOverrides(cfg InstanceConfig, doc *map[string]any) error {
-	typedTree, err := r.toTypedTree(cfg)
+// ApplyOverrides merges typed fields and user overrides into the config.
+func (r *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]any) error {
+	typedTree, err := r.ToTypedTree(cfg)
 	if err != nil {
 		return fmt.Errorf("encoding typed attributes: %w", err)
 	}
 
-	*doc = mergeMaps(*doc, typedTree)
+	*doc = MergeMaps(*doc, typedTree)
 
 	return nil
 }
 
-// buildFlags produces CLI flags that limactl needs but are not represented in YAML.
-func buildFlags(cfg InstanceConfig) []string {
+// BuildFlags produces CLI flags that limactl needs but are not represented in YAML.
+func BuildFlags(cfg InstanceConfig) []string {
 	var flags []string
 
 	if cfg.Protected {
@@ -328,8 +328,8 @@ func buildFlags(cfg InstanceConfig) []string {
 	return flags
 }
 
-// parseMapping decodes a YAML document that must be a mapping.
-func (r *ConfigRouter) parseMapping(src, field string) (map[string]any, error) {
+// ParseMapping decodes a YAML document that must be a mapping.
+func (r *ConfigRouter) ParseMapping(src, field string) (map[string]any, error) {
 	var parsed any
 
 	err := r.yaml.Unmarshal([]byte(src), &parsed)
@@ -341,7 +341,7 @@ func (r *ConfigRouter) parseMapping(src, field string) (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 
-	m, ok := normalizeValue(parsed).(map[string]any)
+	m, ok := NormalizeValue(parsed).(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("%s: %w", field, ErrYAMLNotMapping)
 	}
@@ -349,12 +349,12 @@ func (r *ConfigRouter) parseMapping(src, field string) (map[string]any, error) {
 	return m, nil
 }
 
-// toTypedTree round-trips a typed InstanceConfig through YAML into a generic tree.
+// ToTypedTree round-trips a typed InstanceConfig through YAML into a generic tree.
 // Zero-valued fields are filtered out so only explicitly set attributes override
 // the template / config base.
-func (r *ConfigRouter) toTypedTree(input any) (map[string]any, error) {
+func (r *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 	if input == nil {
-		return nil, fmt.Errorf("toTypedTree: input is nil")
+		return nil, fmt.Errorf("ToTypedTree: input is nil")
 	}
 
 	marshalled, err := r.yaml.Marshal(input)
@@ -373,21 +373,21 @@ func (r *ConfigRouter) toTypedTree(input any) (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 
-	m, ok := normalizeValue(decoded).(map[string]any)
+	m, ok := NormalizeValue(decoded).(map[string]any)
 	if !ok {
 		return map[string]any{}, nil
 	}
 
-	return filterZeroValues(m), nil
+	return FilterZeroValues(m), nil
 }
 
-// filterZeroValues removes entries whose value is the zero value for its type.
+// FilterZeroValues removes entries whose value is the zero value for its type.
 // This ensures typed overlays only touch fields the user explicitly set.
-func filterZeroValues(m map[string]any) map[string]any {
+func FilterZeroValues(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 
 	for key, value := range m {
-		if !isZero(value) {
+		if !IsZero(value) {
 			out[key] = value
 		}
 	}
@@ -395,8 +395,8 @@ func filterZeroValues(m map[string]any) map[string]any {
 	return out
 }
 
-// isZero reports whether a value is the zero value for its type.
-func isZero(v any) bool {
+// IsZero reports whether a value is the zero value for its type.
+func IsZero(v any) bool {
 	switch val := v.(type) {
 	case int:
 		return val == 0
@@ -435,30 +435,30 @@ func isZero(v any) bool {
 	}
 }
 
-// normalizeValue converts any map[any]any produced by the YAML decoder into
+// NormalizeValue converts any map[any]any produced by the YAML decoder into
 // map[string]any, recursively, so merging and marshalling have one shape to
 // handle. Scalars are returned untouched: no int is coerced to string and no
 // string to bool.
-func normalizeValue(value any) any {
+func NormalizeValue(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for key, val := range typed {
-			out[key] = normalizeValue(val)
+			out[key] = NormalizeValue(val)
 		}
 
 		return out
 	case map[any]any:
 		out := make(map[string]any, len(typed))
 		for key, val := range typed {
-			out[fmt.Sprint(key)] = normalizeValue(val)
+			out[fmt.Sprint(key)] = NormalizeValue(val)
 		}
 
 		return out
 	case []any:
 		out := make([]any, len(typed))
 		for idx, val := range typed {
-			out[idx] = normalizeValue(val)
+			out[idx] = NormalizeValue(val)
 		}
 
 		return out
@@ -467,7 +467,7 @@ func normalizeValue(value any) any {
 	}
 }
 
-// mergeMaps returns a new tree with src merged over dst.
+// MergeMaps returns a new tree with src merged over dst.
 //
 // Mappings merge key by key so an override can touch one nested field without
 // discarding its siblings. Sequences are merged element-by-element when the
@@ -476,10 +476,10 @@ func normalizeValue(value any) any {
 // field the source sequence replaces the destination (no identity exists for a
 // meaningful merge). An explicit null removes the key, which is the only way to
 // unset something a template set.
-func mergeMaps(dst, src map[string]any) map[string]any {
+func MergeMaps(dst, src map[string]any) map[string]any {
 	out := make(map[string]any, len(dst)+len(src))
 	for key, value := range dst {
-		out[key] = deepCopy(value)
+		out[key] = DeepCopy(value)
 	}
 
 	for key, value := range src {
@@ -491,7 +491,7 @@ func mergeMaps(dst, src map[string]any) map[string]any {
 
 		existing, ok := out[key]
 		if !ok {
-			out[key] = deepCopy(value)
+			out[key] = DeepCopy(value)
 
 			continue
 		}
@@ -500,7 +500,7 @@ func mergeMaps(dst, src map[string]any) map[string]any {
 
 		srcMap, srcIsMap := value.(map[string]any)
 		if existingIsMap && srcIsMap {
-			out[key] = mergeMaps(existingMap, srcMap)
+			out[key] = MergeMaps(existingMap, srcMap)
 
 			continue
 		}
@@ -509,24 +509,24 @@ func mergeMaps(dst, src map[string]any) map[string]any {
 
 		srcSlice, srcIsSlice := value.([]any)
 		if existingIsSlice && srcIsSlice {
-			out[key] = mergeSlice(existingSlice, srcSlice)
+			out[key] = MergeSlice(existingSlice, srcSlice)
 
 			continue
 		}
 
-		out[key] = deepCopy(value)
+		out[key] = DeepCopy(value)
 	}
 
 	return out
 }
 
-// mergeSlice merges two slices of objects aligned by their "name" field.
+// MergeSlice merges two slices of objects aligned by their "name" field.
 //
 // Each element is expected to be a map[string]any with an optional "name" key.
 // Elements present in both slices (matched by name) are deep-merged. Elements
 // present in only one slice are preserved. When any source element has no "name"
 // field the source replaces the destination entirely (no identity for merging).
-func mergeSlice(dst, src []any) []any {
+func MergeSlice(dst, src []any) []any {
 	// Check if any source element lacks a "name" field.
 	// If so, src replaces dst (fallback — no identity for merging).
 	for _, elem := range src {
@@ -536,7 +536,7 @@ func mergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			if copied, ok := deepCopy(src).([]any); ok {
+			if copied, ok := DeepCopy(src).([]any); ok {
 				return copied
 			}
 
@@ -545,32 +545,32 @@ func mergeSlice(dst, src []any) []any {
 	}
 
 	// Build a map of source elements by name.
-	srcByName, orderedNames := buildSrcByName(src)
+	srcByName, orderedNames := BuildSrcByName(src)
 
 	// Track which src names have been matched.
 	matched := make(map[string]bool)
 
 	// Iterate over dst elements in order and merge.
-	result := mergeDstOverSrc(dst, srcByName, matched)
+	result := MergeDstOverSrc(dst, srcByName, matched)
 
 	// Append any unmatched src elements.
 	for _, name := range orderedNames {
 		if !matched[name] {
-			result = append(result, deepCopy(srcByName[name]))
+			result = append(result, DeepCopy(srcByName[name]))
 		}
 	}
 
 	return result
 }
 
-// mergeDstOverSrc iterates over dst elements, merging each with its src counterpart.
-func mergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]bool) []any {
+// MergeDstOverSrc iterates over dst elements, merging each with its src counterpart.
+func MergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]bool) []any {
 	out := make([]any, 0, len(dst))
 
 	for _, elem := range dst {
 		elemMap, isMap := elem.(map[string]any)
 		if !isMap {
-			out = append(out, deepCopy(elem))
+			out = append(out, DeepCopy(elem))
 
 			continue
 		}
@@ -581,23 +581,23 @@ func mergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]boo
 
 			srcMap, ok := srcElem.(map[string]any)
 			if !ok {
-				out = append(out, deepCopy(elem))
+				out = append(out, DeepCopy(elem))
 
 				continue
 			}
 
-			merged := mergeMaps(elemMap, srcMap)
+			merged := MergeMaps(elemMap, srcMap)
 			out = append(out, merged)
 		} else {
-			out = append(out, deepCopy(elem))
+			out = append(out, DeepCopy(elem))
 		}
 	}
 
 	return out
 }
 
-// buildSrcByName builds a name-indexed map from a slice and preserves insertion order.
-func buildSrcByName(src []any) (map[string]any, []string) {
+// BuildSrcByName builds a name-indexed map from a slice and preserves insertion order.
+func BuildSrcByName(src []any) (map[string]any, []string) {
 	srcByName := make(map[string]any)
 
 	var orderedNames []string
@@ -619,8 +619,8 @@ func buildSrcByName(src []any) (map[string]any, []string) {
 	return srcByName, orderedNames
 }
 
-// configuresAnything reports whether a rendered document sets anything at all.
-func configuresAnything(doc map[string]any) bool {
+// ConfiguresAnything reports whether a rendered document sets anything at all.
+func ConfiguresAnything(doc map[string]any) bool {
 	for _, value := range doc {
 		if value != nil {
 			return true
@@ -630,20 +630,20 @@ func configuresAnything(doc map[string]any) bool {
 	return false
 }
 
-// deepCopy creates a deep copy of a YAML tree.
-func deepCopy(input any) any {
+// DeepCopy creates a deep copy of a YAML tree.
+func DeepCopy(input any) any {
 	switch typed := input.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for key, val := range typed {
-			out[key] = deepCopy(val)
+			out[key] = DeepCopy(val)
 		}
 
 		return out
 	case []any:
 		out := make([]any, len(typed))
 		for idx, val := range typed {
-			out[idx] = deepCopy(val)
+			out[idx] = DeepCopy(val)
 		}
 
 		return out
@@ -652,9 +652,9 @@ func deepCopy(input any) any {
 	}
 }
 
-// marshalDeterministic serialises a tree with sorted keys at every level.
-func (r *ConfigRouter) marshalDeterministic(doc map[string]any) ([]byte, error) {
-	ordered := toOrdered(doc)
+// MarshalDeterministic serialises a tree with sorted keys at every level.
+func (r *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
+	ordered := ToOrdered(doc)
 
 	result, err := r.yaml.MarshalWithOptions(ordered,
 		yaml.Indent(defaultIndentSize),
@@ -667,8 +667,8 @@ func (r *ConfigRouter) marshalDeterministic(doc map[string]any) ([]byte, error) 
 	return result, nil
 }
 
-// toOrdered converts maps into yaml.MapSlice with sorted keys, recursively.
-func toOrdered(value any) any {
+// ToOrdered converts maps into yaml.MapSlice with sorted keys, recursively.
+func ToOrdered(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(typed))
@@ -680,14 +680,14 @@ func toOrdered(value any) any {
 
 		ms := make(yaml.MapSlice, 0, len(keys))
 		for _, key := range keys {
-			ms = append(ms, yaml.MapItem{Key: key, Value: toOrdered(typed[key])})
+			ms = append(ms, yaml.MapItem{Key: key, Value: ToOrdered(typed[key])})
 		}
 
 		return ms
 	case []any:
 		out := make([]any, len(typed))
 		for idx, val := range typed {
-			out[idx] = toOrdered(val)
+			out[idx] = ToOrdered(val)
 		}
 
 		return out
@@ -696,8 +696,8 @@ func toOrdered(value any) any {
 	}
 }
 
-// docImages returns the images slice from the doc, or nil if absent.
-func docImages(doc map[string]any) []any {
+// DocImages returns the images slice from the doc, or nil if absent.
+func DocImages(doc map[string]any) []any {
 	if value, ok := doc["images"]; ok {
 		if imgs, ok := value.([]any); ok {
 			return imgs
@@ -707,15 +707,15 @@ func docImages(doc map[string]any) []any {
 	return nil
 }
 
-// hashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
-func hashDocument(doc []byte) string {
+// HashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
+func HashDocument(doc []byte) string {
 	hash := sha256.Sum256(doc)
 
 	return "sha256:" + hex.EncodeToString(hash[:])
 }
 
-// validateYAML checks that the document is valid YAML and is a mapping.
-func (r *ConfigRouter) validateYAML(doc []byte) error {
+// ValidateYAML checks that the document is valid YAML and is a mapping.
+func (r *ConfigRouter) ValidateYAML(doc []byte) error {
 	var data any
 
 	err := r.yaml.Unmarshal(doc, &data)
@@ -731,8 +731,8 @@ func (r *ConfigRouter) validateYAML(doc []byte) error {
 	return nil
 }
 
-// templateExists checks if a template file or directory exists.
-func templateExists(path string) bool {
+// TemplateExists checks if a template file or directory exists.
+func TemplateExists(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil {
 		return false

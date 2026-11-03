@@ -1,4 +1,4 @@
-package lima
+package lima_test
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 // ── Resolve ──────────────────────────────────────────────────────────
@@ -17,8 +18,8 @@ func TestResolve_TemplateOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(&mockTemplateClient{})
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(&mockTemplateClient{})
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 		CPUs:     4,
 		Memory:   "4GiB",
@@ -42,8 +43,8 @@ func TestResolve_ConfigOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Config: "cpus: 8\nmemory: 8GiB",
 	}
 
@@ -61,8 +62,8 @@ func TestResolve_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(&mockTemplateClient{})
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(&mockTemplateClient{})
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 		Config:   "cpus: 16",
 		CPUs:     4,
@@ -82,18 +83,18 @@ func TestResolve_TypedOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		CPUs:        8,
 		Memory:      "8GiB",
 		Disk:        "50GiB",
-		Arch:        ArchAARCH64,
-		VMType:      InstanceTypeVZ,
+		Arch:        lima.ArchAARCH64,
+		VMType:      lima.InstanceTypeVZ,
 		Protected:   true,
 		Autostart:   true,
 		Plain:       true,
-		MountType:   MountTypeVirtioFS,
-		NetworkMode: NetworkShared,
+		MountType:   lima.MountTypeVirtioFS,
+		NetworkMode: lima.NetworkShared,
 	}
 
 	resolved, err := router.Resolve(context.Background(), cfg)
@@ -114,10 +115,10 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(&mockTemplateClient{})
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(&mockTemplateClient{})
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
-		AdditionalDisks: []AdditionalDisk{
+		AdditionalDisks: []lima.AdditionalDisk{
 			{Name: "data", Format: true, FSType: "xfs"},
 			{Name: "backup", Format: true, FSType: "ext4"},
 		},
@@ -137,12 +138,12 @@ func TestResolve_BuildFlags(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
-		Config:      "cpus: 4",
-		Protected:   true,
-		Autostart:   true,
-		Plain:       true,
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
+		Config:    "cpus: 4",
+		Protected: true,
+		Autostart: true,
+		Plain:     true,
 	}
 
 	resolved, err := router.Resolve(context.Background(), cfg)
@@ -159,8 +160,8 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 	}
 
@@ -169,7 +170,7 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 		t.Fatal("Resolve() expected error, got nil")
 	}
 
-	if err != ErrNoTemplateClient {
+	if err != lima.ErrNoTemplateClient {
 		t.Errorf("Resolve() error = %v, want ErrNoTemplateClient", err)
 	}
 }
@@ -178,15 +179,15 @@ func TestResolve_EmptyConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{}
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{}
 
 	_, err := router.Resolve(context.Background(), cfg)
 	if err == nil {
 		t.Fatal("Resolve() expected ErrEmptyConfig for empty config")
 	}
 
-	if err != ErrEmptyConfig {
+	if err != lima.ErrEmptyConfig {
 		t.Errorf("Resolve() error = %v, want ErrEmptyConfig", err)
 	}
 }
@@ -195,8 +196,8 @@ func TestResolve_InvalidConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Config: "invalid: [yaml: {{",
 	}
 
@@ -218,8 +219,8 @@ func TestResolve_LocalTemplate(t *testing.T) {
 		t.Fatalf("failed to write template: %v", err)
 	}
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Template: templatePath,
 	}
 
@@ -251,8 +252,8 @@ func TestResolve_LocalTemplate_NoReadPermission(t *testing.T) {
 		t.Fatalf("failed to chmod: %v", err)
 	}
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Template: templatePath,
 	}
 
@@ -266,8 +267,8 @@ func TestResolve_LocalTemplateNotFound(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Template: "/nonexistent/path/to/template.yaml",
 	}
 
@@ -277,7 +278,7 @@ func TestResolve_LocalTemplateNotFound(t *testing.T) {
 	}
 }
 
-// ── mergeMaps ────────────────────────────────────────────────────────
+// ── MergeMaps ────────────────────────────────────────────────────────
 
 func TestMergeMaps_ArrayMergeByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -462,7 +463,7 @@ func TestMergeMaps_ArrayMergeByName(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := mergeMaps(tt.dst, tt.src)
+			result := lima.MergeMaps(tt.dst, tt.src)
 			if len(result) != len(tt.expected) {
 				t.Errorf("expected %d keys, got %d", len(tt.expected), len(result))
 
@@ -480,22 +481,22 @@ func TestMergeMaps_ArrayMergeByName(t *testing.T) {
 	}
 }
 
-// ── resolveBase ──────────────────────────────────────────────────────
+// ── ResolveBase ──────────────────────────────────────────────────────
 
 func TestResolveBase_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{}
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{}
 
-	doc, err := router.resolveBase(context.Background(), cfg)
+	doc, err := router.ResolveBase(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolveBase() error = %v", err)
+		t.Fatalf("ResolveBase() error = %v", err)
 	}
 
 	if len(doc) != 0 {
-		t.Errorf("resolveBase() expected empty doc, got %v", doc)
+		t.Errorf("ResolveBase() expected empty doc, got %v", doc)
 	}
 }
 
@@ -503,18 +504,18 @@ func TestResolveBase_Template(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(&mockTemplateClient{})
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(&mockTemplateClient{})
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 	}
 
-	doc, err := router.resolveBase(context.Background(), cfg)
+	doc, err := router.ResolveBase(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolveBase() error = %v", err)
+		t.Fatalf("ResolveBase() error = %v", err)
 	}
 
 	if len(doc) == 0 {
-		t.Error("resolveBase() empty doc")
+		t.Error("ResolveBase() empty doc")
 	}
 }
 
@@ -522,18 +523,18 @@ func TestResolveBase_Config(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Config: "cpus: 4\nmemory: 8GiB",
 	}
 
-	doc, err := router.resolveBase(context.Background(), cfg)
+	doc, err := router.ResolveBase(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolveBase() error = %v", err)
+		t.Fatalf("ResolveBase() error = %v", err)
 	}
 
 	if len(doc) == 0 {
-		t.Error("resolveBase() empty doc")
+		t.Error("ResolveBase() empty doc")
 	}
 }
 
@@ -541,25 +542,25 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(&mockTemplateClient{})
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(&mockTemplateClient{})
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 		Config:   "cpus: 16",
 	}
 
-	doc, err := router.resolveBase(context.Background(), cfg)
+	doc, err := router.ResolveBase(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolveBase() error = %v", err)
+		t.Fatalf("ResolveBase() error = %v", err)
 	}
 
 	if len(doc) == 0 {
-		t.Error("resolveBase() empty doc")
+		t.Error("ResolveBase() empty doc")
 	}
 
 	// Config should override template
 	cpus, ok := doc["cpus"].(uint64)
 	if !ok {
-		t.Fatalf("resolveBase() cpus type = %T, want uint64", doc["cpus"])
+		t.Fatalf("ResolveBase() cpus type = %T, want uint64", doc["cpus"])
 	}
 
 	if cpus != 16 {
@@ -567,15 +568,15 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	}
 }
 
-// ── parseMapping ─────────────────────────────────────────────────────
+// ── ParseMapping ─────────────────────────────────────────────────────
 
 func TestParseMapping_Invalid(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := parseMapping("invalid: [yaml: {{", "test")
+	_, err := testRouter().ParseMapping("invalid: [yaml: {{", "test")
 	if err == nil {
-		t.Fatal("parseMapping() expected error, got nil")
+		t.Fatal("ParseMapping() expected error, got nil")
 	}
 }
 
@@ -583,13 +584,13 @@ func TestParseMapping_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	doc, err := parseMapping("", "test")
+	doc, err := testRouter().ParseMapping("", "test")
 	if err != nil {
-		t.Fatalf("parseMapping() error = %v", err)
+		t.Fatalf("ParseMapping() error = %v", err)
 	}
 
 	if len(doc) != 0 {
-		t.Errorf("parseMapping() expected empty doc, got %v", doc)
+		t.Errorf("ParseMapping() expected empty doc, got %v", doc)
 	}
 }
 
@@ -597,25 +598,25 @@ func TestParseMapping_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := parseMapping("just a string", "test")
+	_, err := testRouter().ParseMapping("just a string", "test")
 	if err == nil {
-		t.Fatal("parseMapping() expected error for scalar, got nil")
+		t.Fatal("ParseMapping() expected error for scalar, got nil")
 	}
 }
 
-// ── buildFlags ───────────────────────────────────────────────────────
+// ── BuildFlags ───────────────────────────────────────────────────────
 
 func TestBuildFlags_NoFlags(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	cfg := InstanceConfig{
+	cfg := lima.InstanceConfig{
 		Config: "cpus: 4",
 	}
 
-	flags := buildFlags(cfg)
+	flags := lima.BuildFlags(cfg)
 	if len(flags) != 0 {
-		t.Errorf("buildFlags() = %v, want empty", flags)
+		t.Errorf("lima.BuildFlags() = %v, want empty", flags)
 	}
 }
 
@@ -623,50 +624,50 @@ func TestBuildFlags_AllFlags(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	cfg := InstanceConfig{
-		Config:      "cpus: 4",
-		Protected:   true,
-		Autostart:   true,
-		Plain:       true,
+	cfg := lima.InstanceConfig{
+		Config:    "cpus: 4",
+		Protected: true,
+		Autostart: true,
+		Plain:     true,
 	}
 
-	flags := buildFlags(cfg)
+	flags := lima.BuildFlags(cfg)
 	if len(flags) != 2 {
-		t.Errorf("buildFlags() = %v, want 2 flags", flags)
+		t.Errorf("lima.BuildFlags() = %v, want 2 flags", flags)
 	}
 }
 
-// ── hashDocument ─────────────────────────────────────────────────────
+// ── HashDocument ─────────────────────────────────────────────────────
 
 func TestHashDocument(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	doc := []byte("cpus: 4\nmemory: 8GiB")
-	hash := hashDocument(doc)
+	hash := lima.HashDocument(doc)
 
 	if hash == "" {
-		t.Error("hashDocument() empty hash")
+		t.Error("lima.HashDocument() empty hash")
 	}
 
 	if len(hash) != len("sha256:")+64 {
-		t.Errorf("hashDocument() length = %d, want %d", len(hash), len("sha256:")+64)
+		t.Errorf("lima.HashDocument() length = %d, want %d", len(hash), len("sha256:")+64)
 	}
 
 	if hash[:7] != "sha256:" {
-		t.Errorf("hashDocument() prefix = %q, want sha256:", hash[:7])
+		t.Errorf("lima.HashDocument() prefix = %q, want sha256:", hash[:7])
 	}
 }
 
-// ── validateYAML ─────────────────────────────────────────────────────
+// ── ValidateYAML ─────────────────────────────────────────────────────
 
 func TestValidateYAML_Invalid(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	err := validateYAML([]byte("invalid: [yaml: {{"))
+	err := testRouter().ValidateYAML([]byte("invalid: [yaml: {{"))
 	if err == nil {
-		t.Fatal("validateYAML() expected error, got nil")
+		t.Fatal("ValidateYAML() expected error, got nil")
 	}
 }
 
@@ -674,9 +675,9 @@ func TestValidateYAML_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	err := validateYAML([]byte("just a string"))
+	err := testRouter().ValidateYAML([]byte("just a string"))
 	if err == nil {
-		t.Fatal("validateYAML() expected error for scalar, got nil")
+		t.Fatal("ValidateYAML() expected error for scalar, got nil")
 	}
 }
 
@@ -684,20 +685,20 @@ func TestValidateYAML_Valid(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	err := validateYAML([]byte("cpus: 4\nmemory: 8GiB"))
+	err := testRouter().ValidateYAML([]byte("cpus: 4\nmemory: 8GiB"))
 	if err != nil {
-		t.Fatalf("validateYAML() error = %v", err)
+		t.Fatalf("ValidateYAML() error = %v", err)
 	}
 }
 
-// ── configuresAnything ───────────────────────────────────────────────
+// ── ConfiguresAnything ───────────────────────────────────────────────
 
 func TestConfiguresAnything_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if configuresAnything(map[string]any{}) {
-		t.Error("configuresAnything() = true, want false for empty doc")
+	if lima.ConfiguresAnything(map[string]any{}) {
+		t.Error("lima.ConfiguresAnything() = true, want false for empty doc")
 	}
 }
 
@@ -705,8 +706,8 @@ func TestConfiguresAnything_NilValues(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if configuresAnything(map[string]any{"key": nil}) {
-		t.Error("configuresAnything() = true, want false for nil values")
+	if lima.ConfiguresAnything(map[string]any{"key": nil}) {
+		t.Error("lima.ConfiguresAnything() = true, want false for nil values")
 	}
 }
 
@@ -714,25 +715,25 @@ func TestConfiguresAnything_HasValue(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !configuresAnything(map[string]any{"cpus": 4}) {
-		t.Error("configuresAnything() = false, want true")
+	if !lima.ConfiguresAnything(map[string]any{"cpus": 4}) {
+		t.Error("lima.ConfiguresAnything() = false, want true")
 	}
 }
 
-// ── toTypedTree ──────────────────────────────────────────────────────
+// ── ToTypedTree ──────────────────────────────────────────────────────
 
 func TestToTypedTree_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	// Empty InstanceConfig produces empty tree (all zero values filtered)
-	tree, err := toTypedTree(InstanceConfig{})
+	// Empty lima.InstanceConfig produces empty tree (all zero values filtered)
+	tree, err := testRouter().ToTypedTree(lima.InstanceConfig{})
 	if err != nil {
-		t.Fatalf("toTypedTree() error = %v", err)
+		t.Fatalf("ToTypedTree() error = %v", err)
 	}
 
 	if len(tree) != 0 {
-		t.Errorf("toTypedTree() len = %d, want 0", len(tree))
+		t.Errorf("ToTypedTree() len = %d, want 0", len(tree))
 	}
 }
 
@@ -740,40 +741,40 @@ func TestToTypedTree_WithValues(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	cfg := InstanceConfig{
-		CPUs:    4,
-		Memory:  "4GiB",
-		Arch:    ArchAARCH64,
-		VMType:  InstanceTypeVZ,
+	cfg := lima.InstanceConfig{
+		CPUs:      4,
+		Memory:    "4GiB",
+		Arch:      lima.ArchAARCH64,
+		VMType:    lima.InstanceTypeVZ,
 		Protected: true,
 	}
 
-	tree, err := toTypedTree(cfg)
+	tree, err := testRouter().ToTypedTree(cfg)
 	if err != nil {
-		t.Fatalf("toTypedTree() error = %v", err)
+		t.Fatalf("ToTypedTree() error = %v", err)
 	}
 
 	if len(tree) == 0 {
-		t.Error("toTypedTree() empty tree")
+		t.Error("ToTypedTree() empty tree")
 	}
 }
 
-// ── normalizeValue ───────────────────────────────────────────────────
+// ── NormalizeValue ───────────────────────────────────────────────────
 
 func TestNormalizeValue_MapStringAny(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	input := map[string]any{"key": "value"}
-	result := normalizeValue(input)
+	result := lima.NormalizeValue(input)
 
 	m, ok := result.(map[string]any)
 	if !ok {
-		t.Fatalf("normalizeValue() not map[string]any, got %T", result)
+		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
 	}
 
 	if m["key"] != "value" {
-		t.Errorf("normalizeValue() key = %v, want value", m["key"])
+		t.Errorf("lima.NormalizeValue() key = %v, want value", m["key"])
 	}
 }
 
@@ -782,15 +783,15 @@ func TestNormalizeValue_MapAnyAny(t *testing.T) {
 	t.Parallel()
 
 	input := map[any]any{any("key"): "value"}
-	result := normalizeValue(input)
+	result := lima.NormalizeValue(input)
 
 	m, ok := result.(map[string]any)
 	if !ok {
-		t.Fatalf("normalizeValue() not map[string]any, got %T", result)
+		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
 	}
 
 	if m["key"] != "value" {
-		t.Errorf("normalizeValue() key = %v, want value", m["key"])
+		t.Errorf("lima.NormalizeValue() key = %v, want value", m["key"])
 	}
 }
 
@@ -798,9 +799,9 @@ func TestNormalizeValue_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := normalizeValue(42)
+	result := lima.NormalizeValue(42)
 	if result != 42 {
-		t.Errorf("normalizeValue() = %v, want 42", result)
+		t.Errorf("lima.NormalizeValue() = %v, want 42", result)
 	}
 }
 
@@ -809,41 +810,41 @@ func TestNormalizeValue_Slice(t *testing.T) {
 	t.Parallel()
 
 	input := []any{1, "two", map[string]any{"three": 3}}
-	result := normalizeValue(input)
+	result := lima.NormalizeValue(input)
 
 	slice, ok := result.([]any)
 	if !ok {
-		t.Fatalf("normalizeValue() not []any, got %T", result)
+		t.Fatalf("lima.NormalizeValue() not []any, got %T", result)
 	}
 
 	if len(slice) != 3 {
-		t.Errorf("normalizeValue() slice len = %d, want 3", len(slice))
+		t.Errorf("lima.NormalizeValue() slice len = %d, want 3", len(slice))
 	}
 }
 
-// ── deepCopy ─────────────────────────────────────────────────────────
+// ── DeepCopy ─────────────────────────────────────────────────────────
 
 func TestDeepCopy_Map(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	input := map[string]any{"key": "value", "nested": map[string]any{"a": 1}}
-	result := deepCopy(input).(map[string]any)
+	result := lima.DeepCopy(input).(map[string]any)
 
 	// Verify it's a different map by mutating
 	result["key"] = "changed"
 	if input["key"] != "value" {
-		t.Error("deepCopy() returned same reference — mutation affected original")
+		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
 	}
 
 	if result["key"] != "changed" {
-		t.Errorf("deepCopy() key = %v, want changed", result["key"])
+		t.Errorf("lima.DeepCopy() key = %v, want changed", result["key"])
 	}
 
 	nested := result["nested"].(map[string]any)
 	nested["a"] = 99
 	if input["nested"].(map[string]any)["a"] != 1 {
-		t.Error("deepCopy() shallow — nested mutation affected original")
+		t.Error("lima.DeepCopy() shallow — nested mutation affected original")
 	}
 }
 
@@ -852,24 +853,24 @@ func TestDeepCopy_Slice(t *testing.T) {
 	t.Parallel()
 
 	input := []any{1, "two", map[string]any{"three": 3}}
-	result := deepCopy(input).([]any)
+	result := lima.DeepCopy(input).([]any)
 
 	// Verify it's a different slice by mutating
 	result[0] = 99
 	if input[0] != 1 {
-		t.Error("deepCopy() returned same reference — mutation affected original")
+		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
 	}
 
 	slice := result
 	if len(slice) != 3 {
-		t.Errorf("deepCopy() slice len = %d, want 3", len(slice))
+		t.Errorf("lima.DeepCopy() slice len = %d, want 3", len(slice))
 	}
 
 	// Verify nested map is deep-copied
 	nested := slice[2].(map[string]any)
 	nested["three"] = 99
 	if input[2].(map[string]any)["three"] != 3 {
-		t.Error("deepCopy() shallow — nested mutation affected original")
+		t.Error("lima.DeepCopy() shallow — nested mutation affected original")
 	}
 }
 
@@ -877,13 +878,13 @@ func TestDeepCopy_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := deepCopy("string")
+	result := lima.DeepCopy("string")
 	if result != "string" {
-		t.Errorf("deepCopy() = %v, want string", result)
+		t.Errorf("lima.DeepCopy() = %v, want string", result)
 	}
 }
 
-// ── buildSrcByName ───────────────────────────────────────────────────
+// ── BuildSrcByName ───────────────────────────────────────────────────
 
 func TestBuildSrcByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -894,18 +895,18 @@ func TestBuildSrcByName(t *testing.T) {
 		map[string]any{"name": "b", "value": 2},
 	}
 
-	srcByName, orderedNames := buildSrcByName(src)
+	srcByName, orderedNames := lima.BuildSrcByName(src)
 
 	if len(srcByName) != 2 {
-		t.Errorf("buildSrcByName() map len = %d, want 2", len(srcByName))
+		t.Errorf("lima.BuildSrcByName() map len = %d, want 2", len(srcByName))
 	}
 
 	if len(orderedNames) != 2 {
-		t.Errorf("buildSrcByName() ordered len = %d, want 2", len(orderedNames))
+		t.Errorf("lima.BuildSrcByName() ordered len = %d, want 2", len(orderedNames))
 	}
 
 	if orderedNames[0] != "a" || orderedNames[1] != "b" {
-		t.Errorf("buildSrcByName() ordered = %v, want [a b]", orderedNames)
+		t.Errorf("lima.BuildSrcByName() ordered = %v, want [a b]", orderedNames)
 	}
 }
 
@@ -918,19 +919,19 @@ func TestBuildSrcByName_NoName(t *testing.T) {
 		map[string]any{"value": 2},
 	}
 
-	srcByName, orderedNames := buildSrcByName(src)
+	srcByName, orderedNames := lima.BuildSrcByName(src)
 
 	// Elements without "name" are indexed with "" key — second overwrites first
 	if len(srcByName) != 1 {
-		t.Errorf("buildSrcByName() map len = %d, want 1", len(srcByName))
+		t.Errorf("lima.BuildSrcByName() map len = %d, want 1", len(srcByName))
 	}
 
 	if len(orderedNames) != 0 {
-		t.Errorf("buildSrcByName() ordered = %v, want empty", orderedNames)
+		t.Errorf("lima.BuildSrcByName() ordered = %v, want empty", orderedNames)
 	}
 }
 
-// ── mergeSlice ───────────────────────────────────────────────────────
+// ── MergeSlice ───────────────────────────────────────────────────────
 
 func TestMergeSlice_NoNameFallback(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -939,11 +940,11 @@ func TestMergeSlice_NoNameFallback(t *testing.T) {
 	dst := []any{map[string]any{"dir": "/home"}}
 	src := []any{map[string]any{"dir": "/data"}}
 
-	result := mergeSlice(dst, src)
+	result := lima.MergeSlice(dst, src)
 
 	// Without name, src replaces dst
 	if len(result) != 1 {
-		t.Errorf("mergeSlice() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
 	}
 }
 
@@ -954,19 +955,19 @@ func TestMergeSlice_SameName(t *testing.T) {
 	dst := []any{map[string]any{"name": "home", "dir": "/home", "writable": false}}
 	src := []any{map[string]any{"name": "home", "writable": true}}
 
-	result := mergeSlice(dst, src)
+	result := lima.MergeSlice(dst, src)
 
 	if len(result) != 1 {
-		t.Errorf("mergeSlice() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
 	}
 
 	m := result[0].(map[string]any)
 	if m["dir"] != "/home" {
-		t.Errorf("mergeSlice() dir = %v, want /home", m["dir"])
+		t.Errorf("lima.MergeSlice() dir = %v, want /home", m["dir"])
 	}
 
 	if m["writable"] != true {
-		t.Errorf("mergeSlice() writable = %v, want true", m["writable"])
+		t.Errorf("lima.MergeSlice() writable = %v, want true", m["writable"])
 	}
 }
 
@@ -977,10 +978,10 @@ func TestMergeSlice_DifferentNames(t *testing.T) {
 	dst := []any{map[string]any{"name": "home", "dir": "/home"}}
 	src := []any{map[string]any{"name": "data", "dir": "/data"}}
 
-	result := mergeSlice(dst, src)
+	result := lima.MergeSlice(dst, src)
 
 	if len(result) != 2 {
-		t.Errorf("mergeSlice() len = %d, want 2", len(result))
+		t.Errorf("lima.MergeSlice() len = %d, want 2", len(result))
 	}
 }
 
@@ -992,10 +993,10 @@ func TestMergeSlice_NonMapElement(t *testing.T) {
 	dst := []any{map[string]any{"name": "a", "value": 1}}
 	src := []any{42, map[string]any{"name": "a", "value": 2}}
 
-	result := mergeSlice(dst, src)
+	result := lima.MergeSlice(dst, src)
 
 	if len(result) != 1 {
-		t.Errorf("mergeSlice() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
 	}
 
 	elem := result[0].(map[string]any)
@@ -1004,7 +1005,7 @@ func TestMergeSlice_NonMapElement(t *testing.T) {
 	}
 }
 
-// ── mergeDstOverSrc ──────────────────────────────────────────────────
+// ── MergeDstOverSrc ──────────────────────────────────────────────────
 
 func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -1014,10 +1015,10 @@ func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 	srcByName := map[string]any{"a": map[string]any{"value": 2}}
 	matched := make(map[string]bool)
 
-	result := mergeDstOverSrc(dst, srcByName, matched)
+	result := lima.MergeDstOverSrc(dst, srcByName, matched)
 
 	if len(result) != 3 {
-		t.Errorf("mergeDstOverSrc() len = %d, want 3", len(result))
+		t.Errorf("lima.MergeDstOverSrc() len = %d, want 3", len(result))
 	}
 
 	// Non-map elements should be deep-copied as-is
@@ -1049,10 +1050,10 @@ func TestMergeDstOverSrc_SrcNotMap(t *testing.T) {
 	srcByName := map[string]any{"a": "not a map"}
 	matched := make(map[string]bool)
 
-	result := mergeDstOverSrc(dst, srcByName, matched)
+	result := lima.MergeDstOverSrc(dst, srcByName, matched)
 
 	if len(result) != 1 {
-		t.Errorf("mergeDstOverSrc() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeDstOverSrc() len = %d, want 1", len(result))
 	}
 
 	// When src element is not a map, dst element should be deep-copied
@@ -1074,10 +1075,10 @@ func TestMergeDstOverSrc_NoMatch(t *testing.T) {
 	srcByName := map[string]any{"b": map[string]any{"value": 2}}
 	matched := make(map[string]bool)
 
-	result := mergeDstOverSrc(dst, srcByName, matched)
+	result := lima.MergeDstOverSrc(dst, srcByName, matched)
 
 	if len(result) != 1 {
-		t.Errorf("mergeDstOverSrc() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeDstOverSrc() len = %d, want 1", len(result))
 	}
 
 	// Dst element with no src match should be deep-copied
@@ -1095,15 +1096,15 @@ func TestMergeDstOverSrc_NoMatch(t *testing.T) {
 
 type mockTemplateClient struct{}
 
-func (m *mockTemplateClient) ResolveTemplate(_ context.Context, _ string) (Template, error) {
-	return Template{
-		Images: []TemplateImage{
+func (m *mockTemplateClient) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
+	return lima.Template{
+		Images: []lima.TemplateImage{
 			{Location: "https://example.com/image.qcow2", Arch: "x86_64"},
 		},
 	}, nil
 }
 
-// ── docImages ────────────────────────────────────────────────────────
+// ── DocImages ────────────────────────────────────────────────────────
 
 func TestDocImages_WithImages(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -1115,13 +1116,13 @@ func TestDocImages_WithImages(t *testing.T) {
 		},
 	}
 
-	imgs := docImages(doc)
+	imgs := lima.DocImages(doc)
 	if imgs == nil {
-		t.Fatal("docImages() returned nil, want images slice")
+		t.Fatal("lima.DocImages() returned nil, want images slice")
 	}
 
 	if len(imgs) != 1 {
-		t.Errorf("docImages() len = %d, want 1", len(imgs))
+		t.Errorf("lima.DocImages() len = %d, want 1", len(imgs))
 	}
 }
 
@@ -1133,9 +1134,9 @@ func TestDocImages_Absent(t *testing.T) {
 		"cpus": 4,
 	}
 
-	imgs := docImages(doc)
+	imgs := lima.DocImages(doc)
 	if imgs != nil {
-		t.Errorf("docImages() = %v, want nil", imgs)
+		t.Errorf("lima.DocImages() = %v, want nil", imgs)
 	}
 }
 
@@ -1147,26 +1148,26 @@ func TestDocImages_WrongType(t *testing.T) {
 		"images": "not a slice",
 	}
 
-	imgs := docImages(doc)
+	imgs := lima.DocImages(doc)
 	if imgs != nil {
-		t.Errorf("docImages() = %v, want nil", imgs)
+		t.Errorf("lima.DocImages() = %v, want nil", imgs)
 	}
 }
 
-// ── validateInput ────────────────────────────────────────────────────
+// ── ValidateInput ────────────────────────────────────────────────────
 
 func TestValidateInput_LocalTemplateNoClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Template: "/local/path/template.yaml",
 	}
 
-	err := router.validateInput(cfg)
+	err := router.ValidateInput(cfg)
 	if err != nil {
-		t.Errorf("validateInput() error = %v, want nil for local path", err)
+		t.Errorf("ValidateInput() error = %v, want nil for local path", err)
 	}
 }
 
@@ -1174,18 +1175,18 @@ func TestValidateInput_LimaTemplateNoClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{
 		Template: "template:ubuntu",
 	}
 
-	err := router.validateInput(cfg)
+	err := router.ValidateInput(cfg)
 	if err == nil {
-		t.Fatal("validateInput() expected error, got nil")
+		t.Fatal("ValidateInput() expected error, got nil")
 	}
 
-	if err != ErrNoTemplateClient {
-		t.Errorf("validateInput() error = %v, want ErrNoTemplateClient", err)
+	if err != lima.ErrNoTemplateClient {
+		t.Errorf("ValidateInput() error = %v, want ErrNoTemplateClient", err)
 	}
 }
 
@@ -1193,31 +1194,31 @@ func TestValidateInput_NoTemplate(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{}
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{}
 
-	err := router.validateInput(cfg)
+	err := router.ValidateInput(cfg)
 	if err != nil {
-		t.Errorf("validateInput() error = %v, want nil", err)
+		t.Errorf("ValidateInput() error = %v, want nil", err)
 	}
 }
 
-// ── toTypedTree ──────────────────────────────────────────────────────
+// ── ToTypedTree ──────────────────────────────────────────────────────
 
 func TestToTypedTree_AllZero(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	// All zero-value InstanceConfig should produce empty tree (zero values filtered)
-	cfg := InstanceConfig{}
+	// All zero-value lima.InstanceConfig should produce empty tree (zero values filtered)
+	cfg := lima.InstanceConfig{}
 
-	tree, err := toTypedTree(cfg)
+	tree, err := testRouter().ToTypedTree(cfg)
 	if err != nil {
-		t.Fatalf("toTypedTree() error = %v", err)
+		t.Fatalf("ToTypedTree() error = %v", err)
 	}
 
 	if len(tree) != 0 {
-		t.Errorf("toTypedTree() len = %d, want 0 (all zero values filtered)", len(tree))
+		t.Errorf("ToTypedTree() len = %d, want 0 (all zero values filtered)", len(tree))
 	}
 }
 
@@ -1225,13 +1226,13 @@ func TestToTypedTree_NilInput(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := toTypedTree(nil)
+	_, err := testRouter().ToTypedTree(nil)
 	if err == nil {
-		t.Fatal("toTypedTree() expected error for nil input")
+		t.Fatal("ToTypedTree() expected error for nil input")
 	}
 }
 
-// ── marshalDeterministic ─────────────────────────────────────────────
+// ── MarshalDeterministic ─────────────────────────────────────────────
 
 func TestMarshalDeterministic_SortedKeys(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -1243,9 +1244,9 @@ func TestMarshalDeterministic_SortedKeys(t *testing.T) {
 		"middle": true,
 	}
 
-	out, err := marshalDeterministic(doc)
+	out, err := testRouter().MarshalDeterministic(doc)
 	if err != nil {
-		t.Fatalf("marshalDeterministic() error = %v", err)
+		t.Fatalf("MarshalDeterministic() error = %v", err)
 	}
 
 	// Keys should be sorted: apple, middle, zebra
@@ -1255,11 +1256,11 @@ func TestMarshalDeterministic_SortedKeys(t *testing.T) {
 	zebraPos := strings.Index(yamlStr, "zebra")
 
 	if applePos >= middlePos {
-		t.Error("marshalDeterministic() keys not sorted: apple should come before middle")
+		t.Error("MarshalDeterministic() keys not sorted: apple should come before middle")
 	}
 
 	if middlePos >= zebraPos {
-		t.Error("marshalDeterministic() keys not sorted: middle should come before zebra")
+		t.Error("MarshalDeterministic() keys not sorted: middle should come before zebra")
 	}
 }
 
@@ -1270,27 +1271,27 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 	t.Parallel()
 
 	client := &mockTemplateClientNoImages{}
-	router := NewConfigRouter(client)
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(client)
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 	}
 
-	doc, err := router.resolveBase(context.Background(), cfg)
+	doc, err := router.ResolveBase(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolveBase() error = %v", err)
+		t.Fatalf("ResolveBase() error = %v", err)
 	}
 
 	if len(doc) == 0 {
-		t.Error("resolveBase() empty doc")
+		t.Error("ResolveBase() empty doc")
 	}
 
 	// Should have base but no images
 	if _, hasBase := doc["base"]; !hasBase {
-		t.Error("resolveBase() missing base key")
+		t.Error("ResolveBase() missing base key")
 	}
 
 	if _, hasImages := doc["images"]; hasImages {
-		t.Error("resolveBase() should not have images key")
+		t.Error("ResolveBase() should not have images key")
 	}
 }
 
@@ -1298,9 +1299,9 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 
 type mockTemplateClientNoImages struct{}
 
-func (m *mockTemplateClientNoImages) ResolveTemplate(_ context.Context, _ string) (Template, error) {
-	return Template{
-		Images: []TemplateImage{},
+func (m *mockTemplateClientNoImages) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
+	return lima.Template{
+		Images: []lima.TemplateImage{},
 	}, nil
 }
 
@@ -1308,26 +1309,26 @@ func (m *mockTemplateClientNoImages) ResolveTemplate(_ context.Context, _ string
 
 type mockTemplateClientError struct{}
 
-func (m *mockTemplateClientError) ResolveTemplate(_ context.Context, _ string) (Template, error) {
-	return Template{}, fmt.Errorf("template resolution failed")
+func (m *mockTemplateClientError) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
+	return lima.Template{}, fmt.Errorf("template resolution failed")
 }
 
 func TestResolveLimaTemplate_ClientError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(&mockTemplateClientError{})
-	cfg := InstanceConfig{
+	router := lima.NewConfigRouter(&mockTemplateClientError{})
+	cfg := lima.InstanceConfig{
 		Template: "template:default",
 	}
 
-	_, err := router.resolveBase(context.Background(), cfg)
+	_, err := router.ResolveBase(context.Background(), cfg)
 	if err == nil {
-		t.Fatal("resolveBase() expected error for failing client")
+		t.Fatal("ResolveBase() expected error for failing client")
 	}
 }
 
-// ── isZero / filterZeroValues ────────────────────────────────────────
+// ── IsZero / FilterZeroValues ────────────────────────────────────────
 
 func TestIsZero_Int(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -1368,9 +1369,9 @@ func TestIsZero_Int(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := isZero(tt.value)
+			got := lima.IsZero(tt.value)
 			if got != tt.want {
-				t.Errorf("isZero(%v) = %v, want %v", tt.value, got, tt.want)
+				t.Errorf("lima.IsZero(%v) = %v, want %v", tt.value, got, tt.want)
 			}
 		})
 	}
@@ -1380,12 +1381,12 @@ func TestIsZero_String(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !isZero("") {
-		t.Error("isZero(\"\") = false, want true")
+	if !lima.IsZero("") {
+		t.Error("lima.IsZero(\"\") = false, want true")
 	}
 
-	if isZero("hello") {
-		t.Error("isZero(\"hello\") = true, want false")
+	if lima.IsZero("hello") {
+		t.Error("lima.IsZero(\"hello\") = true, want false")
 	}
 }
 
@@ -1393,12 +1394,12 @@ func TestIsZero_Bool(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !isZero(false) {
-		t.Error("isZero(false) = false, want true")
+	if !lima.IsZero(false) {
+		t.Error("lima.IsZero(false) = false, want true")
 	}
 
-	if isZero(true) {
-		t.Error("isZero(true) = true, want false")
+	if lima.IsZero(true) {
+		t.Error("lima.IsZero(true) = true, want false")
 	}
 }
 
@@ -1406,12 +1407,12 @@ func TestIsZero_Map(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !isZero(map[string]any{}) {
-		t.Error("isZero(empty map) = false, want true")
+	if !lima.IsZero(map[string]any{}) {
+		t.Error("lima.IsZero(empty map) = false, want true")
 	}
 
-	if isZero(map[string]any{"key": "value"}) {
-		t.Error("isZero(non-empty map) = true, want false")
+	if lima.IsZero(map[string]any{"key": "value"}) {
+		t.Error("lima.IsZero(non-empty map) = true, want false")
 	}
 }
 
@@ -1419,12 +1420,12 @@ func TestIsZero_Slice(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !isZero([]any{}) {
-		t.Error("isZero(empty slice) = false, want true")
+	if !lima.IsZero([]any{}) {
+		t.Error("lima.IsZero(empty slice) = false, want true")
 	}
 
-	if isZero([]any{1, 2}) {
-		t.Error("isZero(non-empty slice) = true, want false")
+	if lima.IsZero([]any{1, 2}) {
+		t.Error("lima.IsZero(non-empty slice) = true, want false")
 	}
 }
 
@@ -1432,8 +1433,8 @@ func TestIsZero_Nil(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !isZero(nil) {
-		t.Error("isZero(nil) = false, want true")
+	if !lima.IsZero(nil) {
+		t.Error("lima.IsZero(nil) = false, want true")
 	}
 }
 
@@ -1442,48 +1443,55 @@ func TestFilterZeroValues(t *testing.T) {
 	t.Parallel()
 
 	input := map[string]any{
-		"cpus":      0,
-		"memory":    "",
-		"protected": false,
-		"name":      "test",
-		"count":     4,
-		"tags":      []any{"a", "b"},
-		"emptyMap":  map[string]any{},
+		"cpus":       0,
+		"memory":     "",
+		"protected":  false,
+		"name":       "test",
+		"count":      4,
+		"tags":       []any{"a", "b"},
+		"emptyMap":   map[string]any{},
 		"emptySlice": []any{},
-		"nilVal":    nil,
+		"nilVal":     nil,
 	}
 
-	result := filterZeroValues(input)
+	result := lima.FilterZeroValues(input)
 
 	if len(result) != 3 {
-		t.Errorf("filterZeroValues() len = %d, want 3", len(result))
+		t.Errorf("lima.FilterZeroValues() len = %d, want 3", len(result))
 	}
 
 	for key, expected := range map[string]any{"name": "test", "count": 4, "tags": []any{"a", "b"}} {
 		val, ok := result[key]
 		if !ok {
-			t.Errorf("filterZeroValues() missing key %q", key)
+			t.Errorf("lima.FilterZeroValues() missing key %q", key)
 
 			continue
 		}
 
 		if !equalAny(val, expected) {
-			t.Errorf("filterZeroValues(%q) = %v, want %v", key, val, expected)
+			t.Errorf("lima.FilterZeroValues(%q) = %v, want %v", key, val, expected)
 		}
 	}
 
 	for _, skip := range []string{"cpus", "memory", "protected", "emptyMap", "emptySlice", "nilVal"} {
 		if _, ok := result[skip]; ok {
-			t.Errorf("filterZeroValues() should have filtered %q", skip)
+			t.Errorf("lima.FilterZeroValues() should have filtered %q", skip)
 		}
 	}
+}
+
+// ── test helpers ─────────────────────────────────────────────────────
+
+// testRouter returns a ConfigRouter with the default YAML implementation.
+func testRouter() *lima.ConfigRouter {
+	return lima.NewConfigRouter(nil)
 }
 
 // ── mockYAML ─────────────────────────────────────────────────────────
 
 type mockYAML struct {
-	marshalErr       error
-	unmarshalErr     error
+	marshalErr            error
+	unmarshalErr          error
 	marshalWithOptionsErr error
 }
 
@@ -1492,7 +1500,7 @@ func (m *mockYAML) Marshal(v any) ([]byte, error) {
 		return nil, m.marshalErr
 	}
 
-	return prodYAML.Marshal(v)
+	return lima.GoYAML{}.Marshal(v)
 }
 
 func (m *mockYAML) Unmarshal(data []byte, v any) error {
@@ -1500,7 +1508,7 @@ func (m *mockYAML) Unmarshal(data []byte, v any) error {
 		return m.unmarshalErr
 	}
 
-	return prodYAML.Unmarshal(data, v)
+	return lima.GoYAML{}.Unmarshal(data, v)
 }
 
 func (m *mockYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
@@ -1508,123 +1516,103 @@ func (m *mockYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
 		return nil, m.marshalWithOptionsErr
 	}
 
-	return prodYAML.MarshalWithOptions(v, opts...)
+	return lima.GoYAML{}.MarshalWithOptions(v, opts...)
 }
 
 func TestToTypedTree_MarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	// serial — modifies shared yamlLib
+	t.Parallel()
 
-	saved := yamlLib
-	defer func() { yamlLib = saved }()
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: fmt.Errorf("marshal fail")}))
 
-	yamlLib = &mockYAML{marshalErr: fmt.Errorf("marshal fail")}
-
-	_, err := toTypedTree(InstanceConfig{CPUs: 4})
+	_, err := router.ToTypedTree(lima.InstanceConfig{CPUs: 4})
 	if err == nil {
-		t.Fatal("toTypedTree() expected error")
+		t.Fatal("ToTypedTree() expected error")
 	}
 
 	if !strings.Contains(err.Error(), "marshal typed config") {
-		t.Errorf("toTypedTree() error = %v, want 'marshal typed config'", err)
+		t.Errorf("ToTypedTree() error = %v, want 'marshal typed config'", err)
 	}
 }
 
 func TestToTypedTree_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	// serial — modifies shared yamlLib
+	t.Parallel()
 
-	saved := yamlLib
-	defer func() { yamlLib = saved }()
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}))
 
-	yamlLib = &mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}
-
-	_, err := toTypedTree(InstanceConfig{CPUs: 4})
+	_, err := router.ToTypedTree(lima.InstanceConfig{CPUs: 4})
 	if err == nil {
-		t.Fatal("toTypedTree() expected error")
+		t.Fatal("ToTypedTree() expected error")
 	}
 
 	if !strings.Contains(err.Error(), "unmarshal typed config") {
-		t.Errorf("toTypedTree() error = %v, want 'unmarshal typed config'", err)
+		t.Errorf("ToTypedTree() error = %v, want 'unmarshal typed config'", err)
 	}
 }
 
 func TestApplyOverrides_MarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	// serial — modifies shared yamlLib
+	t.Parallel()
 
-	saved := yamlLib
-	defer func() { yamlLib = saved }()
-
-	yamlLib = &mockYAML{marshalErr: fmt.Errorf("marshal fail")}
-
-	router := NewConfigRouter(nil)
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: fmt.Errorf("marshal fail")}))
 	doc := map[string]any{"cpus": 4}
 
-	err := router.applyOverrides(InstanceConfig{CPUs: 8}, &doc)
+	err := router.ApplyOverrides(lima.InstanceConfig{CPUs: 8}, &doc)
 	if err == nil {
-		t.Fatal("applyOverrides() expected error")
+		t.Fatal("ApplyOverrides() expected error")
 	}
 
 	if !strings.Contains(err.Error(), "encoding typed attributes") {
-		t.Errorf("applyOverrides() error = %v, want 'encoding typed attributes'", err)
+		t.Errorf("ApplyOverrides() error = %v, want 'encoding typed attributes'", err)
 	}
 }
 
 func TestMarshalDeterministic_Error(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	// serial — modifies shared yamlLib
+	t.Parallel()
 
-	saved := yamlLib
-	defer func() { yamlLib = saved }()
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: fmt.Errorf("marshal opt fail")}))
 
-	yamlLib = &mockYAML{marshalWithOptionsErr: fmt.Errorf("marshal opt fail")}
-
-	_, err := marshalDeterministic(map[string]any{"cpus": 4})
+	_, err := router.MarshalDeterministic(map[string]any{"cpus": 4})
 	if err == nil {
-		t.Fatal("marshalDeterministic() expected error")
+		t.Fatal("MarshalDeterministic() expected error")
 	}
 
 	if !strings.Contains(err.Error(), "serialising Lima configuration") {
-		t.Errorf("marshalDeterministic() error = %v, want 'serialising Lima configuration'", err)
+		t.Errorf("MarshalDeterministic() error = %v, want 'serialising Lima configuration'", err)
 	}
 }
 
 func TestParseMapping_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	// serial — modifies shared yamlLib
+	t.Parallel()
 
-	saved := yamlLib
-	defer func() { yamlLib = saved }()
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}))
 
-	yamlLib = &mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}
-
-	_, err := parseMapping("cpus: 4", "config")
+	_, err := router.ParseMapping("cpus: 4", "config")
 	if err == nil {
-		t.Fatal("parseMapping() expected error")
+		t.Fatal("ParseMapping() expected error")
 	}
 
 	if !strings.Contains(err.Error(), "config:") {
-		t.Errorf("parseMapping() error = %v, want 'config:'", err)
+		t.Errorf("ParseMapping() error = %v, want 'config:'", err)
 	}
 }
 
 func TestValidateYAML_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	// serial — modifies shared yamlLib
+	t.Parallel()
 
-	saved := yamlLib
-	defer func() { yamlLib = saved }()
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}))
 
-	yamlLib = &mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}
-
-	err := validateYAML([]byte("cpus: 4"))
+	err := router.ValidateYAML([]byte("cpus: 4"))
 	if err == nil {
-		t.Fatal("validateYAML() expected error")
+		t.Fatal("ValidateYAML() expected error")
 	}
 
 	if !strings.Contains(err.Error(), "invalid YAML") {
-		t.Errorf("validateYAML() error = %v, want 'invalid YAML'", err)
+		t.Errorf("ValidateYAML() error = %v, want 'invalid YAML'", err)
 	}
 }
 
@@ -1632,15 +1620,15 @@ func TestResolve_ErrEmptyConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := NewConfigRouter(nil)
-	cfg := InstanceConfig{}
+	router := lima.NewConfigRouter(nil)
+	cfg := lima.InstanceConfig{}
 
 	_, err := router.Resolve(context.Background(), cfg)
 	if err == nil {
 		t.Fatal("Resolve() expected ErrEmptyConfig")
 	}
 
-	if err != ErrEmptyConfig {
+	if err != lima.ErrEmptyConfig {
 		t.Errorf("Resolve() error = %v, want ErrEmptyConfig", err)
 	}
 }
