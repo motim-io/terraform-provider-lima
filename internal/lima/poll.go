@@ -1,0 +1,154 @@
+package lima
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// Default polling constants.
+const (
+	PollDefaultTimeout  = 2 * time.Minute
+	DefaultRetries      = 120
+	DefaultInitialDelay = 1 * time.Second
+	DefaultMaxDelay     = 5 * time.Second
+)
+
+// PollError is returned when a polling operation exceeds its timeout.
+type PollError struct {
+	Operation     string
+	LastState     string
+	Timeout       time.Duration
+	Elapsed       time.Duration
+	LastAttemptAt time.Time
+}
+
+func (e *PollError) Error() string {
+	return fmt.Sprintf(
+		"%s timed out after %v (last state: %q, last attempt: %s)",
+		e.Operation, e.Timeout, e.LastState, e.LastAttemptAt.Format(time.TimeOnly))
+}
+
+// PollOption configures polling behavior.
+type PollOption func(*PollConfig)
+
+type PollConfig struct {
+	Timeout      time.Duration
+	MaxRetries   int
+	InitialDelay time.Duration
+	MaxDelay     time.Duration
+}
+
+// WithTimeout sets the maximum polling duration.
+func withTimeout(d time.Duration) PollOption {
+	return func(c *PollConfig) {
+		c.Timeout = d
+	}
+}
+
+// WithRetries sets the maximum number of polling attempts.
+func withRetries(n int) PollOption {
+	return func(c *PollConfig) {
+		c.MaxRetries = n
+	}
+}
+
+// WithInitialDelay sets the delay between polling attempts.
+func withInitialDelay(d time.Duration) PollOption {
+	return func(c *PollConfig) {
+		c.InitialDelay = d
+	}
+}
+
+// Poll repeatedly calls check until it returns true or the deadline expires.
+func poll(ctx context.Context, check func(ctx context.Context) (bool, string, error),
+	opts ...PollOption,
+) (string, error) {
+	cfg := defaultPollConfig(opts)
+
+	return pollLoop(ctx, check, cfg)
+}
+
+// defaultPollConfig applies defaults and user overrides.
+func defaultPollConfig(opts []PollOption) PollConfig {
+	cfg := PollConfig{
+		Timeout:      PollDefaultTimeout,
+		MaxRetries:   DefaultRetries,
+		InitialDelay: DefaultInitialDelay,
+		MaxDelay:     DefaultMaxDelay,
+	}
+
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
+	return cfg
+}
+
+// pollLoop runs the polling loop with exponential backoff.
+func pollLoop(ctx context.Context, check func(ctx context.Context) (bool, string, error),
+	cfg PollConfig,
+) (string, error) {
+	var delay time.Duration
+
+	start := time.Now()
+
+	for range cfg.MaxRetries {
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("poll cancelled: %w", ctx.Err())
+		default:
+		}
+
+		done, state, err := check(ctx)
+		if err != nil {
+			return state, err
+		}
+
+		if done {
+			return state, nil
+		}
+
+		if delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-ctx.Done():
+				return state, fmt.Errorf("poll cancelled: %w", ctx.Err())
+			}
+		}
+
+		delay = exponentialDelay(delay, cfg.InitialDelay, cfg.MaxDelay)
+
+		if time.Since(start) > cfg.Timeout {
+			return state, timeoutError(cfg.Timeout, state, start)
+		}
+	}
+
+	return "", timeoutError(cfg.Timeout, "", start)
+}
+
+// exponentialDelay returns the next delay with exponential backoff.
+func exponentialDelay(delay, initial, ceiling time.Duration) time.Duration {
+	if delay == 0 {
+		delay = initial
+	} else {
+		delay *= 2
+	}
+
+	if delay > ceiling {
+		delay = ceiling
+	}
+
+	return delay
+}
+
+// timeoutError creates a PollError for a timeout condition.
+func timeoutError(timeout time.Duration, state string, start time.Time) *PollError {
+	return &PollError{
+		Operation:     "poll",
+		LastState:     state,
+		Timeout:       timeout,
+		Elapsed:       time.Since(start),
+		LastAttemptAt: time.Now(),
+	}
+}

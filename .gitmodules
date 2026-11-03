@@ -1,0 +1,6 @@
+[submodule "external/reference-provider"]
+	path = external/reference-provider
+	url = https://github.com/guidoiaquinti/terraform-provider-lima.git
+[submodule "external/lima-source1"]
+	path = external/lima-source
+	url = https://github.com/lima-vm/lima.git

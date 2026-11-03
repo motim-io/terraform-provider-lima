@@ -1,0 +1,151 @@
+# Contributing
+
+Thanks for your interest. This is an open-source project under the MIT license.
+
+By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Using the provider needs none of this — see the [README](README.md) for that.
+
+**Getting involved**
+
+- [Getting help, versus reporting a bug](#getting-help-versus-reporting-a-bug)
+- [Scope of pull requests](#scope-of-pull-requests)
+- [Commits](#commits)
+- [Licence](#licence)
+
+**Working on the code**
+
+- [Getting set up](#getting-set-up)
+- [Make targets](#make-targets)
+- [Before opening a pull request](#before-opening-a-pull-request)
+- [Architecture guidelines](#architecture-guidelines)
+- [Running your own build against a real configuration](#running-your-own-build-against-a-real-configuration)
+
+## Getting help, versus reporting a bug
+
+These are different things and they go to different places.
+
+| You have | Use |
+| -------- | --- |
+| A question, or a configuration that does not work the way you expected | Discussions or issues |
+| A reproducible defect in the provider | Bug report |
+| A capability the provider does not have | Feature request — check [`ROADMAP.md`](ROADMAP.md) first |
+| A suspected vulnerability | [`SECURITY.md`](SECURITY.md) — **not** a public issue |
+| A problem that also happens when you run `limactl` directly | [lima-vm/lima](https://github.com/lima-vm/lima/issues) — this provider is a wrapper |
+
+Before filing a bug, please confirm it is the provider and not Lima: run the
+equivalent `limactl` command by hand. That single step resolves most reports,
+and the answer belongs in the issue either way.
+
+## Scope of pull requests
+
+Please **open an issue before writing a significant feature.** A merged feature
+transfers its maintenance to the maintainers indefinitely. This provider has a
+deliberately narrow contract with `limactl` — several capabilities that look
+like obvious additions are absent on purpose, with the reasoning recorded in
+[`ROADMAP.md`](ROADMAP.md).
+
+Always welcome without prior discussion:
+
+- Bug fixes
+- Documentation corrections
+- Updates to existing features that don't change behavior
+
+## Commits
+
+Use clear commit messages that explain **what** and **why**, not just **how**.
+Reference issue numbers when applicable.
+
+## Licence
+
+This project is licensed under the [MIT License](LICENSE).
+
+## Getting set up
+
+```console
+$ git clone <repository-url>
+$ cd terraform-provider-lima
+$ make build
+$ make test_unit
+```
+
+Unit tests need no Lima installation and create no VMs.
+
+What you need:
+
+- Go 1.27.3+
+- [Lima](https://lima-vm.io/docs/installation/) 2.2.1 with `limactl` on `PATH` — only for acceptance tests
+
+## Make targets
+
+```console
+$ make build         # build the binary to bin/terraform-provider-lima
+$ make lint          # gofmt + golangci-lint with auto-fix
+$ make test_unit     # unit tests (race detector + coverage), no VM required
+$ make test          # acceptance tests (TF_ACC=1), spins up real VMs
+$ make cover_view    # open coverage report in browser
+$ make install       # build and copy to OpenTofu plugin directory
+$ make clean_lima    # delete all tf-lima-* VMs/disks/networks
+$ make clean         # full clean (bin + Lima test artifacts)
+```
+
+## Before opening a pull request
+
+```console
+$ make lint
+$ make test_unit
+```
+
+That runs formatting check, linting, and unit tests — the same gates that
+should be enforced by CI.
+
+If you touched anything that talks to `limactl`, also run the acceptance tests:
+
+```console
+$ make test
+```
+
+They create real VMs and never touch your `~/.lima`.
+
+## Architecture guidelines
+
+The provider follows a layered architecture:
+
+```
+Terraform provider / resource / data source     internal/provider
+                    ↓
+limactl CLI adapter + service + flag builders   internal/commands
+                    ↓
+pure utilities                                  internal/helpers
+```
+
+- The Terraform layer **never** constructs command lines — it uses `lima.Limactl` and `lima.Service`.
+- The CLI adapter owns binary discovery, argument construction, execution, and output parsing.
+- Helpers are pure functions with no Lima-specific knowledge.
+
+`limactl` is treated as the public integration API. The provider **never**:
+
+- writes to `~/.lima/<instance>/lima.yaml` or any file under `LIMA_HOME`
+- removes Lima directories directly
+- builds disks or drives QEMU, Virtualization.framework or SSH itself
+- imports Lima's internal Go packages
+- parses human-oriented tables when machine-readable output exists
+- invokes a shell — arguments go to `exec.CommandContext` as separate tokens
+
+**Nolint directives are strictly prohibited.** Never use `//nolint:` comments.
+Refactor code to pass all lint checks. If a linter produces a false positive,
+ask the maintainers before making any changes.
+
+**Do not edit `.golangci.yml`.** If stuck on a lint rule, consult the
+maintainers rather than modifying the linter configuration.
+
+## Running your own build against a real configuration
+
+Build the provider and install it in your OpenTofu plugin directory:
+
+```console
+$ make install
+```
+
+Then run `terraform plan` / `terraform apply` as usual with the built binary.
+Changes take effect immediately after a rebuild.

@@ -1,0 +1,194 @@
+package helpers
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+)
+
+const gib = 1 << 30
+
+var sizePattern = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(KiB|MiB|GiB|TiB|PiB|EiB|KB|MB|GB|TB|PB|EB)$`)
+
+var errInvalidSizeFormat = errors.New("invalid size format, expected e.g. 50GiB")
+var errSizeOverflow = errors.New("size overflow")
+
+// ParseSize parses an IEC/decimal size string like "50GiB" and returns bytes.
+func ParseSize(s string) (int64, error) {
+	matches := sizePattern.FindStringSubmatch(s)
+	if matches == nil {
+		return 0, errInvalidSizeFormat
+	}
+
+	value, err := strconv.ParseFloat(matches[1], 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse size value: %w", err)
+	}
+
+	return bytesForUnit(value, matches[2])
+}
+
+// bytesForUnit returns the byte count for a numeric value and unit suffix.
+func bytesForUnit(value float64, unit string) (int64, error) {
+	if isIECUnit(unit) {
+		return iecBytes(value, unit)
+	}
+
+	return decimalBytes(value, unit)
+}
+
+// isIECUnit returns true for binary (IEC) unit suffixes.
+func isIECUnit(unit string) bool {
+	switch unit {
+	case "KiB", "MiB", "GiB", "TiB", "PiB", "EiB":
+		return true
+	}
+
+	return false
+}
+
+// iecBytes returns bytes for an IEC unit (powers of 1024).
+func iecBytes(value float64, unit string) (int64, error) {
+	var bytes int64
+
+	switch unit {
+	case "KiB":
+		bytes = iecScaled(value, kib)
+	case "MiB":
+		bytes = iecScaled(value, mib)
+	case "GiB":
+		bytes = iecScaled(value, gib)
+	case "TiB":
+		bytes = iecScaled(value, tib)
+	case "PiB":
+		bytes = iecScaled(value, kib*mib)
+	case "EiB":
+		bytes = iecScaled(value, gib*kib*kib)
+	}
+
+	if bytes < 0 {
+		return 0, errSizeOverflow
+	}
+
+	return bytes, nil
+}
+
+// iecScaled converts a float value times a byte constant to int64.
+func iecScaled(value float64, bytesPerUnit int64) int64 {
+	return int64(value * float64(bytesPerUnit))
+}
+
+// decimalBytes returns bytes for a decimal (SI) unit suffix.
+func decimalBytes(value float64, unit string) (int64, error) {
+	var bytes int64
+
+	switch unit {
+	case "KB":
+		bytes = decimalScaled(value, kilo)
+	case "MB":
+		bytes = decimalScaled(value, mega)
+	case "GB":
+		bytes = decimalScaled(value, giga)
+	case "TB":
+		bytes = decimalScaled(value, tera)
+	case "PB":
+		bytes = decimalScaled(value, peta)
+	case "EB":
+		bytes = decimalScaled(value, exa)
+	}
+
+	if bytes < 0 {
+		return 0, errSizeOverflow
+	}
+
+	return bytes, nil
+}
+
+// decimalScaled converts a float value times a byte constant to int64.
+func decimalScaled(value float64, bytesPerUnit int64) int64 {
+	return int64(value * float64(bytesPerUnit))
+}
+
+const (
+	kib  = 1024
+	mib  = kib * kib
+	tib  = gib * kib
+	kilo = 1000
+	mega = kilo * kilo
+	giga = kilo * kilo * kilo
+	tera = giga * 1000
+	peta = tera * 1000
+	exa  = peta * 1000
+)
+
+// FormatSize converts bytes to an IEC size string like "50GiB".
+func FormatSize(bytes int64) string {
+	if bytes == 0 {
+		return "0B"
+	}
+
+	if bytes >= tib {
+		return fmt.Sprintf("%.0fTiB", float64(bytes)/tib)
+	}
+
+	if bytes >= gib {
+		return fmt.Sprintf("%.0fGiB", float64(bytes)/gib)
+	}
+
+	if bytes >= mib {
+		return fmt.Sprintf("%.0fMiB", float64(bytes)/mib)
+	}
+
+	if bytes >= kib {
+		return fmt.Sprintf("%.0fKiB", float64(bytes)/kib)
+	}
+
+	return fmt.Sprintf("%dB", bytes)
+}
+
+// BytesToGiB converts bytes to GiB.
+func BytesToGiB(b int64) float64 {
+	return float64(b) / gib
+}
+
+// GibToBytes converts GiB to bytes.
+func GibToBytes(val float64) int64 {
+	return int64(val * gib)
+}
+
+// errGiBNotRepresentable is returned when a byte size cannot be losslessly
+// converted to a float32-compatible GiB string.
+var errGiBNotRepresentable = errors.New("byte size cannot be represented exactly in float32 GiB")
+
+// GiBFlagValue converts a byte count into the decimal GiB string that
+// `limactl edit --memory` and `--disk` expect.
+//
+// Those flags are float32. The conversion is lossless for any MiB-granular
+// size, because N MiB / 1024 is a dyadic rational and stays exact in float32
+// while N < 2^24 (16 TiB) — verified against Lima 2.2.0 in the CLI contract.
+//
+// A size that cannot be represented exactly is refused, because resizing a VM
+// to *almost* the requested amount would show up later as permanent drift.
+func GiBFlagValue(bytes int64) (string, error) {
+	if bytes <= 0 {
+		return "", fmt.Errorf("size must be positive: %w", errGiBNotRepresentable)
+	}
+
+	gib := float64(bytes) / gib
+	gibStr := strconv.FormatFloat(gib, 'f', -1, 32)
+
+	parsed, parseErr := strconv.ParseFloat(gibStr, 32)
+	if parseErr != nil {
+		return "", fmt.Errorf("converting %s to GiB: %w", FormatSize(bytes), parseErr)
+	}
+
+	if int64(float64(float32(parsed))*gib) != bytes {
+		return "", fmt.Errorf(
+			"%s cannot be passed to Lima exactly: its --memory and --disk flags take GiB as a 32-bit float, "+
+				"and this value would be rounded. Use a size that is a whole number of MiB: %w",
+			FormatSize(bytes), errGiBNotRepresentable)
+	}
+
+	return gibStr, nil
+}
