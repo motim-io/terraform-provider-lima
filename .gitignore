@@ -5,6 +5,9 @@
 !*.yaml
 !*.sh
 !*.md
+!Makefile
+
+CLAUDE.md
 
 !.gitignore
 !.gitmodules
