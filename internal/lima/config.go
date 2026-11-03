@@ -369,10 +369,6 @@ func (r *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 		return nil, fmt.Errorf("unmarshal typed config: %w", err)
 	}
 
-	if decoded == nil {
-		return map[string]any{}, nil
-	}
-
 	m, ok := NormalizeValue(decoded).(map[string]any)
 	if !ok {
 		return map[string]any{}, nil
@@ -536,11 +532,7 @@ func MergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			if copied, ok := DeepCopy(src).([]any); ok {
-				return copied
-			}
-
-			return src
+			return DeepCopy(src).([]any)
 		}
 	}
 

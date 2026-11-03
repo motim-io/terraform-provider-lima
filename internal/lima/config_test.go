@@ -1633,6 +1633,94 @@ func TestResolve_ErrEmptyConfig(t *testing.T) {
 	}
 }
 
+func TestResolve_ApplyOverridesError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: fmt.Errorf("marshal fail")}))
+	cfg := lima.InstanceConfig{Config: "cpus: 4"}
+
+	_, err := router.Resolve(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("Resolve() expected error")
+	}
+
+	if !strings.Contains(err.Error(), "encoding typed attributes") {
+		t.Errorf("Resolve() error = %v, want 'encoding typed attributes'", err)
+	}
+}
+
+func TestResolve_MarshalDeterministicError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: fmt.Errorf("marshal opt fail")}))
+	cfg := lima.InstanceConfig{Config: "cpus: 4"}
+
+	_, err := router.Resolve(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("Resolve() expected error")
+	}
+
+	if !strings.Contains(err.Error(), "serialising Lima configuration") {
+		t.Errorf("Resolve() error = %v, want 'serialising Lima configuration'", err)
+	}
+}
+
+func TestResolve_ValidateYAMLError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// Resolve flow — Unmarshal calls:
+	// 1. ResolveBase → ParseMapping (config YAML)
+	// 2. ApplyOverrides → ToTypedTree (typed tree)
+	// 3. MarshalDeterministic → MarshalWithOptions (no Unmarshal)
+	// 4. ValidateYAML → Unmarshal ← falha aqui
+	callCount := 0
+	failingUnmarshal := &statefulYAML{
+		unmarshalFn: func(data []byte, v any) error {
+			callCount++
+			if callCount >= 3 {
+				return fmt.Errorf("validate fail")
+			}
+			return lima.GoYAML{}.Unmarshal(data, v)
+		},
+	}
+
+	router := lima.NewConfigRouter(nil, lima.WithYAML(failingUnmarshal))
+	cfg := lima.InstanceConfig{Config: "cpus: 4"}
+
+	_, err := router.Resolve(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("Resolve() expected error")
+	}
+
+	if !strings.Contains(err.Error(), "invalid YAML") {
+		t.Errorf("Resolve() error = %v, want 'invalid YAML'", err)
+	}
+}
+
+// statefulYAML delegates to GoYAML but allows custom Unmarshal behavior.
+type statefulYAML struct {
+	unmarshalFn func(data []byte, v any) error
+}
+
+func (s *statefulYAML) Marshal(v any) ([]byte, error) {
+	return lima.GoYAML{}.Marshal(v)
+}
+
+func (s *statefulYAML) Unmarshal(data []byte, v any) error {
+	if s.unmarshalFn != nil {
+		return s.unmarshalFn(data, v)
+	}
+
+	return lima.GoYAML{}.Unmarshal(data, v)
+}
+
+func (s *statefulYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
+	return lima.GoYAML{}.MarshalWithOptions(v, opts...)
+}
+
 func equalAny(a, b any) bool {
 	if isMap(a) && isMap(b) {
 		return equalMaps(a.(map[string]any), b.(map[string]any))
