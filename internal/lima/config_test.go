@@ -2,6 +2,7 @@ package lima_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -170,7 +171,7 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 		t.Fatal("Resolve() expected error, got nil")
 	}
 
-	if err != lima.ErrNoTemplateClient {
+	if !errors.Is(err, lima.ErrNoTemplateClient) {
 		t.Errorf("Resolve() error = %v, want ErrNoTemplateClient", err)
 	}
 }
@@ -187,7 +188,7 @@ func TestResolve_EmptyConfig(t *testing.T) {
 		t.Fatal("Resolve() expected ErrEmptyConfig for empty config")
 	}
 
-	if err != lima.ErrEmptyConfig {
+	if !errors.Is(err, lima.ErrEmptyConfig) {
 		t.Errorf("Resolve() error = %v, want ErrEmptyConfig", err)
 	}
 }
@@ -459,19 +460,20 @@ func TestMergeMaps_ArrayMergeByName(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := lima.MergeMaps(tt.dst, tt.src)
-			if len(result) != len(tt.expected) {
-				t.Errorf("expected %d keys, got %d", len(tt.expected), len(result))
+			result := lima.MergeMaps(testCase.dst, testCase.src)
+			if len(result) != len(testCase.expected) {
+				t.Errorf("expected %d keys, got %d", len(testCase.expected), len(result))
 
 				return
 			}
 
-			for key := range tt.expected {
-				expVal := tt.expected[key]
+			for key := range testCase.expected {
+				expVal := testCase.expected[key]
+
 				gotVal := result[key]
 				if !equalAny(expVal, gotVal) {
 					t.Errorf("key %q: expected %v, got %v", key, expVal, gotVal)
@@ -768,13 +770,13 @@ func TestNormalizeValue_MapStringAny(t *testing.T) {
 	input := map[string]any{"key": "value"}
 	result := lima.NormalizeValue(input)
 
-	m, ok := result.(map[string]any)
+	normalized, ok := result.(map[string]any)
 	if !ok {
 		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
 	}
 
-	if m["key"] != "value" {
-		t.Errorf("lima.NormalizeValue() key = %v, want value", m["key"])
+	if normalized["key"] != "value" {
+		t.Errorf("lima.NormalizeValue() key = %v, want value", normalized["key"])
 	}
 }
 
@@ -785,13 +787,13 @@ func TestNormalizeValue_MapAnyAny(t *testing.T) {
 	input := map[any]any{any("key"): "value"}
 	result := lima.NormalizeValue(input)
 
-	m, ok := result.(map[string]any)
+	normalized, ok := result.(map[string]any)
 	if !ok {
 		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
 	}
 
-	if m["key"] != "value" {
-		t.Errorf("lima.NormalizeValue() key = %v, want value", m["key"])
+	if normalized["key"] != "value" {
+		t.Errorf("lima.NormalizeValue() key = %v, want value", normalized["key"])
 	}
 }
 
@@ -829,10 +831,15 @@ func TestDeepCopy_Map(t *testing.T) {
 	t.Parallel()
 
 	input := map[string]any{"key": "value", "nested": map[string]any{"a": 1}}
-	result := lima.DeepCopy(input).(map[string]any)
+
+	result, assertionOk := lima.DeepCopy(input).(map[string]any)
+	if !assertionOk {
+		t.Fatalf("DeepCopy() returned %T, want map[string]any", lima.DeepCopy(input))
+	}
 
 	// Verify it's a different map by mutating
 	result["key"] = "changed"
+
 	if input["key"] != "value" {
 		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
 	}
@@ -841,9 +848,19 @@ func TestDeepCopy_Map(t *testing.T) {
 		t.Errorf("lima.DeepCopy() key = %v, want changed", result["key"])
 	}
 
-	nested := result["nested"].(map[string]any)
+	nested, assertionOk := result["nested"].(map[string]any)
+	if !assertionOk {
+		t.Fatal("DeepCopy() nested value is not map[string]any")
+	}
+
 	nested["a"] = 99
-	if input["nested"].(map[string]any)["a"] != 1 {
+
+	originalNested, assertionOk := input["nested"].(map[string]any)
+	if !assertionOk {
+		t.Fatal("input nested value is not map[string]any")
+	}
+
+	if originalNested["a"] != 1 {
 		t.Error("lima.DeepCopy() shallow — nested mutation affected original")
 	}
 }
@@ -853,23 +870,39 @@ func TestDeepCopy_Slice(t *testing.T) {
 	t.Parallel()
 
 	input := []any{1, "two", map[string]any{"three": 3}}
-	result := lima.DeepCopy(input).([]any)
+
+	result, assertionOk := lima.DeepCopy(input).([]any)
+	if !assertionOk {
+		t.Fatalf("DeepCopy() returned %T, want []any", lima.DeepCopy(input))
+	}
 
 	// Verify it's a different slice by mutating
 	result[0] = 99
+
 	if input[0] != 1 {
 		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
 	}
 
 	slice := result
+
 	if len(slice) != 3 {
 		t.Errorf("lima.DeepCopy() slice len = %d, want 3", len(slice))
 	}
 
 	// Verify nested map is deep-copied
-	nested := slice[2].(map[string]any)
+	nested, assertionOk := slice[2].(map[string]any)
+	if !assertionOk {
+		t.Fatal("DeepCopy() slice element is not map[string]any")
+	}
+
 	nested["three"] = 99
-	if input[2].(map[string]any)["three"] != 3 {
+
+	inputElem, assertionOk := input[2].(map[string]any)
+	if !assertionOk {
+		t.Fatal("input[2] is not map[string]any")
+	}
+
+	if inputElem["three"] != 3 {
 		t.Error("lima.DeepCopy() shallow — nested mutation affected original")
 	}
 }
@@ -961,13 +994,17 @@ func TestMergeSlice_SameName(t *testing.T) {
 		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
 	}
 
-	m := result[0].(map[string]any)
-	if m["dir"] != "/home" {
-		t.Errorf("lima.MergeSlice() dir = %v, want /home", m["dir"])
+	elem, ok := result[0].(map[string]any)
+	if !ok {
+		t.Fatalf("MergeSlice() returned %T, want map[string]any", result[0])
 	}
 
-	if m["writable"] != true {
-		t.Errorf("lima.MergeSlice() writable = %v, want true", m["writable"])
+	if elem["dir"] != "/home" {
+		t.Errorf("lima.MergeSlice() dir = %v, want /home", elem["dir"])
+	}
+
+	if elem["writable"] != true {
+		t.Errorf("lima.MergeSlice() writable = %v, want true", elem["writable"])
 	}
 }
 
@@ -999,7 +1036,11 @@ func TestMergeSlice_NonMapElement(t *testing.T) {
 		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
 	}
 
-	elem := result[0].(map[string]any)
+	elem, ok := result[0].(map[string]any)
+	if !ok {
+		t.Fatalf("MergeSlice() returned %T, want map[string]any", result[0])
+	}
+
 	if elem["value"] != 2 {
 		t.Errorf("elem value = %v, want 2", elem["value"])
 	}
@@ -1031,7 +1072,11 @@ func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 	}
 
 	// Map element should be merged
-	merged := result[2].(map[string]any)
+	merged, ok := result[2].(map[string]any)
+	if !ok {
+		t.Fatalf("MergeDstOverSrc() returned %T, want map[string]any", result[2])
+	}
+
 	if merged["value"] != 2 {
 		t.Errorf("merged value = %v, want 2", merged["value"])
 	}
@@ -1057,7 +1102,11 @@ func TestMergeDstOverSrc_SrcNotMap(t *testing.T) {
 	}
 
 	// When src element is not a map, dst element should be deep-copied
-	elem := result[0].(map[string]any)
+	elem, ok := result[0].(map[string]any)
+	if !ok {
+		t.Fatalf("MergeDstOverSrc() returned %T, want map[string]any", result[0])
+	}
+
 	if elem["value"] != 1 {
 		t.Errorf("elem value = %v, want 1", elem["value"])
 	}
@@ -1082,7 +1131,11 @@ func TestMergeDstOverSrc_NoMatch(t *testing.T) {
 	}
 
 	// Dst element with no src match should be deep-copied
-	elem := result[0].(map[string]any)
+	elem, ok := result[0].(map[string]any)
+	if !ok {
+		t.Fatalf("MergeDstOverSrc() returned %T, want map[string]any", result[0])
+	}
+
 	if elem["value"] != 1 {
 		t.Errorf("elem value = %v, want 1", elem["value"])
 	}
@@ -1185,7 +1238,7 @@ func TestValidateInput_LimaTemplateNoClient(t *testing.T) {
 		t.Fatal("ValidateInput() expected error, got nil")
 	}
 
-	if err != lima.ErrNoTemplateClient {
+	if !errors.Is(err, lima.ErrNoTemplateClient) {
 		t.Errorf("ValidateInput() error = %v, want ErrNoTemplateClient", err)
 	}
 }
@@ -1307,10 +1360,17 @@ func (m *mockTemplateClientNoImages) ResolveTemplate(_ context.Context, _ string
 
 // ── mockTemplateClientError ──────────────────────────────────────────
 
+// errMockTemplateResolution is a static error for mock template resolution failures.
+var errMockTemplateResolution = errors.New("mock template resolution failed")
+var errMockMarshal = errors.New("mock marshal failed")
+var errMockUnmarshal = errors.New("mock unmarshal failed")
+var errMockMarshalOpts = errors.New("mock marshal options failed")
+var errMockValidate = errors.New("mock validate failed")
+
 type mockTemplateClientError struct{}
 
 func (m *mockTemplateClientError) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
-	return lima.Template{}, fmt.Errorf("template resolution failed")
+	return lima.Template{}, errMockTemplateResolution
 }
 
 func TestResolveLimaTemplate_ClientError(t *testing.T) {
@@ -1365,13 +1425,13 @@ func TestIsZero_Int(t *testing.T) {
 		{"float64_42", float64(42), false},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.IsZero(tt.value)
-			if got != tt.want {
-				t.Errorf("lima.IsZero(%v) = %v, want %v", tt.value, got, tt.want)
+			got := lima.IsZero(testCase.value)
+			if got != testCase.want {
+				t.Errorf("lima.IsZero(%v) = %v, want %v", testCase.value, got, testCase.want)
 			}
 		})
 	}
@@ -1500,7 +1560,12 @@ func (m *mockYAML) Marshal(v any) ([]byte, error) {
 		return nil, m.marshalErr
 	}
 
-	return lima.GoYAML{}.Marshal(v)
+	data, err := lima.GoYAML{}.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("marshal delegate: %w", err)
+	}
+
+	return data, nil
 }
 
 func (m *mockYAML) Unmarshal(data []byte, v any) error {
@@ -1508,7 +1573,12 @@ func (m *mockYAML) Unmarshal(data []byte, v any) error {
 		return m.unmarshalErr
 	}
 
-	return lima.GoYAML{}.Unmarshal(data, v)
+	err := lima.GoYAML{}.Unmarshal(data, v)
+	if err != nil {
+		return fmt.Errorf("unmarshal delegate: %w", err)
+	}
+
+	return nil
 }
 
 func (m *mockYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
@@ -1516,14 +1586,19 @@ func (m *mockYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
 		return nil, m.marshalWithOptionsErr
 	}
 
-	return lima.GoYAML{}.MarshalWithOptions(v, opts...)
+	result, err := lima.GoYAML{}.MarshalWithOptions(v, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("marshal options delegate: %w", err)
+	}
+
+	return result, nil
 }
 
 func TestToTypedTree_MarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: fmt.Errorf("marshal fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: errMockMarshal}))
 
 	_, err := router.ToTypedTree(lima.InstanceConfig{CPUs: 4})
 	if err == nil {
@@ -1539,7 +1614,7 @@ func TestToTypedTree_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: errMockUnmarshal}))
 
 	_, err := router.ToTypedTree(lima.InstanceConfig{CPUs: 4})
 	if err == nil {
@@ -1555,7 +1630,7 @@ func TestApplyOverrides_MarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: fmt.Errorf("marshal fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: errMockMarshal}))
 	doc := map[string]any{"cpus": 4}
 
 	err := router.ApplyOverrides(lima.InstanceConfig{CPUs: 8}, &doc)
@@ -1572,7 +1647,7 @@ func TestMarshalDeterministic_Error(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: fmt.Errorf("marshal opt fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: errMockMarshalOpts}))
 
 	_, err := router.MarshalDeterministic(map[string]any{"cpus": 4})
 	if err == nil {
@@ -1588,7 +1663,7 @@ func TestParseMapping_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: errMockUnmarshal}))
 
 	_, err := router.ParseMapping("cpus: 4", "config")
 	if err == nil {
@@ -1604,7 +1679,7 @@ func TestValidateYAML_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: fmt.Errorf("unmarshal fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: errMockUnmarshal}))
 
 	err := router.ValidateYAML([]byte("cpus: 4"))
 	if err == nil {
@@ -1628,7 +1703,7 @@ func TestResolve_ErrEmptyConfig(t *testing.T) {
 		t.Fatal("Resolve() expected ErrEmptyConfig")
 	}
 
-	if err != lima.ErrEmptyConfig {
+	if !errors.Is(err, lima.ErrEmptyConfig) {
 		t.Errorf("Resolve() error = %v, want ErrEmptyConfig", err)
 	}
 }
@@ -1637,7 +1712,7 @@ func TestResolve_ApplyOverridesError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: fmt.Errorf("marshal fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: errMockMarshal}))
 	cfg := lima.InstanceConfig{Config: "cpus: 4"}
 
 	_, err := router.Resolve(context.Background(), cfg)
@@ -1654,7 +1729,7 @@ func TestResolve_MarshalDeterministicError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: fmt.Errorf("marshal opt fail")}))
+	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: errMockMarshalOpts}))
 	cfg := lima.InstanceConfig{Config: "cpus: 4"}
 
 	_, err := router.Resolve(context.Background(), cfg)
@@ -1678,12 +1753,14 @@ func TestResolve_ValidateYAMLError(t *testing.T) {
 	// 4. ValidateYAML → Unmarshal ← falha aqui
 	callCount := 0
 	failingUnmarshal := &statefulYAML{
-		unmarshalFn: func(data []byte, v any) error {
+		unmarshalFn: func(data []byte, output any) error {
 			callCount++
+
 			if callCount >= 3 {
-				return fmt.Errorf("validate fail")
+				return errMockValidate
 			}
-			return lima.GoYAML{}.Unmarshal(data, v)
+
+			return lima.GoYAML{}.Unmarshal(data, output)
 		},
 	}
 
@@ -1706,7 +1783,12 @@ type statefulYAML struct {
 }
 
 func (s *statefulYAML) Marshal(v any) ([]byte, error) {
-	return lima.GoYAML{}.Marshal(v)
+	data, err := lima.GoYAML{}.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("marshal delegate: %w", err)
+	}
+
+	return data, nil
 }
 
 func (s *statefulYAML) Unmarshal(data []byte, v any) error {
@@ -1714,49 +1796,73 @@ func (s *statefulYAML) Unmarshal(data []byte, v any) error {
 		return s.unmarshalFn(data, v)
 	}
 
-	return lima.GoYAML{}.Unmarshal(data, v)
+	err := lima.GoYAML{}.Unmarshal(data, v)
+	if err != nil {
+		return fmt.Errorf("unmarshal delegate: %w", err)
+	}
+
+	return nil
 }
 
 func (s *statefulYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
-	return lima.GoYAML{}.MarshalWithOptions(v, opts...)
-}
-
-func equalAny(a, b any) bool {
-	if isMap(a) && isMap(b) {
-		return equalMaps(a.(map[string]any), b.(map[string]any))
+	result, err := lima.GoYAML{}.MarshalWithOptions(v, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("marshal options delegate: %w", err)
 	}
 
-	if isSlice(a) && isSlice(b) {
-		return equalSlices(a.([]any), b.([]any))
-	}
-
-	return a == b
+	return result, nil
 }
 
-func isMap(v any) bool {
-	_, ok := v.(map[string]any)
+func equalAny(actual, expected any) bool {
+	if isMap(actual) && isMap(expected) {
+		aMap, assertionOk := actual.(map[string]any)
 
-	return ok
-}
-
-func isSlice(v any) bool {
-	_, ok := v.([]any)
-
-	return ok
-}
-
-func equalMaps(a, b map[string]any) bool {
-	if len(a) != len(b) {
-		return false
-	}
-
-	for k, av := range a {
-		bv, ok := b[k]
-		if !ok {
+		bMap, assertionOk2 := expected.(map[string]any)
+		if !assertionOk || !assertionOk2 {
 			return false
 		}
 
-		if !equalAny(av, bv) {
+		return equalMaps(aMap, bMap)
+	}
+
+	if isSlice(actual) && isSlice(expected) {
+		aSlice, assertionOk := actual.([]any)
+
+		bSlice, assertionOk2 := expected.([]any)
+		if !assertionOk || !assertionOk2 {
+			return false
+		}
+
+		return equalSlices(aSlice, bSlice)
+	}
+
+	return actual == expected
+}
+
+func isMap(v any) bool {
+	_, isMapType := v.(map[string]any)
+
+	return isMapType
+}
+
+func isSlice(v any) bool {
+	_, isSliceType := v.([]any)
+
+	return isSliceType
+}
+
+func equalMaps(actual, expected map[string]any) bool {
+	if len(actual) != len(expected) {
+		return false
+	}
+
+	for k, actualValue := range actual {
+		expectedValue, exists := expected[k]
+		if !exists {
+			return false
+		}
+
+		if !equalAny(actualValue, expectedValue) {
 			return false
 		}
 	}
@@ -1764,13 +1870,13 @@ func equalMaps(a, b map[string]any) bool {
 	return true
 }
 
-func equalSlices(a, b []any) bool {
-	if len(a) != len(b) {
+func equalSlices(actual, expected []any) bool {
+	if len(actual) != len(expected) {
 		return false
 	}
 
-	for i := range a {
-		if !equalAny(a[i], b[i]) {
+	for i := range actual {
+		if !equalAny(actual[i], expected[i]) {
 			return false
 		}
 	}

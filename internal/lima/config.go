@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -18,33 +19,11 @@ const (
 	defaultIndentSize = 2
 )
 
-// YAML is the interface for YAML serialization operations.
-// It abstracts the underlying library so tests can inject mocks.
-type YAML interface {
-	Marshal(v any) ([]byte, error)
-	Unmarshal(data []byte, v any) error
-	MarshalWithOptions(v any, opts ...any) ([]byte, error)
-}
+// ErrNilInput is returned when a nil value is passed to a function that requires a non-nil input.
+var ErrNilInput = errors.New("nil input")
 
-// GoYAML wraps goccy/go-yaml for dependency injection.
-type GoYAML struct{}
-
-func (g GoYAML) Marshal(v any) ([]byte, error) {
-	return yaml.Marshal(v)
-}
-
-func (g GoYAML) Unmarshal(data []byte, v any) error {
-	return yaml.Unmarshal(data, v)
-}
-
-func (g GoYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
-	yamlOpts := make([]yaml.EncodeOption, len(opts))
-	for i, opt := range opts {
-		yamlOpts[i] = opt.(yaml.EncodeOption)
-	}
-
-	return yaml.MarshalWithOptions(v, yamlOpts...)
-}
+// ErrInvalidOption is returned when a YAML option has an invalid type.
+var ErrInvalidOption = errors.New("invalid YAML option type")
 
 // Config render errors.
 var (
@@ -59,6 +38,94 @@ var (
 	// ErrTemplateNotFound is returned when a template file does not exist.
 	ErrTemplateNotFound = errors.New("template does not exist")
 )
+
+// YAML is the interface for YAML serialization operations.
+// It abstracts the underlying library so tests can inject mocks.
+type YAML interface {
+	Marshal(v any) ([]byte, error)
+	Unmarshal(data []byte, v any) error
+	MarshalWithOptions(v any, opts ...any) ([]byte, error)
+}
+
+// GoYAML wraps goccy/go-yaml for dependency injection.
+type GoYAML struct{}
+
+// Marshal serializes a value to YAML bytes.
+func (g GoYAML) Marshal(value any) ([]byte, error) {
+	data, err := yaml.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("marshal to YAML: %w", err)
+	}
+
+	return data, nil
+}
+
+// Unmarshal decodes YAML bytes into a value.
+func (g GoYAML) Unmarshal(data []byte, v any) error {
+	err := yaml.Unmarshal(data, v)
+	if err != nil {
+		return fmt.Errorf("unmarshal YAML: %w", err)
+	}
+
+	return nil
+}
+
+// MarshalWithOptions serializes a value to YAML bytes with options.
+func (g GoYAML) MarshalWithOptions(value any, opts ...any) ([]byte, error) {
+	yamlOpts := make([]yaml.EncodeOption, len(opts))
+	for idx, opt := range opts {
+		encodedOpt, ok := opt.(yaml.EncodeOption)
+		if !ok {
+			return nil, fmt.Errorf("%w: %T", ErrInvalidOption, opt)
+		}
+
+		yamlOpts[idx] = encodedOpt
+	}
+
+	data, err := yaml.MarshalWithOptions(value, yamlOpts...)
+	if err != nil {
+		return nil, fmt.Errorf("marshal YAML with options: %w", err)
+	}
+
+	return data, nil
+}
+
+// ConfigRouterOption configures a ConfigRouter.
+type ConfigRouterOption interface {
+	apply(router *ConfigRouter)
+}
+
+// yamlOption is a ConfigRouterOption that sets the YAML implementation.
+type yamlOption struct{ y YAML }
+
+func (o yamlOption) apply(configRouter *ConfigRouter) {
+	configRouter.yaml = o.y
+}
+
+// WithYAML sets the YAML implementation on a ConfigRouter.
+// Use in tests to inject mocks: NewConfigRouter(nil, WithYAML(&mockYAML{})).
+func WithYAML(y YAML) yamlOption {
+	return yamlOption{y: y}
+}
+
+// ConfigRouter is the single public entry point for Lima configuration generation.
+//
+// It resolves a template (or raw config), merges typed fields, applies overrides,
+// validates the result, and returns the final YAML with any CLI flags needed.
+type ConfigRouter struct {
+	client TemplateClient
+	yaml   YAML
+}
+
+// ResolvedConfig is the output of ConfigRouter.Resolve.
+type ResolvedConfig struct {
+	// YAML is the final rendered Lima configuration document.
+	YAML []byte
+	// Flags are CLI flags not supported via YAML (e.g. --name, --tty).
+	Flags []string
+	// Hash is the SHA-256 digest of the rendered YAML for drift detection.
+	Hash string
+}
 
 // InstanceConfig is the typed subset of Lima configuration the provider generates.
 //
@@ -111,55 +178,20 @@ type InstanceConfig struct {
 	Plain bool
 }
 
-// ResolvedConfig is the output of ConfigRouter.Resolve.
-type ResolvedConfig struct {
-	// YAML is the final rendered Lima configuration document.
-	YAML []byte
-	// Flags are CLI flags not supported via YAML (e.g. --name, --tty).
-	Flags []string
-	// Hash is the SHA-256 digest of the rendered YAML for drift detection.
-	Hash string
-}
-
-// ConfigRouterOption configures a ConfigRouter.
-type ConfigRouterOption interface {
-	apply(*ConfigRouter)
-}
-
-// yamlOption is a ConfigRouterOption that sets the YAML implementation.
-type yamlOption struct{ y YAML }
-
-func (o yamlOption) apply(r *ConfigRouter) { r.yaml = o.y }
-
-// WithYAML sets the YAML implementation on a ConfigRouter.
-// Use in tests to inject mocks: NewConfigRouter(nil, WithYAML(&mockYAML{})).
-func WithYAML(y YAML) ConfigRouterOption {
-	return yamlOption{y: y}
-}
-
-// ConfigRouter is the single public entry point for Lima configuration generation.
-//
-// It resolves a template (or raw config), merges typed fields, applies overrides,
-// validates the result, and returns the final YAML with any CLI flags needed.
-type ConfigRouter struct {
-	client TemplateClient
-	yaml   YAML
-}
-
 // NewConfigRouter creates a ConfigRouter that uses the given client for
 // template resolution. Pass nil to skip template resolution (raw config only).
 // Optional ConfigRouterOptions can be passed to customize behavior (e.g. WithYAML for testing).
 func NewConfigRouter(client TemplateClient, opts ...ConfigRouterOption) *ConfigRouter {
-	r := &ConfigRouter{
+	configRouter := &ConfigRouter{
 		client: client,
 		yaml:   GoYAML{}, // production default
 	}
 
 	for _, opt := range opts {
-		opt.apply(r)
+		opt.apply(configRouter)
 	}
 
-	return r
+	return configRouter
 }
 
 // Resolve produces the final Lima configuration from typed input.
@@ -176,18 +208,18 @@ func NewConfigRouter(client TemplateClient, opts ...ConfigRouterOption) *ConfigR
 //  4. Validação YAML + hash SHA-256.
 //
 //  5. Retorna ResolvedConfig com YAML final, flags CLI e hash.
-func (r *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
-	err := r.ValidateInput(cfg)
+func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
+	err := router.ValidateInput(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	doc, err := r.ResolveBase(ctx, cfg)
+	doc, err := router.ResolveBase(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	err = r.ApplyOverrides(cfg, &doc)
+	err = router.ApplyOverrides(cfg, &doc)
 	if err != nil {
 		return nil, err
 	}
@@ -196,12 +228,12 @@ func (r *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*Resolv
 		return nil, ErrEmptyConfig
 	}
 
-	out, err := r.MarshalDeterministic(doc)
+	out, err := router.MarshalDeterministic(doc)
 	if err != nil {
 		return nil, fmt.Errorf("serialising Lima configuration: %w", err)
 	}
 
-	err = r.ValidateYAML(out)
+	err = router.ValidateYAML(out)
 	if err != nil {
 		return nil, err
 	}
@@ -214,8 +246,8 @@ func (r *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*Resolv
 }
 
 // ValidateInput checks for configuration errors.
-func (r *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
-	if strings.HasPrefix(cfg.Template, "template:") && r.client == nil {
+func (router *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
+	if strings.HasPrefix(cfg.Template, "template:") && router.client == nil {
 		return ErrNoTemplateClient
 	}
 
@@ -225,20 +257,20 @@ func (r *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
 // ResolveBase merges template and config into a single document.
 // Template is the base, config overlays on top.
 // Returns an empty map when neither is provided.
-func (r *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig) (map[string]any, error) {
+func (router *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig) (map[string]any, error) {
 	var doc map[string]any
 
 	if cfg.Template != "" {
 		var err error
 
-		doc, err = r.resolveTemplate(ctx, cfg.Template)
+		doc, err = router.resolveTemplate(ctx, cfg.Template)
 		if err != nil {
 			return nil, err
 		}
 	}
 
 	if cfg.Config != "" {
-		overlay, err := r.ParseMapping(cfg.Config, "config")
+		overlay, err := router.ParseMapping(cfg.Config, "config")
 		if err != nil {
 			return nil, err
 		}
@@ -253,57 +285,9 @@ func (r *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig) (map
 	return doc, nil
 }
 
-// resolveTemplate resolves a template reference to a configuration map.
-func (r *ConfigRouter) resolveTemplate(ctx context.Context, ref string) (map[string]any, error) {
-	if !strings.HasPrefix(ref, "template:") {
-		return r.resolveLocalTemplate(ref)
-	}
-
-	return r.resolveLimaTemplate(ctx, ref)
-}
-
-// resolveLocalTemplate reads a local template file.
-func (r *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, error) {
-	if !TemplateExists(path) {
-		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
-	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read template %q: %w", path, err)
-	}
-
-	return r.ParseMapping(string(data), "template")
-}
-
-// resolveLimaTemplate resolves a Lima template reference via the client.
-func (r *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string) (map[string]any, error) {
-	tmpl, err := r.client.ResolveTemplate(ctx, ref)
-	if err != nil {
-		return nil, fmt.Errorf("resolve template %q: %w", ref, err)
-	}
-
-	doc := map[string]any{
-		"base": []any{
-			map[string]any{"url": ref},
-		},
-	}
-
-	for _, img := range tmpl.Images {
-		if img.Location != "" {
-			doc["images"] = append(DocImages(doc), map[string]any{
-				"location": img.Location,
-				"arch":     img.Arch,
-			})
-		}
-	}
-
-	return doc, nil
-}
-
 // ApplyOverrides merges typed fields and user overrides into the config.
-func (r *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]any) error {
-	typedTree, err := r.ToTypedTree(cfg)
+func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]any) error {
+	typedTree, err := router.ToTypedTree(cfg)
 	if err != nil {
 		return fmt.Errorf("encoding typed attributes: %w", err)
 	}
@@ -329,10 +313,10 @@ func BuildFlags(cfg InstanceConfig) []string {
 }
 
 // ParseMapping decodes a YAML document that must be a mapping.
-func (r *ConfigRouter) ParseMapping(src, field string) (map[string]any, error) {
+func (router *ConfigRouter) ParseMapping(src, field string) (map[string]any, error) {
 	var parsed any
 
-	err := r.yaml.Unmarshal([]byte(src), &parsed)
+	err := router.yaml.Unmarshal([]byte(src), &parsed)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", field, ErrYAMLInvalid)
 	}
@@ -352,19 +336,19 @@ func (r *ConfigRouter) ParseMapping(src, field string) (map[string]any, error) {
 // ToTypedTree round-trips a typed InstanceConfig through YAML into a generic tree.
 // Zero-valued fields are filtered out so only explicitly set attributes override
 // the template / config base.
-func (r *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
+func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 	if input == nil {
-		return nil, fmt.Errorf("ToTypedTree: input is nil")
+		return nil, ErrNilInput
 	}
 
-	marshalled, err := r.yaml.Marshal(input)
+	marshalled, err := router.yaml.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("marshal typed config: %w", err)
 	}
 
 	var decoded any
 
-	err = r.yaml.Unmarshal(marshalled, &decoded)
+	err = router.yaml.Unmarshal(marshalled, &decoded)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshal typed config: %w", err)
 	}
@@ -392,43 +376,23 @@ func FilterZeroValues(m map[string]any) map[string]any {
 }
 
 // IsZero reports whether a value is the zero value for its type.
-func IsZero(v any) bool {
-	switch val := v.(type) {
-	case int:
-		return val == 0
-	case int8:
-		return val == 0
-	case int16:
-		return val == 0
-	case int32:
-		return val == 0
-	case int64:
-		return val == 0
-	case uint:
-		return val == 0
-	case uint8:
-		return val == 0
-	case uint16:
-		return val == 0
-	case uint32:
-		return val == 0
-	case uint64:
-		return val == 0
-	case float32:
-		return val == 0
-	case float64:
-		return val == 0
-	case string:
-		return val == ""
-	case bool:
-		return !val
+// Uses reflect to avoid cyclomatic complexity from switch-case.
+// Maps and slices: empty (len == 0) counts as zero.
+func IsZero(value any) bool {
+	if value == nil {
+		return true
+	}
+
+	switch val := value.(type) {
 	case map[string]any:
 		return len(val) == 0
 	case []any:
 		return len(val) == 0
-	default:
-		return v == nil
 	}
+
+	rv := reflect.ValueOf(value)
+
+	return rv.IsZero()
 }
 
 // NormalizeValue converts any map[any]any produced by the YAML decoder into
@@ -532,7 +496,12 @@ func MergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			return DeepCopy(src).([]any)
+			copied, ok := DeepCopy(src).([]any)
+			if !ok {
+				return src
+			}
+
+			return copied
 		}
 	}
 
@@ -645,10 +614,10 @@ func DeepCopy(input any) any {
 }
 
 // MarshalDeterministic serialises a tree with sorted keys at every level.
-func (r *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
+func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
 	ordered := ToOrdered(doc)
 
-	result, err := r.yaml.MarshalWithOptions(ordered,
+	result, err := router.yaml.MarshalWithOptions(ordered,
 		yaml.Indent(defaultIndentSize),
 		yaml.UseLiteralStyleIfMultiline(true),
 	)
@@ -707,10 +676,10 @@ func HashDocument(doc []byte) string {
 }
 
 // ValidateYAML checks that the document is valid YAML and is a mapping.
-func (r *ConfigRouter) ValidateYAML(doc []byte) error {
+func (router *ConfigRouter) ValidateYAML(doc []byte) error {
 	var data any
 
-	err := r.yaml.Unmarshal(doc, &data)
+	err := router.yaml.Unmarshal(doc, &data)
 	if err != nil {
 		return fmt.Errorf("invalid YAML: %w", err)
 	}
@@ -721,6 +690,54 @@ func (r *ConfigRouter) ValidateYAML(doc []byte) error {
 	}
 
 	return nil
+}
+
+// resolveTemplate resolves a template reference to a configuration map.
+func (router *ConfigRouter) resolveTemplate(ctx context.Context, ref string) (map[string]any, error) {
+	if !strings.HasPrefix(ref, "template:") {
+		return router.resolveLocalTemplate(ref)
+	}
+
+	return router.resolveLimaTemplate(ctx, ref)
+}
+
+// resolveLocalTemplate reads a local template file.
+func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, error) {
+	if !TemplateExists(path) {
+		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
+	}
+
+	data, err := os.ReadFile(path) //nolint:gosec // path validated by TemplateExists above
+	if err != nil {
+		return nil, fmt.Errorf("read template %q: %w", path, err)
+	}
+
+	return router.ParseMapping(string(data), "template")
+}
+
+// resolveLimaTemplate resolves a Lima template reference via the client.
+func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string) (map[string]any, error) {
+	tmpl, err := router.client.ResolveTemplate(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("resolve template %q: %w", ref, err)
+	}
+
+	doc := map[string]any{
+		"base": []any{
+			map[string]any{"url": ref},
+		},
+	}
+
+	for _, img := range tmpl.Images {
+		if img.Location != "" {
+			doc["images"] = append(DocImages(doc), map[string]any{
+				"location": img.Location,
+				"arch":     img.Arch,
+			})
+		}
+	}
+
+	return doc, nil
 }
 
 // TemplateExists checks if a template file or directory exists.
