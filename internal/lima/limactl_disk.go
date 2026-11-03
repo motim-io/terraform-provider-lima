@@ -122,7 +122,7 @@ func IsDiskShrink(err error) bool {
 // whether it contains the given substring (case-insensitive).
 func hasCommandErrorReason(err error, reason string) bool {
 	var cmdErr *CommandError
-	if errors.As(err, &cmdErr) == false {
+	if !errors.As(err, &cmdErr) {
 		return false
 	}
 
@@ -134,7 +134,7 @@ func hasCommandErrorReason(err error, reason string) bool {
 // InUse reports whether a running instance currently holds the disk.
 func (d Disk) InUse() bool { return d.Instance != "" }
 
-// LimaDisk mirrors one line of `Limactl disk list --json` output.
+// Disk mirrors one line of `Limactl disk list --json` output.
 type Disk struct {
 	Name        string     `json:"name"`
 	Size        int64      `json:"size"`

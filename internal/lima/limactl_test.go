@@ -13,6 +13,14 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+const (
+	testRedactedToken = "--token=(redacted)"
+	testInstanceName  = "my-instance"
+	testCPUSFlag      = "--cpus"
+	testMemoryFlag    = "--memory"
+	testName          = "test"
+)
+
 // ---------------------------------------------------------------------------
 // parseVersionOutput tests
 // ---------------------------------------------------------------------------
@@ -73,13 +81,13 @@ func TestParseVersionOutput(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := lima.ParseVersionOutput(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ParseVersionOutput() error = %v, wantErr %v", err, tt.wantErr)
+			_, err := lima.ParseVersionOutput(testCase.input)
+			if (err != nil) != testCase.wantErr {
+				t.Errorf("ParseVersionOutput() error = %v, wantErr %v", err, testCase.wantErr)
 			}
 		})
 	}
@@ -93,32 +101,7 @@ func TestVerifyBinarySafe(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tmpDir := t.TempDir()
-
-	// Create a regular file
-	regularFile := filepath.Join(tmpDir, "regular")
-	err := os.WriteFile(regularFile, []byte("test"), 0o644)
-	if err != nil {
-		t.Fatalf("failed to create regular file: %v", err)
-	}
-
-	// Create a world-writable file
-	worldWritable := filepath.Join(tmpDir, "world-writable")
-	err = os.WriteFile(worldWritable, []byte("test"), 0o644)
-	if err != nil {
-		t.Fatalf("failed to create world-writable file: %v", err)
-	}
-	err = os.Chmod(worldWritable, 0o666)
-	if err != nil {
-		t.Fatalf("failed to chmod world-writable file: %v", err)
-	}
-
-	// Create a symlink
-	symlink := filepath.Join(tmpDir, "symlink")
-	err = os.Symlink(regularFile, symlink)
-	if err != nil {
-		t.Fatalf("failed to create symlink: %v", err)
-	}
+	paths := setupVerifyBinarySafe(t)
 
 	tests := []struct {
 		name    string
@@ -128,61 +111,114 @@ func TestVerifyBinarySafe(t *testing.T) {
 	}{
 		{
 			name:    "non-existent file",
-			path:    filepath.Join(tmpDir, "does-not-exist"),
+			path:    filepath.Join(paths.tmpDir, "does-not-exist"),
 			wantErr: true,
 			errType: "not found",
 		},
 		{
 			name:    "regular file safe",
-			path:    regularFile,
+			path:    paths.regular,
 			wantErr: false,
+			errType: "",
 		},
 		{
 			name:    "world-writable file",
-			path:    worldWritable,
+			path:    paths.worldWritable,
 			wantErr: true,
 			errType: "world-writable",
 		},
 		{
 			name:    "symlink rejected",
-			path:    symlink,
+			path:    paths.symlink,
 			wantErr: true,
 			errType: "symlink",
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := lima.VerifyBinarySafe(tt.path)
-			if tt.wantErr {
-				if err == nil {
-					t.Error("VerifyBinarySafe() expected error, got nil")
-					return
-				}
-
-				errStr := err.Error()
-				if tt.errType == "not found" && errStr != "" {
-					// Any error for not found is fine
-					return
-				}
-
-				if tt.errType == "world-writable" && err != lima.ErrWorldWritableBinary {
-					t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary", err)
-				}
-
-				if tt.errType == "symlink" && !errors.Is(err, lima.ErrWorldWritableBinary) {
-					t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary (symlink uses same error)", err)
+			err := lima.VerifyBinarySafe(testCase.path)
+			if !testCase.wantErr {
+				if err != nil {
+					t.Errorf("VerifyBinarySafe() unexpected error = %v", err)
 				}
 
 				return
 			}
 
-			if err != nil {
-				t.Errorf("VerifyBinarySafe() unexpected error = %v", err)
-			}
+			verifyBinaryError(t, err, testCase.errType)
 		})
+	}
+}
+
+type verifyBinaryPaths struct {
+	tmpDir       string
+	regular      string
+	worldWritable string
+	symlink      string
+}
+
+func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
+	t.Helper()
+
+	tmpDir := t.TempDir()
+
+	regular := filepath.Join(tmpDir, "regular")
+
+	writeErr := os.WriteFile(regular, []byte(testName), 0o600)
+	if writeErr != nil {
+		t.Fatalf("failed to create regular file: %v", writeErr)
+	}
+
+	worldWritable := filepath.Join(tmpDir, "world-writable")
+
+	writeErr = os.WriteFile(worldWritable, []byte(testName), 0o600)
+	if writeErr != nil {
+		t.Fatalf("failed to create world-writable file: %v", writeErr)
+	}
+
+	chmodErr := os.Chmod(worldWritable, 0o666)
+	if chmodErr != nil {
+		t.Fatalf("failed to chmod world-writable file: %v", chmodErr)
+	}
+
+	symlink := filepath.Join(tmpDir, "symlink")
+
+	symErr := os.Symlink(regular, symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	return verifyBinaryPaths{
+		tmpDir:        tmpDir,
+		regular:       regular,
+		worldWritable: worldWritable,
+		symlink:       symlink,
+	}
+}
+
+func verifyBinaryError(t *testing.T, err error, errType string) {
+	t.Helper()
+
+	if err == nil {
+		t.Error("VerifyBinarySafe() expected error, got nil")
+
+		return
+	}
+
+	errStr := err.Error()
+	if errType == "not found" && errStr != "" {
+		return
+	}
+
+	if errType == "world-writable" && !errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary", err)
+	}
+
+	if errType == "symlink" && !errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary (symlink uses same error)", err)
 	}
 }
 
@@ -206,13 +242,13 @@ func TestRedactArgs(t *testing.T) {
 		},
 		{
 			name:  "no sensitive keys",
-			input: []string{"--cpus", "4", "--memory", "8"},
-			want:  []string{"--cpus", "4", "--memory", "8"},
+			input: []string{testCPUSFlag, "4", testMemoryFlag, "8"},
+			want:  []string{testCPUSFlag, "4", testMemoryFlag, "8"},
 		},
 		{
 			name:  "sensitive key TOKEN",
 			input: []string{"--token=secret123"},
-			want:  []string{"--token=(redacted)"},
+			want:  []string{testRedactedToken},
 		},
 		{
 			name:  "sensitive key API_KEY",
@@ -246,8 +282,8 @@ func TestRedactArgs(t *testing.T) {
 		},
 		{
 			name:  "mixed sensitive and non-sensitive",
-			input: []string{"--cpus", "4", "--token=secret", "--memory", "8"},
-			want:  []string{"--cpus", "4", "--token=(redacted)", "--memory", "8"},
+			input: []string{testCPUSFlag, "4", "--token=secret", testMemoryFlag, "8"},
+			want:  []string{testCPUSFlag, "4", "--token=(redacted)", testMemoryFlag, "8"},
 		},
 		{
 			name:  "key without value",
@@ -257,23 +293,24 @@ func TestRedactArgs(t *testing.T) {
 		{
 			name:  "key with empty value",
 			input: []string{"--token="},
-			want:  []string{"--token=(redacted)"},
+			want:  []string{testRedactedToken},
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.RedactArgs(tt.input)
-			if len(got) != len(tt.want) {
-				t.Errorf("RedactArgs() length = %d, want %d\ngot:  %v\nwant: %v", len(got), len(tt.want), got, tt.want)
+			got := lima.RedactArgs(testCase.input)
+			if len(got) != len(testCase.want) {
+				t.Errorf("RedactArgs() length = %d, want %d\ngot:  %v\nwant: %v", len(got), len(testCase.want), got, testCase.want)
+
 				return
 			}
 
 			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Errorf("RedactArgs()[%d] = %q, want %q", i, got[i], tt.want[i])
+				if got[i] != testCase.want[i] {
+					t.Errorf("RedactArgs()[%d] = %q, want %q", i, got[i], testCase.want[i])
 				}
 			}
 		})
@@ -296,25 +333,25 @@ func TestValidateSocketPath(t *testing.T) {
 	}{
 		{
 			name:         "short name normal home",
-			instanceName: "my-instance",
+			instanceName: testInstanceName,
 			home:         "/Users/vinicius/.lima",
 			wantErr:      false,
 		},
 		{
 			name:         "empty home uses default",
-			instanceName: "my-instance",
+			instanceName: testInstanceName,
 			home:         "",
 			wantErr:      false,
 		},
 		{
 			name:         "very long home path",
-			instanceName: "my-instance",
+			instanceName: testInstanceName,
 			home:         "/Users/vinicius/some/very/long/path/to/lima/home/directory",
 			wantErr:      false,
 		},
 		{
 			name:         "extremely long home path",
-			instanceName: "test",
+			instanceName: testName,
 			home:         "/this/is/a/very/very/very/very/very/very/very/very/very/very/very/very/long/path",
 			wantErr:      true,
 		},
@@ -326,16 +363,16 @@ func TestValidateSocketPath(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := lima.ValidateSocketPath(tt.instanceName, tt.home)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateSocketPath() error = %v, wantErr %v", err, tt.wantErr)
+			err := lima.ValidateSocketPath(testCase.instanceName, testCase.home)
+			if (err != nil) != testCase.wantErr {
+				t.Errorf("ValidateSocketPath() error = %v, wantErr %v", err, testCase.wantErr)
 			}
 
-			if tt.wantErr && err != nil {
+			if testCase.wantErr && err != nil {
 				if !errors.Is(err, lima.ErrSocketPathTooLong) {
 					t.Errorf("ValidateSocketPath() error = %v, want ErrSocketPathTooLong", err)
 				}
@@ -429,22 +466,22 @@ func TestErrors(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			if tt.err == nil && !tt.wantNil {
-				t.Errorf("%s is nil, expected non-nil", tt.name)
+			if testCase.err == nil && !testCase.wantNil {
+				t.Errorf("%s is nil, expected non-nil", testCase.name)
 			}
 		})
 	}
 
 	// Verify errors are unique (not the same underlying error)
-	if lima.ErrUnsupportedLimactlVersion == lima.ErrUnrecognizedVersionOutput {
+	if errors.Is(lima.ErrUnsupportedLimactlVersion, lima.ErrUnrecognizedVersionOutput) {
 		t.Error("ErrUnsupportedLimactlVersion and ErrUnrecognizedVersionOutput are the same error")
 	}
 
-	if lima.ErrUnsupportedLimactlVersion == lima.ErrParseVersion {
+	if errors.Is(lima.ErrUnsupportedLimactlVersion, lima.ErrParseVersion) {
 		t.Error("ErrUnsupportedLimactlVersion and ErrParseVersion are the same error")
 	}
 }
@@ -458,74 +495,74 @@ func TestRedactEnvValue(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name  string
-		key   string
-		want  bool
+		name string
+		key  string
+		want bool
 	}{
 		{
-			name:  "TOKEN matches",
-			key:   "LIMA_TOKEN",
-			want:  true,
+			name: "TOKEN matches",
+			key:  "LIMA_TOKEN",
+			want: true,
 		},
 		{
-			name:  "SECRET matches",
-			key:   "API_SECRET",
-			want:  true,
+			name: "SECRET matches",
+			key:  "API_SECRET",
+			want: true,
 		},
 		{
-			name:  "PASSWORD matches",
-			key:   "DB_PASSWORD",
-			want:  true,
+			name: "PASSWORD matches",
+			key:  "DB_PASSWORD",
+			want: true,
 		},
 		{
-			name:  "PASSWD matches",
-			key:   "PASSWD",
-			want:  true,
+			name: "PASSWD matches",
+			key:  "PASSWD",
+			want: true,
 		},
 		{
-			name:  "KEY matches",
-			key:   "MY_KEY",
-			want:  true,
+			name: "KEY matches",
+			key:  "MY_KEY",
+			want: true,
 		},
 		{
-			name:  "CREDENTIAL matches",
-			key:   "AWS_CREDENTIAL",
-			want:  true,
+			name: "CREDENTIAL matches",
+			key:  "AWS_CREDENTIAL",
+			want: true,
 		},
 		{
-			name:  "AUTH matches",
-			key:   "AUTH_TOKEN",
-			want:  true,
+			name: "AUTH matches",
+			key:  "AUTH_TOKEN",
+			want: true,
 		},
 		{
-			name:  "api-key matches (lowercase)",
-			key:   "api-key",
-			want:  true,
+			name: "api-key matches (lowercase)",
+			key:  "api-key",
+			want: true,
 		},
 		{
-			name:  "non-sensitive key",
-			key:   "HOME",
-			want:  false,
+			name: "non-sensitive key",
+			key:  "HOME",
+			want: false,
 		},
 		{
-			name:  "non-sensitive key PATH",
-			key:   "PATH",
-			want:  false,
+			name: "non-sensitive key PATH",
+			key:  "PATH",
+			want: false,
 		},
 		{
-			name:  "non-sensitive key SHELL",
-			key:   "SHELL",
-			want:  false,
+			name: "non-sensitive key SHELL",
+			key:  "SHELL",
+			want: false,
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.RedactEnvValue(tt.key)
-			if got != tt.want {
-				t.Errorf("RedactEnvValue(%q) = %v, want %v", tt.key, got, tt.want)
+			got := lima.RedactEnvValue(testCase.key)
+			if got != testCase.want {
+				t.Errorf("RedactEnvValue(%q) = %v, want %v", testCase.key, got, testCase.want)
 			}
 		})
 	}
@@ -541,14 +578,13 @@ func TestCtlSortedEnvironment(t *testing.T) {
 
 	_, binary := installLimactl(t)
 
-	// Create a Ctl with non-empty Environment
 	client := lima.Ctl{
 		Path:        binary,
-		Environment: map[string]string{
-			"ZEBRA": "z",
-			"ALPHA": "a",
-			"MIDDLE": "m",
-		},
+		Home:        t.TempDir(),
+		Environment: map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
+		NamePrefix:  testName,
+		DefaultTimeout: "1m",
+		Mutex:        lima.NewKeyedMutex(),
 	}
 
 	// Run should sort the environment variables
@@ -566,36 +602,51 @@ func TestCtlSortedEnvironment(t *testing.T) {
 
 // installLimactl copies the limactl binary to a temp dir (resolving symlinks).
 // Returns the temp dir and the path to the copied binary.
-func installLimactl(t *testing.T) (tmpDir, binaryPath string) {
+func installLimactl(t *testing.T) (string, string) {
 	t.Helper()
 
-	// Find limactl in PATH
 	path, err := exec.LookPath("limactl")
 	if err != nil {
 		t.Skipf("limactl not found in PATH: %v", err)
 	}
 
-	// Create temp dir and copy binary (resolving symlinks)
-	tmpDir = t.TempDir()
+	tmpDir := t.TempDir()
 	dst := filepath.Join(tmpDir, "limactl")
 
 	src, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("failed to open limactl: %v", err)
 	}
-	defer src.Close()
+
+	defer func() {
+		closeErr := src.Close()
+		if closeErr != nil {
+			t.Logf("failed to close src: %v", closeErr)
+		}
+	}()
 
 	dstFile, err := os.Create(dst)
 	if err != nil {
 		t.Fatalf("failed to create temp binary: %v", err)
 	}
-	defer dstFile.Close()
 
-	if _, err := io.Copy(dstFile, src); err != nil {
+	_, err = io.Copy(dstFile, src)
+	if err != nil {
+		closeErr := dstFile.Close()
+		if closeErr != nil {
+			t.Logf("failed to close dstFile: %v", closeErr)
+		}
+
 		t.Fatalf("failed to copy limactl: %v", err)
 	}
 
-	if err := os.Chmod(dst, 0o755); err != nil {
+	closeErr := dstFile.Close()
+	if closeErr != nil {
+		t.Fatalf("failed to close temp binary: %v", closeErr)
+	}
+
+	err = os.Chmod(dst, 0o755)
+	if err != nil {
 		t.Fatalf("failed to chmod temp binary: %v", err)
 	}
 
@@ -609,7 +660,12 @@ func TestCtlRunVersion(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	// Test --version
@@ -640,7 +696,12 @@ func TestCtlRunInfo(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	// Test info command
@@ -661,7 +722,12 @@ func TestCtlRunHelp(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	// Test help command (should succeed)
@@ -678,7 +744,12 @@ func TestCtlRunInvalidCommand(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	// Test invalid command (should fail)
@@ -688,8 +759,7 @@ func TestCtlRunInvalidCommand(t *testing.T) {
 	}
 
 	// Verify error is a CommandError
-	var cmdErr *lima.CommandError
-	if !errors.As(err, &cmdErr) {
+	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
 		t.Errorf("Run(invalid-command) error = %T, want *lima.CommandError", err)
 	}
 }
@@ -703,7 +773,12 @@ func TestCtlRunBinaryNotFound(t *testing.T) {
 	t.Parallel()
 
 	client := lima.Ctl{
-		Path: "/nonexistent/path/to/limactl",
+		Path:           "/nonexistent/path/to/limactl",
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	_, err := client.Run(t.Context(), "--version")
@@ -717,10 +792,15 @@ func TestCtlRunWithHome(t *testing.T) {
 	t.Parallel()
 
 	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
 
 	client := lima.Ctl{
-		Path: binary,
-		Home: t.TempDir(),
+		Path:           binary,
+		Home:           tmpDir,
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	_, err := client.Run(t.Context(), "--version")
@@ -731,18 +811,19 @@ func TestCtlRunWithHome(t *testing.T) {
 
 func TestCtlRunRelativePath(t *testing.T) {
 	helpers.SkipTestAcc(t)
-	t.Parallel()
 
 	tmpDir, _ := installLimactl(t)
 
-	// Add temp dir to PATH
-	oldPath := os.Getenv("PATH")
-	os.Setenv("PATH", tmpDir+":"+oldPath)
-	defer os.Setenv("PATH", oldPath)
+	t.Setenv("PATH", tmpDir+":"+os.Getenv("PATH"))
 
 	// Use relative path to trigger exec.LookPath
 	client := lima.Ctl{
-		Path: "limactl",
+		Path:           "limactl",
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	_, err := client.Run(t.Context(), "--version")
@@ -758,7 +839,12 @@ func TestCtlRunContextCancelled(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	// Create a cancelled context
@@ -780,7 +866,12 @@ func TestCtlVersionError(t *testing.T) {
 	t.Parallel()
 
 	client := lima.Ctl{
-		Path: "/nonexistent/path/to/limactl",
+		Path:           "/nonexistent/path/to/limactl",
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	_, err := client.Version(t.Context())
@@ -800,7 +891,12 @@ func TestCtlVersion(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	v, err := client.Version(t.Context())
@@ -820,7 +916,12 @@ func TestCtlCheckVersion(t *testing.T) {
 	_, binary := installLimactl(t)
 
 	client := lima.Ctl{
-		Path: binary,
+		Path:           binary,
+		Home:           t.TempDir(),
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:           lima.NewKeyedMutex(),
+		Environment:    nil,
 	}
 
 	warn, err := client.CheckVersion(t.Context())
@@ -840,59 +941,34 @@ func TestTypeConstants(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	// Arch constants
-	if lima.ArchX86_64 != "x86_64" {
-		t.Errorf("ArchX86_64 = %q, want %q", lima.ArchX86_64, "x86_64")
-	}
-	if lima.ArchAARCH64 != "aarch64" {
-		t.Errorf("ArchAARCH64 = %q, want %q", lima.ArchAARCH64, "aarch64")
-	}
-
-	// InstanceType constants
-	if lima.InstanceTypeQEMU != "qemu" {
-		t.Errorf("InstanceTypeQEMU = %q, want %q", lima.InstanceTypeQEMU, "qemu")
-	}
-	if lima.InstanceTypeVZ != "vz" {
-		t.Errorf("InstanceTypeVZ = %q, want %q", lima.InstanceTypeVZ, "vz")
-	}
-
-	// DiskFormat constants
-	if lima.DiskFormatQcow2 != "qcow2" {
-		t.Errorf("DiskFormatQcow2 = %q, want %q", lima.DiskFormatQcow2, "qcow2")
-	}
-	if lima.DiskFormatRaw != "raw" {
-		t.Errorf("DiskFormatRaw = %q, want %q", lima.DiskFormatRaw, "raw")
+	typeConstants := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"ArchX86_64", string(lima.ArchX86_64), "x86_64"},
+		{"ArchAARCH64", string(lima.ArchAARCH64), "aarch64"},
+		{"InstanceTypeQEMU", string(lima.InstanceTypeQEMU), "qemu"},
+		{"InstanceTypeVZ", string(lima.InstanceTypeVZ), "vz"},
+		{"DiskFormatQcow2", string(lima.DiskFormatQcow2), "qcow2"},
+		{"DiskFormatRaw", string(lima.DiskFormatRaw), "raw"},
+		{"MountTypeReverseSSHFS", string(lima.MountTypeReverseSSHFS), "reverse-sshfs"},
+		{"MountTypeVirtioFS", string(lima.MountTypeVirtioFS), "virtiofs"},
+		{"ContainerdUser", string(lima.ContainerdUser), "user"},
+		{"ContainerdNone", string(lima.ContainerdNone), "none"},
+		{"NetworkVZNA", string(lima.NetworkVZNA), "vzNAT"},
+		{"NetworkShared", string(lima.NetworkShared), "lima:shared"},
+		{"NetworkModeCreateUserV2", string(lima.NetworkModeCreateUserV2), "user-v2"},
+		{"NetworkModeCreateShared", string(lima.NetworkModeCreateShared), "shared"},
 	}
 
-	// MountType constants
-	if lima.MountTypeReverseSSHFS != "reverse-sshfs" {
-		t.Errorf("MountTypeReverseSSHFS = %q, want %q", lima.MountTypeReverseSSHFS, "reverse-sshfs")
-	}
-	if lima.MountTypeVirtioFS != "virtiofs" {
-		t.Errorf("MountTypeVirtioFS = %q, want %q", lima.MountTypeVirtioFS, "virtiofs")
-	}
+	for _, tc := range typeConstants {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	// ContainerdMode constants
-	if lima.ContainerdUser != "user" {
-		t.Errorf("ContainerdUser = %q, want %q", lima.ContainerdUser, "user")
-	}
-	if lima.ContainerdNone != "none" {
-		t.Errorf("ContainerdNone = %q, want %q", lima.ContainerdNone, "none")
-	}
-
-	// NetworkMode constants
-	if lima.NetworkVZNA != "vzNAT" {
-		t.Errorf("NetworkVZNA = %q, want %q", lima.NetworkVZNA, "vzNAT")
-	}
-	if lima.NetworkShared != "lima:shared" {
-		t.Errorf("NetworkShared = %q, want %q", lima.NetworkShared, "lima:shared")
-	}
-
-	// NetworkCreateMode constants
-	if lima.NetworkModeCreateUserV2 != "user-v2" {
-		t.Errorf("NetworkModeCreateUserV2 = %q, want %q", lima.NetworkModeCreateUserV2, "user-v2")
-	}
-	if lima.NetworkModeCreateShared != "shared" {
-		t.Errorf("NetworkModeCreateShared = %q, want %q", lima.NetworkModeCreateShared, "shared")
+			if tc.got != tc.want {
+				t.Errorf("%s = %q, want %q", tc.name, tc.got, tc.want)
+			}
+		})
 	}
 }

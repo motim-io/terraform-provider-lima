@@ -9,7 +9,7 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-// LimaAdditionalDisk mirrors one entry of the additionalDisks list in the
+// AdditionalDisk mirrors one entry of the additionalDisks list in the
 // `Limactl list --json` output.
 type AdditionalDisk struct {
 	Name   string `json:"name"`
@@ -17,7 +17,7 @@ type AdditionalDisk struct {
 	FSType string `json:"fsType"`
 }
 
-// LimaInstance mirrors one line of `Limactl list --json` output. Fields that
+// Instance mirrors one line of `Limactl list --json` output. Fields that
 // are only present while the instance is running are pointers. The network
 // key is singular in the CLI output, and the PIDs use uppercase "PID".
 type Instance struct {
@@ -119,7 +119,7 @@ func (l Ctl) RenameInstance(ctx context.Context, oldName, newName string) error 
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit flags.
 func (l Ctl) CloneInstance(ctx context.Context, from, name string, args ...string) error {
-	a := make([]string, 4, 4+len(args))
+	a := append([]string{"clone", TtyFalseFlag, from, name}, args...)
 	copy(a, []string{"clone", TtyFalseFlag, from, name})
 	a = append(a, args...)
 	_, err := l.Run(ctx, a...)
@@ -213,7 +213,7 @@ type InstanceConfigView struct {
 	Images []Image `json:"images"`
 }
 
-// LimaImage is one resolved disk image in an instance config.
+// Image is one resolved disk image in an instance config.
 type Image struct {
 	Location string `json:"location"`
 	Arch     string `json:"arch"`

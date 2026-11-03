@@ -32,6 +32,7 @@ func (e *PollError) Error() string {
 // PollOption configures polling behavior.
 type PollOption func(*PollConfig)
 
+// PollConfig holds the configuration for polling operations.
 type PollConfig struct {
 	Timeout      time.Duration
 	MaxRetries   int

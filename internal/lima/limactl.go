@@ -1,4 +1,4 @@
-// Package commands wraps the Limactl CLI binary for managing Lima VMs, disks, and networks.
+// Package lima wraps the Limactl CLI binary for managing Lima VMs, disks, and networks.
 package lima
 
 import (
@@ -18,20 +18,22 @@ import (
 )
 
 var (
+	// ErrUnsupportedLimactlVersion is returned when the installed limactl version is below the minimum.
 	ErrUnsupportedLimactlVersion = fmt.Errorf(
 		"unsupported Limactl version: must be at least %s", MinLimactlVersion)
+	// ErrUnrecognizedVersionOutput is returned when limactl --version output cannot be parsed.
 	ErrUnrecognizedVersionOutput = errors.New("unrecognized Limactl version output")
-	ErrParseVersion              = errors.New("parse Limactl version")
-	// ErrWorldWritableBinary is returned when the Limactl binary is world-writable.
+	// ErrParseVersion is returned when a version string cannot be parsed.
+	ErrParseVersion = errors.New("parse Limactl version")
+	// ErrWorldWritableBinary is returned when the limactl binary is world-writable.
 	// This is a security check to prevent accidentally executing a modified binary.
-	ErrWorldWritableBinary = errors.New("Limactl binary is world-writable, refusing to execute")
-	// errSocketPathTooLong is returned when an instance name's SSH socket path
+	ErrWorldWritableBinary = errors.New("limactl binary is world-writable, refusing to execute")
+	// ErrSocketPathTooLong is returned when an instance name's SSH socket path
 	// exceeds macOS's UNIX_PATH_MAX limit.
 	ErrSocketPathTooLong = errors.New("socket path too long for LIMA_HOME")
 )
 
 const (
-	// Limactl version constraints — all pinned to the exact tested release.
 	// MinLimactlVersion is the minimum supported version. Versions below this are rejected.
 	MinLimactlVersion = "2.2.1"
 	// MaxTestedLimactlVersion is the maximum tested version. Versions above this produce a warning.
@@ -42,30 +44,30 @@ const (
 	// TtyFalseFlag disables TTY in Limactl commands to prevent stderr pollution.
 	TtyFalseFlag = "--tty=false"
 
-	// LimaSubCommandCreate is the Limactl subcommand for creating new resources.
+	// SubCommandCreate is the Limactl subcommand for creating new resources.
 	SubCommandCreate = "create"
 
-	// limactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
+	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
 	LimactlWaitDelay = 30 * time.Second
 
-	// unixPathMax is the macOS limit for Unix socket paths (from the Lima error
+	// UnixPathMax is the macOS limit for Unix socket paths (from the Lima error
 	// message: "must be less than UNIX_PATH_MAX=104 characters").
 	UnixPathMax = 104
 
-	// sshSockSuffix is the fixed portion of Lima's SSH socket path after the
+	// SSHSockSuffix is the fixed portion of Lima's SSH socket path after the
 	// instance directory: "/ssh.sock." followed by a 16-digit random suffix.
 	// Lima reports the full path as: <LIMA_HOME>/<name>/ssh.sock.<random>.
-	SshSockSuffix = "/ssh.sock.1234567890123456"
+	SSHSockSuffix = "/ssh.sock.1234567890123456"
 
 	// DefaultLimaHome is the directory Lima uses when LIMA_HOME is unset.
 	DefaultLimaHome = "~/.lima"
 
-	// sensitiveSplitN is the number of parts to return from SplitN when masking
+	// SensitiveSplitN is the number of parts to return from SplitN when masking
 	// a sensitive key=value argument.
 	SensitiveSplitN = 2
 )
 
-// LimaArch enumerates the supported CPU architectures for `limactl create --arch`.
+// Arch enumerates the supported CPU architectures for `limactl create --arch`.
 type Arch string
 
 // Lima CPU architectures — limactl create --help: (x86_64, aarch64, riscv64, armv7l, s390x, ppc64le).
@@ -89,7 +91,7 @@ const (
 	ContainerdNone     ContainerdMode = "none"
 )
 
-// Lima MountType enumerates the supported mount types for `limactl create --mount-type`.
+// MountType enumerates the supported mount types for `limactl create --mount-type`.
 type MountType string
 
 // Lima mount types — limatype.MountTypes (reverse-sshfs, 9p, virtiofs, wsl2).
@@ -100,7 +102,7 @@ const (
 	MountTypeWSL          MountType = "wsl2"
 )
 
-// Lima NetworkMode enumerates network mode strings for `limactl create --network`.
+// NetworkMode enumerates network mode strings for `limactl create --network`.
 type NetworkMode string
 
 // Lima network mode strings — Network.Lima, Network.VZNAT (free-form, no validation).
@@ -115,7 +117,7 @@ const (
 	NetworkVZ      NetworkMode = "vz"
 )
 
-// Lima IntanceType enumerates the supported virtual machine types for `limactl create --vm-type`.
+// InstanceType enumerates the supported virtual machine types for `limactl create --vm-type`.
 type InstanceType string
 
 // Lima instance types — limatype.VMTypes (qemu, vz, wsl2).
@@ -125,7 +127,7 @@ const (
 	InstanceTypeWSL2 InstanceType = "wsl2"
 )
 
-// LimaDiskFormat enumerates disk formats for `limactl disk create --format`.
+// DiskFormat enumerates disk formats for `limactl disk create --format`.
 type DiskFormat string
 
 // Lima disk formats — limactl disk create --format: switch validates "qcow2" and "raw".
@@ -134,7 +136,7 @@ const (
 	DiskFormatRaw   DiskFormat = "raw"
 )
 
-// Lima NetworkCreateMode enumerates network modes for `limactl network create --mode`.
+// NetworkCreateMode enumerates network modes for `limactl network create --mode`.
 type NetworkCreateMode string
 
 // Lima network create modes — networks.Modes (user-v2, host, shared, bridged).
@@ -145,7 +147,7 @@ const (
 	NetworkModeCreateBridged NetworkCreateMode = "bridged"
 )
 
-// Limactl wraps the Limactl CLI so resources never build exec calls inline.
+// Ctl wraps the Limactl CLI so resources never build exec calls inline.
 type Ctl struct {
 	Path           string
 	Home           string
@@ -163,7 +165,7 @@ func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 
 		path, err = exec.LookPath(path)
 		if err != nil {
-			return "", fmt.Errorf("Limactl binary not found in PATH: %w", err)
+			return "", fmt.Errorf("limactl binary not found in PATH: %w", err)
 		}
 	}
 
@@ -278,11 +280,11 @@ func ParseVersionOutput(out string) (*version.Version, error) {
 func VerifyBinarySafe(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("Limactl binary %q not found: %w", path, err)
+		return fmt.Errorf("limactl binary %q not found: %w", path, err)
 	}
 
 	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("Limactl binary %q is a symlink: %w", path, ErrWorldWritableBinary)
+		return fmt.Errorf("limactl binary %q is a symlink: %w", path, ErrWorldWritableBinary)
 	}
 
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o002 != 0 {
@@ -404,7 +406,7 @@ func ValidateSocketPath(name, home string) error {
 
 	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
 	// Counting characters: home + "/" + name + "/" + "ssh.sock." + 16 digits
-	total := len(home) + 1 + len(name) + 1 + len("ssh.sock.") + len(SshSockSuffix) - len("/ssh.sock.")
+	total := len(home) + 1 + len(name) + 1 + len("ssh.sock.") + len(SSHSockSuffix) - len("/ssh.sock.")
 	if total >= UnixPathMax {
 		excess := total - UnixPathMax + 1
 

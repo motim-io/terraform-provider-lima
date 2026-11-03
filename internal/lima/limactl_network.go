@@ -84,7 +84,7 @@ func (l Ctl) ListNetwork(ctx context.Context, name string) (Network, error) {
 	return Network{}, ErrNetworkNotFound
 }
 
-// LimaNetwork mirrors one line of `Limactl network list --json` output.
+// Network mirrors one line of `Limactl network list --json` output.
 type Network struct {
 	Name      string            `json:"name"`
 	Mode      NetworkCreateMode `json:"mode"`

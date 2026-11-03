@@ -15,7 +15,7 @@ type KeyedMutex struct {
 }
 
 const (
-	// sharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
+	// SharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
 	SharedSetupKey = "_home"
 )
 

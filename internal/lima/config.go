@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
-	"github.com/mikefarah/yq/v4/pkg/yqlib"
 )
 
 // Config render errors.
@@ -17,6 +16,8 @@ var (
 	ErrTemplateRawExclusive = errors.New("template and raw config are mutually exclusive")
 	ErrMissingTemplate      = errors.New("either template or raw config must be set")
 	ErrYAMLNotMapping       = errors.New("YAML must be a mapping (key: value pairs)")
+	// ErrTemplateNotFound is returned when a template file does not exist.
+	ErrTemplateNotFound = errors.New("template does not exist")
 )
 
 // RenderRequest contains the layers for rendering a Lima instance configuration.
@@ -37,8 +38,8 @@ func render(req RenderRequest) ([]byte, error) {
 	}
 
 	// Validate template exists if it's a local path.
-	if req.Template != "" && req.RawConfig == "" && templateExists(req.Template) == false {
-		return nil, fmt.Errorf("template %q does not exist", req.Template)
+	if req.Template != "" && req.RawConfig == "" && !templateExists(req.Template) {
+		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, req.Template)
 	}
 
 	doc := req.RawConfig
@@ -54,18 +55,11 @@ func render(req RenderRequest) ([]byte, error) {
 		doc = mergeOverrides(doc, req.Overrides)
 	}
 
-	// Apply yq expressions using yqlib (last step).
-	if len(req.YQExpressions) > 0 {
-		doc, err = applyYQExpressions(doc, req.YQExpressions)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	out := []byte(doc)
 
 	// Validate rendered YAML.
-	if err = validateYAML(out); err != nil {
+	err = validateYAML(out)
+	if err != nil {
 		return nil, err
 	}
 
@@ -189,38 +183,3 @@ func templateExists(path string) bool {
 
 	return info.Mode().IsRegular() || info.IsDir()
 }
-
-// applyYQExpressions evaluates yq expressions against a YAML document and returns the result.
-// Each expression is applied in order, with the output of one feeding into the next.
-func applyYQExpressions(doc string, expressions []string) (string, error) {
-	if len(expressions) == 0 {
-		return doc, nil
-	}
-
-	// Initialize yqlib expression parser.
-	yqlib.InitExpressionParser()
-
-	// Disable access to environment variables and file loading functions for security.
-	yqlib.ConfiguredSecurityPreferences.DisableEnvOps = true
-	yqlib.ConfiguredSecurityPreferences.DisableFileOps = true
-
-	decoder := yqlib.NewYamlDecoder(yqlib.ConfiguredYamlPreferences)
-
-	result := doc
-	for _, expr := range expressions {
-		if expr == "" {
-			continue
-		}
-
-		encoder := yqlib.NewYamlEncoder(yqlib.ConfiguredYamlPreferences.Copy())
-		out, err := yqlib.NewStringEvaluator().EvaluateAll(expr, result, encoder, decoder)
-		if err != nil {
-			return "", fmt.Errorf("apply yq expression %q: %w", expr, err)
-		}
-
-		result = out
-	}
-
-	return result, nil
-}
-

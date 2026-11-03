@@ -21,6 +21,7 @@ import (
 var logrusLine = regexp.MustCompile(`^time="[^"]*"\s+level=(\w+)\s+msg=(.*)$`)
 
 const (
+	// MaxLines is the maximum number of stderr lines to include in error details.
 	MaxLines = 20
 )
 
