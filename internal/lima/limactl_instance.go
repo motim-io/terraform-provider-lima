@@ -4,15 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 )
-
-// configPerm is the file permission for Lima instance config files.
-const configPerm = 0o600
 
 // AdditionalDisk mirrors one entry of the additionalDisks list in the
 // `Limactl list --json` output.
@@ -70,42 +65,10 @@ func (l Ctl) CreateInstance(ctx context.Context, name string, cfg *InstanceConfi
 			return err
 		}
 
-		// Write YAML to Lima's instance config directory.
-		return l.writeConfig(name, resolved.YAML)
+		return nil
 	}
 
 	return ErrCreateInstanceRequiresConfig
-}
-
-// writeConfig writes the rendered YAML config to the Lima instance directory.
-func (l Ctl) writeConfig(name string, config []byte) error {
-	home := l.Home
-	if home == "" {
-		home = DefaultLimaHome
-	}
-
-	// Expand ~ to real home directory.
-	if strings.HasPrefix(home, "~") {
-		userDir, err := os.UserHomeDir()
-		if err == nil {
-			home = filepath.Join(userDir, home[2:])
-		}
-	}
-
-	dir := filepath.Join(home, name)
-
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create instance directory %q: %w", dir, err)
-	}
-
-	configFile := filepath.Join(dir, "lima.yaml")
-
-	writeErr := os.WriteFile(configFile, config, configPerm)
-	if writeErr != nil {
-		return fmt.Errorf("write config %q: %w", configFile, writeErr)
-	}
-
-	return nil
 }
 
 // StartInstance runs `Limactl start` with a 5-minute timeout to prevent

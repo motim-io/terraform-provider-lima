@@ -20,13 +20,18 @@ const (
 	StatusAbsent = "absent"
 	// StatusPresent indicates a resource exists.
 	StatusPresent = "present"
+
+	// defaultMaxPollOptions is the maximum number of poll options the Service can set.
+	defaultMaxPollOptions = 3
 )
 
 // TimeoutConfig holds timeout values as strings for parsing.
 type TimeoutConfig struct {
-	Service string
-	Start   string
-	Poll    string
+	Service        string
+	Start          string
+	Poll           string
+	PollRetries    int
+	PollInitialDelay string
 }
 
 // parseTimeout parses a timeout string, returning the default if empty or invalid.
@@ -423,7 +428,7 @@ func (s *Service) waitForAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, StatusPresent, nil
-	})
+	}, s.pollOptions()...)
 
 	return err
 }
@@ -441,7 +446,7 @@ func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, StatusPresent, nil
-	})
+	}, s.pollOptions()...)
 
 	return err
 }
@@ -459,7 +464,7 @@ func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error 
 		}
 
 		return false, StatusPresent, nil
-	})
+	}, s.pollOptions()...)
 
 	return err
 }
@@ -472,4 +477,27 @@ func (s *Service) wrap(err error, msg string) error {
 	}
 
 	return fmt.Errorf("%s: %w", msg, err)
+}
+
+// pollOptions returns the PollOptions derived from the Service's timeout configuration.
+func (s *Service) pollOptions() []PollOption {
+	if s.Timeouts == nil {
+		return nil
+	}
+
+	opts := make([]PollOption, 0, defaultMaxPollOptions)
+
+	timeout := parseTimeout(s.Timeouts.Poll, DefaultPollTimeout)
+	opts = append(opts, withTimeout(timeout))
+
+	if s.Timeouts.PollRetries > 0 {
+		opts = append(opts, withRetries(s.Timeouts.PollRetries))
+	}
+
+	if s.Timeouts.PollInitialDelay != "" {
+		delay := parseTimeout(s.Timeouts.PollInitialDelay, DefaultInitialDelay)
+		opts = append(opts, withInitialDelay(delay))
+	}
+
+	return opts
 }

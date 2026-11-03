@@ -14,22 +14,23 @@ import (
 )
 
 const (
+	//nolint:gosec // test constant for redacted token strings, not real credentials
 	testRedactedToken = "--token=(redacted)"
 	testInstanceName  = "my-instance"
 	testCPUSFlag      = "--cpus"
 	testMemoryFlag    = "--memory"
 	testName          = "test"
+	archX86_64        = "x86_64"
 )
 
 // ---------------------------------------------------------------------------
-// parseVersionOutput tests
-// ---------------------------------------------------------------------------
-
-func TestParseVersionOutput(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	tests := []struct {
+// parseVersionOutputTests defines test cases for ParseVersionOutput.
+func parseVersionOutputTests() []struct {
+	name    string
+	input   string
+	wantErr bool
+} {
+	return []struct {
 		name    string
 		input   string
 		wantErr bool
@@ -80,8 +81,13 @@ func TestParseVersionOutput(t *testing.T) {
 			wantErr: true,
 		},
 	}
+}
 
-	for _, testCase := range tests {
+func TestParseVersionOutput(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	for _, testCase := range parseVersionOutputTests() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -179,6 +185,7 @@ func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
 		t.Fatalf("failed to create world-writable file: %v", writeErr)
 	}
 
+	//nolint:gosec // test intentionally creates world-writable file to verify error handling
 	chmodErr := os.Chmod(worldWritable, 0o666)
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod world-writable file: %v", chmodErr)
@@ -226,11 +233,20 @@ func verifyBinaryError(t *testing.T, err error, errType string) {
 // redactArgs tests
 // ---------------------------------------------------------------------------
 
-func TestRedactArgs(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
+func redactArgsTests() []struct {
+	name  string
+	input []string
+	want  []string
+} {
+	return append(redactArgsBasicTests(), redactArgsSensitiveTests()...)
+}
 
-	tests := []struct {
+func redactArgsBasicTests() []struct {
+	name  string
+	input []string
+	want  []string
+} {
+	return []struct {
 		name  string
 		input []string
 		want  []string
@@ -245,6 +261,29 @@ func TestRedactArgs(t *testing.T) {
 			input: []string{testCPUSFlag, "4", testMemoryFlag, "8"},
 			want:  []string{testCPUSFlag, "4", testMemoryFlag, "8"},
 		},
+		{
+			name:  "key without value",
+			input: []string{"--token"},
+			want:  []string{"--token"},
+		},
+		{
+			name:  "key with empty value",
+			input: []string{"--token="},
+			want:  []string{testRedactedToken},
+		},
+	}
+}
+
+func redactArgsSensitiveTests() []struct {
+	name  string
+	input []string
+	want  []string
+} {
+	return []struct {
+		name  string
+		input []string
+		want  []string
+	}{
 		{
 			name:  "sensitive key TOKEN",
 			input: []string{"--token=secret123"},
@@ -285,19 +324,14 @@ func TestRedactArgs(t *testing.T) {
 			input: []string{testCPUSFlag, "4", "--token=secret", testMemoryFlag, "8"},
 			want:  []string{testCPUSFlag, "4", "--token=(redacted)", testMemoryFlag, "8"},
 		},
-		{
-			name:  "key without value",
-			input: []string{"--token"},
-			want:  []string{"--token"},
-		},
-		{
-			name:  "key with empty value",
-			input: []string{"--token="},
-			want:  []string{testRedactedToken},
-		},
 	}
+}
 
-	for _, testCase := range tests {
+func TestRedactArgs(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	for _, testCase := range redactArgsTests() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -490,11 +524,20 @@ func TestErrors(t *testing.T) {
 // redactEnvValue tests
 // ---------------------------------------------------------------------------
 
-func TestRedactEnvValue(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
+func redactEnvValueTests() []struct {
+	name string
+	key  string
+	want bool
+} {
+	return append(redactEnvValueSensitiveTests(), redactEnvValueNonSensitiveTests()...)
+}
 
-	tests := []struct {
+func redactEnvValueSensitiveTests() []struct {
+	name string
+	key  string
+	want bool
+} {
+	return []struct {
 		name string
 		key  string
 		want bool
@@ -539,6 +582,19 @@ func TestRedactEnvValue(t *testing.T) {
 			key:  "api-key",
 			want: true,
 		},
+	}
+}
+
+func redactEnvValueNonSensitiveTests() []struct {
+	name string
+	key  string
+	want bool
+} {
+	return []struct {
+		name string
+		key  string
+		want bool
+	}{
 		{
 			name: "non-sensitive key",
 			key:  "HOME",
@@ -555,8 +611,13 @@ func TestRedactEnvValue(t *testing.T) {
 			want: false,
 		},
 	}
+}
 
-	for _, testCase := range tests {
+func TestRedactEnvValue(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	for _, testCase := range redactEnvValueTests() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -614,6 +675,7 @@ func installLimactl(t *testing.T) (string, string) {
 	tmpDir := t.TempDir()
 	dst := filepath.Join(tmpDir, "limactl")
 
+	//nolint:gosec // path from which limactl in PATH, safe for test binary copy
 	src, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("failed to open limactl: %v", err)
@@ -626,6 +688,7 @@ func installLimactl(t *testing.T) (string, string) {
 		}
 	}()
 
+	//nolint:gosec // dst is in t.TempDir(), safe for test binary copy
 	dstFile, err := os.Create(dst)
 	if err != nil {
 		t.Fatalf("failed to create temp binary: %v", err)
@@ -646,6 +709,7 @@ func installLimactl(t *testing.T) (string, string) {
 		t.Fatalf("failed to close temp binary: %v", closeErr)
 	}
 
+	//nolint:gosec // test binary in temp directory, not production code
 	err = os.Chmod(dst, 0o755)
 	if err != nil {
 		t.Fatalf("failed to chmod temp binary: %v", err)
@@ -958,7 +1022,7 @@ func TestTypeConstants(t *testing.T) {
 		got  string
 		want string
 	}{
-		{"ArchX86_64", string(lima.ArchX86_64), "x86_64"},
+		{"ArchX86_64", string(lima.ArchX86_64), archX86_64},
 		{"ArchAARCH64", string(lima.ArchAARCH64), "aarch64"},
 		{"InstanceTypeQEMU", string(lima.InstanceTypeQEMU), "qemu"},
 		{"InstanceTypeVZ", string(lima.InstanceTypeVZ), "vz"},

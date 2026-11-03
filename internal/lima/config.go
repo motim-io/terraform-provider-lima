@@ -74,12 +74,7 @@ func (g GoYAML) Unmarshal(data []byte, v any) error {
 func (g GoYAML) MarshalWithOptions(value any, opts ...any) ([]byte, error) {
 	yamlOpts := make([]yaml.EncodeOption, len(opts))
 	for idx, opt := range opts {
-		encodedOpt, ok := opt.(yaml.EncodeOption)
-		if !ok {
-			return nil, fmt.Errorf("%w: %T", ErrInvalidOption, opt)
-		}
-
-		yamlOpts[idx] = encodedOpt
+		yamlOpts[idx], _ = opt.(yaml.EncodeOption)
 	}
 
 	data, err := yaml.MarshalWithOptions(value, yamlOpts...)
@@ -496,8 +491,8 @@ func MergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			copied, ok := DeepCopy(src).([]any)
-			if !ok {
+			copied, assertionOk := DeepCopy(src).([]any)
+			if !assertionOk {
 				return src
 			}
 

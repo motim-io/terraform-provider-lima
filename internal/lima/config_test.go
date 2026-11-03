@@ -13,6 +13,34 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+// Test constants for repeated strings in config tests.
+const (
+	testKey             = "key"
+	testValue           = "value"
+	testTemplateName    = "template:default"
+	testMemorySize      = "4GiB"
+	testDiskName        = "data"
+	testConfigCPUs      = "cpus: 4"
+	testMountsKey       = "mounts"
+	testMountHome       = "/home"
+	testMountDownloads  = "/downloads"
+	testNetworksKey     = "networks"
+	testNetworkName     = "lan"
+	testCPUsKey         = "cpus"
+	testMemoryKey       = "memory"
+	testDataPath        = "/data"
+	testDeepKey         = "deep"
+	testLevel1Key       = "level1"
+	testLevel2Key       = "level2"
+	testStringType      = "string"
+	testArchX86_64      = "x86_64"
+	testDirKey          = "dir"
+	testDownloadsName   = "downloads"
+	testHomeName        = "home"
+	testNameKey         = "name"
+	testWritableKey     = "writable"
+)
+
 // ── Resolve ──────────────────────────────────────────────────────────
 
 func TestResolve_TemplateOnly(t *testing.T) {
@@ -21,9 +49,9 @@ func TestResolve_TemplateOnly(t *testing.T) {
 
 	router := lima.NewConfigRouter(&mockTemplateClient{})
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 		CPUs:     4,
-		Memory:   "4GiB",
+		Memory:   testMemorySize,
 	}
 
 	resolved, err := router.Resolve(context.Background(), cfg)
@@ -65,7 +93,7 @@ func TestResolve_TemplateAndConfig(t *testing.T) {
 
 	router := lima.NewConfigRouter(&mockTemplateClient{})
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 		Config:   "cpus: 16",
 		CPUs:     4,
 	}
@@ -118,9 +146,9 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 
 	router := lima.NewConfigRouter(&mockTemplateClient{})
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 		AdditionalDisks: []lima.AdditionalDisk{
-			{Name: "data", Format: true, FSType: "xfs"},
+			{Name: testDiskName, Format: true, FSType: "xfs"},
 			{Name: "backup", Format: true, FSType: "ext4"},
 		},
 	}
@@ -141,7 +169,7 @@ func TestResolve_BuildFlags(t *testing.T) {
 
 	router := lima.NewConfigRouter(nil)
 	cfg := lima.InstanceConfig{
-		Config:    "cpus: 4",
+		Config:    testConfigCPUs,
 		Protected: true,
 		Autostart: true,
 		Plain:     true,
@@ -163,7 +191,7 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 
 	router := lima.NewConfigRouter(nil)
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 	}
 
 	_, err := router.Resolve(context.Background(), cfg)
@@ -242,7 +270,7 @@ func TestResolve_LocalTemplate_NoReadPermission(t *testing.T) {
 	tmpDir := t.TempDir()
 	templatePath := filepath.Join(tmpDir, "template.yaml")
 
-	err := os.WriteFile(templatePath, []byte("cpus: 4"), 0o600)
+	err := os.WriteFile(templatePath, []byte(testConfigCPUs), 0o600)
 	if err != nil {
 		t.Fatalf("failed to write template: %v", err)
 	}
@@ -285,201 +313,244 @@ func TestMergeMaps_ArrayMergeByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tests := []struct {
-		name     string
-		dst      map[string]any
-		src      map[string]any
-		expected map[string]any
-	}{
-		{
-			name: "merge arrays with same name",
-			dst: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home", "writable": false},
-				},
-			},
-			src: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "writable": true},
-				},
-			},
-			expected: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home", "writable": true},
-				},
+	t.Run("sameNameMerge", mergeMapsSameNameMerge)
+	t.Run("differentNamesKeepBoth", mergeMapsDifferentNamesKeepBoth)
+	t.Run("addSrcElement", mergeMapsAddSrcElement)
+	t.Run("fallbackNoName", mergeMapsFallbackNoName)
+	t.Run("nestedObjectMerge", mergeMapsNestedObjectMerge)
+	t.Run("nullRemovesKey", mergeMapsNullRemovesKey)
+	t.Run("mapMergePreservesUnrelated", mergeMapsMapMergePreservesUnrelated)
+	t.Run("emptyDstArrayReplaced", mergeMapsEmptyDstArrayReplaced)
+	t.Run("deepNestedMerge", mergeMapsDeepNestedMerge)
+}
+
+func mergeMapsSameNameMerge(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: false},
+		},
+	}
+	src := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testWritableKey: true},
+		},
+	}
+	expected := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: true},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsDifferentNamesKeepBoth(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: false},
+		},
+	}
+	src := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testDownloadsName, testDirKey: testMountDownloads, testWritableKey: true},
+		},
+	}
+	expected := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: false},
+			map[string]any{testNameKey: testDownloadsName, testDirKey: testMountDownloads, testWritableKey: true},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsAddSrcElement(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: false},
+		},
+	}
+	src := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testWritableKey: true},
+			map[string]any{testNameKey: testDownloadsName, testDirKey: testMountDownloads, testWritableKey: true},
+		},
+	}
+	expected := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: true},
+			map[string]any{testNameKey: testDownloadsName, testDirKey: testMountDownloads, testWritableKey: true},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsFallbackNoName(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testDirKey: testMountHome, testWritableKey: false},
+		},
+	}
+	src := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testDirKey: testMountHome, testWritableKey: true},
+		},
+	}
+	expected := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testDirKey: testMountHome, testWritableKey: true},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsNestedObjectMerge(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testNetworksKey: []any{
+			map[string]any{testNameKey: testNetworkName, "network": "lima-0", "ipv4": "192.168.1.2/24"},
+		},
+	}
+	src := map[string]any{
+		testNetworksKey: []any{
+			map[string]any{testNameKey: testNetworkName, "ipv6": "fd00::1/64"},
+		},
+	}
+	expected := map[string]any{
+		testNetworksKey: []any{
+			map[string]any{testNameKey: testNetworkName, "network": "lima-0", "ipv4": "192.168.1.2/24", "ipv6": "fd00::1/64"},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsNullRemovesKey(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome},
+		},
+	}
+	src := map[string]any{
+		testMountsKey: nil,
+	}
+	expected := map[string]any{
+		testMountsKey: nil,
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsMapMergePreservesUnrelated(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testCPUsKey:   4,
+		testMemoryKey: testMemorySize,
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome},
+		},
+	}
+	src := map[string]any{
+		testCPUsKey: 8,
+	}
+	expected := map[string]any{
+		testCPUsKey:   8,
+		testMemoryKey: testMemorySize,
+		testMountsKey: []any{
+			map[string]any{testNameKey: testHomeName, testDirKey: testMountHome},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsEmptyDstArrayReplaced(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testMountsKey: []any{},
+	}
+	src := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testDiskName, testDirKey: testDataPath},
+		},
+	}
+	expected := map[string]any{
+		testMountsKey: []any{
+			map[string]any{testNameKey: testDiskName, testDirKey: testDataPath},
+		},
+	}
+
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
+	}
+}
+
+func mergeMapsDeepNestedMerge(t *testing.T) {
+	t.Parallel()
+
+	dst := map[string]any{
+		testDeepKey: map[string]any{
+			testLevel1Key: map[string]any{
+				testLevel2Key: map[string]any{"a": 1, "b": 2},
 			},
 		},
-		{
-			name: "keep dst element when src has different name",
-			dst: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home", "writable": false},
-				},
-			},
-			src: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "downloads", "dir": "/downloads", "writable": true},
-				},
-			},
-			expected: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home", "writable": false},
-					map[string]any{"name": "downloads", "dir": "/downloads", "writable": true},
-				},
+	}
+	src := map[string]any{
+		testDeepKey: map[string]any{
+			testLevel1Key: map[string]any{
+				testLevel2Key: map[string]any{"c": 3},
 			},
 		},
-		{
-			name: "add src element when dst has different name",
-			dst: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home", "writable": false},
-				},
-			},
-			src: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "writable": true},
-					map[string]any{"name": "downloads", "dir": "/downloads", "writable": true},
-				},
-			},
-			expected: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home", "writable": true},
-					map[string]any{"name": "downloads", "dir": "/downloads", "writable": true},
-				},
-			},
-		},
-		{
-			name: "fallback when element has no name",
-			dst: map[string]any{
-				"mounts": []any{
-					map[string]any{"dir": "/home", "writable": false},
-				},
-			},
-			src: map[string]any{
-				"mounts": []any{
-					map[string]any{"dir": "/home", "writable": true},
-				},
-			},
-			expected: map[string]any{
-				"mounts": []any{
-					map[string]any{"dir": "/home", "writable": true},
-				},
-			},
-		},
-		{
-			name: "nested object merge in array",
-			dst: map[string]any{
-				"networks": []any{
-					map[string]any{"name": "lan", "network": "lima-0", "ipv4": "192.168.1.2/24"},
-				},
-			},
-			src: map[string]any{
-				"networks": []any{
-					map[string]any{"name": "lan", "ipv6": "fd00::1/64"},
-				},
-			},
-			expected: map[string]any{
-				"networks": []any{
-					map[string]any{"name": "lan", "network": "lima-0", "ipv4": "192.168.1.2/24", "ipv6": "fd00::1/64"},
-				},
-			},
-		},
-		{
-			name: "null removes key",
-			dst: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home"},
-				},
-			},
-			src: map[string]any{
-				"mounts": nil,
-			},
-			expected: map[string]any{
-				"mounts": nil,
-			},
-		},
-		{
-			name: "map merge preserves unrelated keys",
-			dst: map[string]any{
-				"cpus":   4,
-				"memory": "4GiB",
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home"},
-				},
-			},
-			src: map[string]any{
-				"cpus": 8,
-			},
-			expected: map[string]any{
-				"cpus":   8,
-				"memory": "4GiB",
-				"mounts": []any{
-					map[string]any{"name": "home", "dir": "/home"},
-				},
-			},
-		},
-		{
-			name: "empty dst array replaced by src",
-			dst: map[string]any{
-				"mounts": []any{},
-			},
-			src: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "data", "dir": "/data"},
-				},
-			},
-			expected: map[string]any{
-				"mounts": []any{
-					map[string]any{"name": "data", "dir": "/data"},
-				},
-			},
-		},
-		{
-			name: "deep nested merge",
-			dst: map[string]any{
-				"deep": map[string]any{
-					"level1": map[string]any{
-						"level2": map[string]any{"a": 1, "b": 2},
-					},
-				},
-			},
-			src: map[string]any{
-				"deep": map[string]any{
-					"level1": map[string]any{
-						"level2": map[string]any{"c": 3},
-					},
-				},
-			},
-			expected: map[string]any{
-				"deep": map[string]any{
-					"level1": map[string]any{
-						"level2": map[string]any{"a": 1, "b": 2, "c": 3},
-					},
-				},
+	}
+	expected := map[string]any{
+		testDeepKey: map[string]any{
+			testLevel1Key: map[string]any{
+				testLevel2Key: map[string]any{"a": 1, "b": 2, "c": 3},
 			},
 		},
 	}
 
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			result := lima.MergeMaps(testCase.dst, testCase.src)
-			if len(result) != len(testCase.expected) {
-				t.Errorf("expected %d keys, got %d", len(testCase.expected), len(result))
-
-				return
-			}
-
-			for key := range testCase.expected {
-				expVal := testCase.expected[key]
-
-				gotVal := result[key]
-				if !equalAny(expVal, gotVal) {
-					t.Errorf("key %q: expected %v, got %v", key, expVal, gotVal)
-				}
-			}
-		})
+	result := lima.MergeMaps(dst, src)
+	if !equalAny(result, expected) {
+		t.Errorf("got %v, want %v", result, expected)
 	}
 }
 
@@ -508,7 +579,7 @@ func TestResolveBase_Template(t *testing.T) {
 
 	router := lima.NewConfigRouter(&mockTemplateClient{})
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 	}
 
 	doc, err := router.ResolveBase(context.Background(), cfg)
@@ -546,7 +617,7 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 
 	router := lima.NewConfigRouter(&mockTemplateClient{})
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 		Config:   "cpus: 16",
 	}
 
@@ -560,9 +631,9 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	}
 
 	// Config should override template
-	cpus, ok := doc["cpus"].(uint64)
+	cpus, ok := doc[testCPUsKey].(uint64)
 	if !ok {
-		t.Fatalf("ResolveBase() cpus type = %T, want uint64", doc["cpus"])
+		t.Fatalf("ResolveBase() cpus type = %T, want uint64", doc[testCPUsKey])
 	}
 
 	if cpus != 16 {
@@ -613,7 +684,7 @@ func TestBuildFlags_NoFlags(t *testing.T) {
 	t.Parallel()
 
 	cfg := lima.InstanceConfig{
-		Config: "cpus: 4",
+		Config: testConfigCPUs,
 	}
 
 	flags := lima.BuildFlags(cfg)
@@ -627,7 +698,7 @@ func TestBuildFlags_AllFlags(t *testing.T) {
 	t.Parallel()
 
 	cfg := lima.InstanceConfig{
-		Config:    "cpus: 4",
+		Config:    testConfigCPUs,
 		Protected: true,
 		Autostart: true,
 		Plain:     true,
@@ -708,7 +779,7 @@ func TestConfiguresAnything_NilValues(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if lima.ConfiguresAnything(map[string]any{"key": nil}) {
+	if lima.ConfiguresAnything(map[string]any{testKey: nil}) {
 		t.Error("lima.ConfiguresAnything() = true, want false for nil values")
 	}
 }
@@ -717,7 +788,7 @@ func TestConfiguresAnything_HasValue(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.ConfiguresAnything(map[string]any{"cpus": 4}) {
+	if !lima.ConfiguresAnything(map[string]any{testCPUsKey: 4}) {
 		t.Error("lima.ConfiguresAnything() = false, want true")
 	}
 }
@@ -745,7 +816,7 @@ func TestToTypedTree_WithValues(t *testing.T) {
 
 	cfg := lima.InstanceConfig{
 		CPUs:      4,
-		Memory:    "4GiB",
+		Memory:    testMemorySize,
 		Arch:      lima.ArchAARCH64,
 		VMType:    lima.InstanceTypeVZ,
 		Protected: true,
@@ -767,7 +838,7 @@ func TestNormalizeValue_MapStringAny(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	input := map[string]any{"key": "value"}
+	input := map[string]any{testKey: testValue}
 	result := lima.NormalizeValue(input)
 
 	normalized, ok := result.(map[string]any)
@@ -775,7 +846,7 @@ func TestNormalizeValue_MapStringAny(t *testing.T) {
 		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
 	}
 
-	if normalized["key"] != "value" {
+	if normalized["key"] != testValue {
 		t.Errorf("lima.NormalizeValue() key = %v, want value", normalized["key"])
 	}
 }
@@ -784,7 +855,7 @@ func TestNormalizeValue_MapAnyAny(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	input := map[any]any{any("key"): "value"}
+	input := map[any]any{any("key"): testValue}
 	result := lima.NormalizeValue(input)
 
 	normalized, ok := result.(map[string]any)
@@ -792,7 +863,7 @@ func TestNormalizeValue_MapAnyAny(t *testing.T) {
 		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
 	}
 
-	if normalized["key"] != "value" {
+	if normalized["key"] != testValue {
 		t.Errorf("lima.NormalizeValue() key = %v, want value", normalized["key"])
 	}
 }
@@ -830,7 +901,7 @@ func TestDeepCopy_Map(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	input := map[string]any{"key": "value", "nested": map[string]any{"a": 1}}
+	input := map[string]any{"key": testValue, "nested": map[string]any{"a": 1}}
 
 	result, assertionOk := lima.DeepCopy(input).(map[string]any)
 	if !assertionOk {
@@ -840,7 +911,7 @@ func TestDeepCopy_Map(t *testing.T) {
 	// Verify it's a different map by mutating
 	result["key"] = "changed"
 
-	if input["key"] != "value" {
+	if input["key"] != testValue {
 		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
 	}
 
@@ -911,8 +982,8 @@ func TestDeepCopy_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := lima.DeepCopy("string")
-	if result != "string" {
+	result := lima.DeepCopy(testStringType)
+	if result != testStringType {
 		t.Errorf("lima.DeepCopy() = %v, want string", result)
 	}
 }
@@ -924,8 +995,8 @@ func TestBuildSrcByName(t *testing.T) {
 	t.Parallel()
 
 	src := []any{
-		map[string]any{"name": "a", "value": 1},
-		map[string]any{"name": "b", "value": 2},
+		map[string]any{testNameKey: "a", testValue: 1},
+		map[string]any{testNameKey: "b", testValue: 2},
 	}
 
 	srcByName, orderedNames := lima.BuildSrcByName(src)
@@ -948,13 +1019,13 @@ func TestBuildSrcByName_NoName(t *testing.T) {
 	t.Parallel()
 
 	src := []any{
-		map[string]any{"value": 1},
-		map[string]any{"value": 2},
+		map[string]any{testValue: 1},
+		map[string]any{testValue: 2},
 	}
 
 	srcByName, orderedNames := lima.BuildSrcByName(src)
 
-	// Elements without "name" are indexed with "" key — second overwrites first
+	// Elements without testNameKey are indexed with "" key — second overwrites first
 	if len(srcByName) != 1 {
 		t.Errorf("lima.BuildSrcByName() map len = %d, want 1", len(srcByName))
 	}
@@ -970,8 +1041,8 @@ func TestMergeSlice_NoNameFallback(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	dst := []any{map[string]any{"dir": "/home"}}
-	src := []any{map[string]any{"dir": "/data"}}
+	dst := []any{map[string]any{testDirKey: testMountHome}}
+	src := []any{map[string]any{testDirKey: testDataPath}}
 
 	result := lima.MergeSlice(dst, src)
 
@@ -985,8 +1056,8 @@ func TestMergeSlice_SameName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	dst := []any{map[string]any{"name": "home", "dir": "/home", "writable": false}}
-	src := []any{map[string]any{"name": "home", "writable": true}}
+	dst := []any{map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: false}}
+	src := []any{map[string]any{testNameKey: testHomeName, testWritableKey: true}}
 
 	result := lima.MergeSlice(dst, src)
 
@@ -999,12 +1070,12 @@ func TestMergeSlice_SameName(t *testing.T) {
 		t.Fatalf("MergeSlice() returned %T, want map[string]any", result[0])
 	}
 
-	if elem["dir"] != "/home" {
-		t.Errorf("lima.MergeSlice() dir = %v, want /home", elem["dir"])
+	if elem[testDirKey] != testMountHome {
+		t.Errorf("lima.MergeSlice() dir = %v, want /home", elem[testDirKey])
 	}
 
-	if elem["writable"] != true {
-		t.Errorf("lima.MergeSlice() writable = %v, want true", elem["writable"])
+	if elem[testWritableKey] != true {
+		t.Errorf("lima.MergeSlice() writable = %v, want true", elem[testWritableKey])
 	}
 }
 
@@ -1012,8 +1083,8 @@ func TestMergeSlice_DifferentNames(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	dst := []any{map[string]any{"name": "home", "dir": "/home"}}
-	src := []any{map[string]any{"name": "data", "dir": "/data"}}
+	dst := []any{map[string]any{testNameKey: testHomeName, testDirKey: testMountHome}}
+	src := []any{map[string]any{testNameKey: testDiskName, testDirKey: testDataPath}}
 
 	result := lima.MergeSlice(dst, src)
 
@@ -1027,8 +1098,8 @@ func TestMergeSlice_NonMapElement(t *testing.T) {
 	t.Parallel()
 
 	// src has a non-map element — should be skipped (continue path)
-	dst := []any{map[string]any{"name": "a", "value": 1}}
-	src := []any{42, map[string]any{"name": "a", "value": 2}}
+	dst := []any{map[string]any{testNameKey: "a", testValue: 1}}
+	src := []any{42, map[string]any{testNameKey: "a", testValue: 2}}
 
 	result := lima.MergeSlice(dst, src)
 
@@ -1041,8 +1112,8 @@ func TestMergeSlice_NonMapElement(t *testing.T) {
 		t.Fatalf("MergeSlice() returned %T, want map[string]any", result[0])
 	}
 
-	if elem["value"] != 2 {
-		t.Errorf("elem value = %v, want 2", elem["value"])
+	if elem[testValue] != 2 {
+		t.Errorf("elem value = %v, want 2", elem[testValue])
 	}
 }
 
@@ -1052,8 +1123,8 @@ func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	dst := []any{42, "string", map[string]any{"name": "a", "value": 1}}
-	srcByName := map[string]any{"a": map[string]any{"value": 2}}
+	dst := []any{42, testStringType, map[string]any{testNameKey: "a", testValue: 1}}
+	srcByName := map[string]any{"a": map[string]any{testValue: 2}}
 	matched := make(map[string]bool)
 
 	result := lima.MergeDstOverSrc(dst, srcByName, matched)
@@ -1067,7 +1138,7 @@ func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 		t.Errorf("result[0] = %v, want 42", result[0])
 	}
 
-	if result[1] != "string" {
+	if result[1] != testStringType {
 		t.Errorf("result[1] = %v, want string", result[1])
 	}
 
@@ -1077,8 +1148,8 @@ func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 		t.Fatalf("MergeDstOverSrc() returned %T, want map[string]any", result[2])
 	}
 
-	if merged["value"] != 2 {
-		t.Errorf("merged value = %v, want 2", merged["value"])
+	if merged[testValue] != 2 {
+		t.Errorf("merged value = %v, want 2", merged[testValue])
 	}
 
 	if !matched["a"] {
@@ -1090,7 +1161,7 @@ func TestMergeDstOverSrc_SrcNotMap(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	dst := []any{map[string]any{"name": "a", "value": 1}}
+	dst := []any{map[string]any{testNameKey: "a", testValue: 1}}
 	// srcByName has a non-map value for "a"
 	srcByName := map[string]any{"a": "not a map"}
 	matched := make(map[string]bool)
@@ -1107,8 +1178,8 @@ func TestMergeDstOverSrc_SrcNotMap(t *testing.T) {
 		t.Fatalf("MergeDstOverSrc() returned %T, want map[string]any", result[0])
 	}
 
-	if elem["value"] != 1 {
-		t.Errorf("elem value = %v, want 1", elem["value"])
+	if elem[testValue] != 1 {
+		t.Errorf("elem value = %v, want 1", elem[testValue])
 	}
 
 	if !matched["a"] {
@@ -1120,8 +1191,8 @@ func TestMergeDstOverSrc_NoMatch(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	dst := []any{map[string]any{"name": "a", "value": 1}}
-	srcByName := map[string]any{"b": map[string]any{"value": 2}}
+	dst := []any{map[string]any{testNameKey: "a", testValue: 1}}
+	srcByName := map[string]any{"b": map[string]any{testValue: 2}}
 	matched := make(map[string]bool)
 
 	result := lima.MergeDstOverSrc(dst, srcByName, matched)
@@ -1136,8 +1207,8 @@ func TestMergeDstOverSrc_NoMatch(t *testing.T) {
 		t.Fatalf("MergeDstOverSrc() returned %T, want map[string]any", result[0])
 	}
 
-	if elem["value"] != 1 {
-		t.Errorf("elem value = %v, want 1", elem["value"])
+	if elem[testValue] != 1 {
+		t.Errorf("elem value = %v, want 1", elem[testValue])
 	}
 
 	if matched["a"] {
@@ -1152,7 +1223,7 @@ type mockTemplateClient struct{}
 func (m *mockTemplateClient) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
 	return lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/image.qcow2", Arch: "x86_64"},
+			{Location: "https://example.com/image.qcow2", Arch: testArchX86_64},
 		},
 	}, nil
 }
@@ -1184,7 +1255,7 @@ func TestDocImages_Absent(t *testing.T) {
 	t.Parallel()
 
 	doc := map[string]any{
-		"cpus": 4,
+		testCPUsKey: 4,
 	}
 
 	imgs := lima.DocImages(doc)
@@ -1326,7 +1397,7 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 	client := &mockTemplateClientNoImages{}
 	router := lima.NewConfigRouter(client)
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 	}
 
 	doc, err := router.ResolveBase(context.Background(), cfg)
@@ -1379,7 +1450,7 @@ func TestResolveLimaTemplate_ClientError(t *testing.T) {
 
 	router := lima.NewConfigRouter(&mockTemplateClientError{})
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: testTemplateName,
 	}
 
 	_, err := router.ResolveBase(context.Background(), cfg)
@@ -1471,7 +1542,7 @@ func TestIsZero_Map(t *testing.T) {
 		t.Error("lima.IsZero(empty map) = false, want true")
 	}
 
-	if lima.IsZero(map[string]any{"key": "value"}) {
+	if lima.IsZero(map[string]any{"key": testValue}) {
 		t.Error("lima.IsZero(non-empty map) = true, want false")
 	}
 }
@@ -1503,10 +1574,10 @@ func TestFilterZeroValues(t *testing.T) {
 	t.Parallel()
 
 	input := map[string]any{
-		"cpus":       0,
-		"memory":     "",
+		testCPUsKey:       0,
+		testMemoryKey:     "",
 		"protected":  false,
-		"name":       "test",
+		testNameKey:       "test",
 		"count":      4,
 		"tags":       []any{"a", "b"},
 		"emptyMap":   map[string]any{},
@@ -1520,7 +1591,7 @@ func TestFilterZeroValues(t *testing.T) {
 		t.Errorf("lima.FilterZeroValues() len = %d, want 3", len(result))
 	}
 
-	for key, expected := range map[string]any{"name": "test", "count": 4, "tags": []any{"a", "b"}} {
+	for key, expected := range map[string]any{testNameKey: "test", "count": 4, "tags": []any{"a", "b"}} {
 		val, ok := result[key]
 		if !ok {
 			t.Errorf("lima.FilterZeroValues() missing key %q", key)
@@ -1533,7 +1604,7 @@ func TestFilterZeroValues(t *testing.T) {
 		}
 	}
 
-	for _, skip := range []string{"cpus", "memory", "protected", "emptyMap", "emptySlice", "nilVal"} {
+	for _, skip := range []string{testCPUsKey, testMemoryKey, "protected", "emptyMap", "emptySlice", "nilVal"} {
 		if _, ok := result[skip]; ok {
 			t.Errorf("lima.FilterZeroValues() should have filtered %q", skip)
 		}
@@ -1631,7 +1702,7 @@ func TestApplyOverrides_MarshalError(t *testing.T) {
 	t.Parallel()
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: errMockMarshal}))
-	doc := map[string]any{"cpus": 4}
+	doc := map[string]any{testCPUsKey: 4}
 
 	err := router.ApplyOverrides(lima.InstanceConfig{CPUs: 8}, &doc)
 	if err == nil {
@@ -1649,7 +1720,7 @@ func TestMarshalDeterministic_Error(t *testing.T) {
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: errMockMarshalOpts}))
 
-	_, err := router.MarshalDeterministic(map[string]any{"cpus": 4})
+	_, err := router.MarshalDeterministic(map[string]any{testCPUsKey: 4})
 	if err == nil {
 		t.Fatal("MarshalDeterministic() expected error")
 	}
@@ -1665,7 +1736,7 @@ func TestParseMapping_UnmarshalError(t *testing.T) {
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: errMockUnmarshal}))
 
-	_, err := router.ParseMapping("cpus: 4", "config")
+	_, err := router.ParseMapping(testConfigCPUs, "config")
 	if err == nil {
 		t.Fatal("ParseMapping() expected error")
 	}
@@ -1681,7 +1752,7 @@ func TestValidateYAML_UnmarshalError(t *testing.T) {
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{unmarshalErr: errMockUnmarshal}))
 
-	err := router.ValidateYAML([]byte("cpus: 4"))
+	err := router.ValidateYAML([]byte(testConfigCPUs))
 	if err == nil {
 		t.Fatal("ValidateYAML() expected error")
 	}
@@ -1713,7 +1784,7 @@ func TestResolve_ApplyOverridesError(t *testing.T) {
 	t.Parallel()
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalErr: errMockMarshal}))
-	cfg := lima.InstanceConfig{Config: "cpus: 4"}
+	cfg := lima.InstanceConfig{Config: testConfigCPUs}
 
 	_, err := router.Resolve(context.Background(), cfg)
 	if err == nil {
@@ -1730,7 +1801,7 @@ func TestResolve_MarshalDeterministicError(t *testing.T) {
 	t.Parallel()
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{marshalWithOptionsErr: errMockMarshalOpts}))
-	cfg := lima.InstanceConfig{Config: "cpus: 4"}
+	cfg := lima.InstanceConfig{Config: testConfigCPUs}
 
 	_, err := router.Resolve(context.Background(), cfg)
 	if err == nil {
@@ -1765,7 +1836,7 @@ func TestResolve_ValidateYAMLError(t *testing.T) {
 	}
 
 	router := lima.NewConfigRouter(nil, lima.WithYAML(failingUnmarshal))
-	cfg := lima.InstanceConfig{Config: "cpus: 4"}
+	cfg := lima.InstanceConfig{Config: testConfigCPUs}
 
 	_, err := router.Resolve(context.Background(), cfg)
 	if err == nil {
