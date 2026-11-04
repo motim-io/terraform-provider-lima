@@ -67,9 +67,10 @@ const (
 //
 //exhaustruct:optional
 type ServiceOptions struct {
-	Ctl    ControllerOptions
-	Lock   KeyedLockOptions
-	Config ConfigRouterOptions
+	Controller   ControllerOptions
+	ConfigRouter ConfigRouterOptions
+	KeyedLock    KeyedLockOptions
+	Poller       PollerOptions
 }
 
 // TimeoutConfig holds timeout values as strings for parsing.
