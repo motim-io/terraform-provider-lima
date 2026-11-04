@@ -12,7 +12,7 @@ import (
 // interface are omitted from the command line.
 func (l Controller) CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
 	bridgeAddress, iface string) error {
-	cmdArgs := []string{"network", SubCommandCreate, TtyFalseFlag, name}
+	cmdArgs := []string{"network", DefaultSubCommandCreate, DefaultTtyFalseFlag, name}
 	if mode != "" {
 		cmdArgs = append(cmdArgs, "--mode="+string(mode))
 	}
@@ -32,7 +32,7 @@ func (l Controller) CreateNetwork(ctx context.Context, name string, mode Network
 
 // DeleteNetwork runs `Limactl network delete`.
 func (l Controller) DeleteNetwork(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "network", "delete", "--force", TtyFalseFlag, name)
+	_, err := l.Run(ctx, "network", "delete", "--force", DefaultTtyFalseFlag, name)
 
 	return err
 }

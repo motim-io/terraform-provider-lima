@@ -10,55 +10,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
-const (
-	// DefaultServiceTimeout is the default timeout for service operations.
-	DefaultServiceTimeout = 20 * time.Minute
-
-	// DefaultStartInstanceTimeout is the default timeout for StartInstance operations.
-	DefaultStartInstanceTimeout = 5 * time.Minute
-
-	// DefaultPollTimeout is the default polling timeout.
-	DefaultPollTimeout = 2 * time.Minute
-
-	// DefaultRetries is the default number of polling retries.
-	DefaultRetries = 120
-
-	// DefaultInitialDelay is the default initial polling delay.
-	DefaultInitialDelay = 1 * time.Second
-
-	// DefaultMaxDelay is the default maximum polling delay.
-	DefaultMaxDelay = 5 * time.Second
-
-	// StatusAbsent indicates a resource does not exist.
-	StatusAbsent = "absent"
-	// StatusPresent indicates a resource exists.
-	StatusPresent = "present"
-
-	// DefaultMaxPollOptions is the maximum number of poll options the Service can set.
-	DefaultMaxPollOptions = 3
-
-	// DefaultYAMLIndent is the default indentation for YAML output.
-	DefaultYAMLIndent = 2
-
-	// DefaultLimactlPath is the default Lima binary name.
-	DefaultLimactlPath = "limactl"
-
-	// MinLimactlVersion is the minimum supported Lima version.
-	MinLimactlVersion = "2.2.1"
-
-	// MaxTestedLimactlVersion is the maximum tested Lima version.
-	MaxTestedLimactlVersion = "2.2.1"
-
-	// DefaultLimaHome is Lima's default home directory.
-	DefaultLimaHome = "~/.lima"
-
-	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
-	LimactlWaitDelay = 30 * time.Second
-
-	// SharedSetupKey is the home-wide lock key for SSH keypair setup.
-	SharedSetupKey = "_home"
-)
-
 // ServiceOptions holds sub-module configuration for the Service.
 //
 // Timeout-related values live on the Service as time.Duration.
@@ -111,14 +62,14 @@ func NewService(controller *Controller, configRouter *ConfigRouter,
 func NewDefaultService() *Service {
 	optsPoller := PollerOptions{
 		Timeout:      DefaultPollTimeout,
-		MaxRetries:   DefaultRetries,
-		InitialDelay: DefaultInitialDelay,
-		MaxDelay:     DefaultMaxDelay,
+		MaxRetries:   DefaultPollMaxRetries,
+		InitialDelay: DefaultPollInitialDelay,
+		MaxDelay:     DefaultPollMaxDelay,
 	}
 	poller := NewPoller(optsPoller)
 
 	optsController := ControllerOptions{
-		Path:          DefaultLimactlPath,
+		Path:          DefaultLimactlBinary,
 		Home:          DefaultLimaHome,
 		WaitDelay:     LimactlWaitDelay,
 		MinVersion:    MinLimactlVersion,
@@ -136,7 +87,7 @@ func NewDefaultService() *Service {
 	configRouter := NewConfigRouter(optsConfigRouter)
 
 	optsKeyedLock := KeyedLockOptions{
-		SharedSetupKey: SharedSetupKey,
+		DefaultSharedSetupKey: DefaultSharedSetupKey,
 	}
 
 	keyedLock := NewKeyedLock()
@@ -176,7 +127,7 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	}
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
 		})
 	}
@@ -201,7 +152,7 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	}
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
 		})
 	}
@@ -215,7 +166,7 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteInstance(ctx, name), "delete instance")
 			if err != nil {
 				return err
@@ -266,7 +217,7 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, newName, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, newName, func() error {
 			return fmt.Errorf("rename instance %q to %q: %w", oldName, newName,
 				s.Controller.RenameInstance(ctx, oldName, newName))
 		})
@@ -281,7 +232,7 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.CreateDisk(ctx, name, sizeBytes, format), "create disk")
 			if err != nil {
 				return err
@@ -335,7 +286,7 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteDisk(ctx, name), "delete disk")
 			if err != nil {
 				return err
@@ -455,7 +406,7 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
 		})
 	}
@@ -469,7 +420,7 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteNetwork(ctx, name), "delete network")
 			if err != nil {
 				return err

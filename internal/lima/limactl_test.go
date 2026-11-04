@@ -503,10 +503,10 @@ func TestConsts(t *testing.T) {
 	}
 
 	for _, testCase := range []constant{
-		{"TtyFalseFlag", lima.TtyFalseFlag, "--tty=false"},
-		{"SubCommandCreate", lima.SubCommandCreate, cmdCreate},
-		{"UnixPathMax", strconv.Itoa(lima.UnixPathMax), "104"},
-		{"SensitiveSplitN", strconv.Itoa(lima.SensitiveSplitN), "2"},
+		{"DefaultTtyFalseFlag", lima.DefaultTtyFalseFlag, "--tty=false"},
+		{"DefaultSubCommandCreate", lima.DefaultSubCommandCreate, cmdCreate},
+		{"DefaultUnixPathMax", strconv.Itoa(lima.DefaultUnixPathMax), "104"},
+		{"SensitiveArgSplitN", strconv.Itoa(lima.SensitiveArgSplitN), "2"},
 	} {
 		if testCase.got != testCase.want {
 			t.Errorf("%s = %q, want %q", testCase.name, testCase.got, testCase.want)

@@ -16,8 +16,8 @@ type KeyedLock struct {
 
 // KeyedLockOptions holds configuration for the keyed mutex.
 type KeyedLockOptions struct {
-	// SharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
-	SharedSetupKey string
+	// DefaultSharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
+	DefaultSharedSetupKey string
 }
 
 // NewKeyedLock creates a new KeyedLock.

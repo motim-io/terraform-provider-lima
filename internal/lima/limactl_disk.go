@@ -12,7 +12,11 @@ import (
 // CreateDisk runs `Limactl disk create`. An empty format is omitted, leaving
 // the CLI default (qcow2).
 func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error {
-	args := []string{"disk", SubCommandCreate, TtyFalseFlag, name, "--size=" + strconv.FormatInt(sizeBytes, 10)}
+	args := []string{
+		"disk", DefaultSubCommandCreate, DefaultTtyFalseFlag,
+		name, "--size=" + strconv.FormatInt(sizeBytes, 10),
+	}
+
 	if format != "" {
 		args = append(args, "--format="+string(format))
 	}
@@ -25,21 +29,21 @@ func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64
 // ResizeDisk runs `Limactl disk resize`. The CLI refuses to shrink a disk and
 // to resize a disk attached to a running instance.
 func (l Controller) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
-	_, err := l.Run(ctx, "disk", "resize", TtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
+	_, err := l.Run(ctx, "disk", "resize", DefaultTtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
 
 	return err
 }
 
 // DeleteDisk runs `Limactl disk delete`.
 func (l Controller) DeleteDisk(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "disk", "delete", "--force", TtyFalseFlag, name)
+	_, err := l.Run(ctx, "disk", "delete", "--force", DefaultTtyFalseFlag, name)
 
 	return err
 }
 
 // ImportDisk runs `Limactl disk import <name> <path>`.
 func (l Controller) ImportDisk(ctx context.Context, name, path string) error {
-	_, err := l.Run(ctx, "disk", "import", TtyFalseFlag, name, path)
+	_, err := l.Run(ctx, "disk", "import", DefaultTtyFalseFlag, name, path)
 
 	return err
 }

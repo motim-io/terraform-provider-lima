@@ -19,24 +19,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
-const (
-	// TtyFalseFlag disables TTY in Limactl commands to prevent stderr pollution.
-	TtyFalseFlag = "--tty=false"
-
-	// SubCommandCreate is the Limactl subcommand for creating new resources.
-	SubCommandCreate = "create"
-
-	// UnixPathMax is the macOS limit for Unix socket paths.
-	UnixPathMax = 104
-
-	// SSHSockSuffix is the fixed portion of Lima's SSH socket path.
-	SSHSockSuffix = "/ssh.sock.1234567890123456"
-
-	// SensitiveSplitN is the number of parts to return from SplitN when masking
-	// a sensitive key=value argument.
-	SensitiveSplitN = 2
-)
-
 // errUnsupportedLimactlVersion is the static sentinel for version mismatch.
 var errUnsupportedLimactlVersion = errors.New("unsupported Limactl version")
 
@@ -466,12 +448,12 @@ func (e *CommandError) Message() string {
 // Details returns sanitised stderr suitable for embedding in a diagnostic,
 // capped so a runaway log cannot dominate the output.
 func (e *CommandError) Details() string {
-	const maxLines = 20
+	const MaxCommandErrorDetailsLines = 20
 
 	lines := SanitizeStderrLines(e.Stderr)
 
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
+	if len(lines) > MaxCommandErrorDetailsLines {
+		lines = lines[len(lines)-MaxCommandErrorDetailsLines:]
 	}
 
 	out := make([]string, 0, len(lines))
@@ -527,7 +509,7 @@ func RedactArgs(args []string) []string {
 	for idx, arg := range args {
 		k, _, ok := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 		if ok && RedactEnvValue(k) {
-			out[idx] = strings.SplitN(arg, "=", SensitiveSplitN)[0] + "=(redacted)"
+			out[idx] = strings.SplitN(arg, "=", SensitiveArgSplitN)[0] + "=(redacted)"
 
 			continue
 		}
@@ -576,13 +558,13 @@ func ValidateSocketPath(name, home string) error {
 
 	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
 	// Counting characters: home + "/" + name + "/" + "ssh.sock." + 16 digits
-	total := len(home) + 1 + len(name) + 1 + len("ssh.sock.") + len(SSHSockSuffix) - len("/ssh.sock.")
-	if total >= UnixPathMax {
-		excess := total - UnixPathMax + 1
+	total := len(home) + 1 + len(name) + 1 + len("ssh.sock.") + len(DefaultSSHSockSuffix) - len("/ssh.sock.")
+	if total >= DefaultUnixPathMax {
+		excess := total - DefaultUnixPathMax + 1
 
 		return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
 			"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
-			ErrSocketPathTooLong, name, home, total, UnixPathMax, excess)
+			ErrSocketPathTooLong, name, home, total, DefaultUnixPathMax, excess)
 	}
 
 	return nil

@@ -49,7 +49,7 @@ type Instance struct {
 
 // CreateInstance runs `Limactl create` for a new instance.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
-	cmdArgs := []string{SubCommandCreate, TtyFalseFlag, "--name=" + name}
+	cmdArgs := []string{DefaultSubCommandCreate, DefaultTtyFalseFlag, "--name=" + name}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
@@ -92,7 +92,7 @@ func (l Controller) StopInstance(ctx context.Context, name string) error {
 
 // EditInstance runs `Limactl edit` with the given resolved config.
 func (l Controller) EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
-	cmdArgs := []string{"edit", TtyFalseFlag}
+	cmdArgs := []string{"edit", DefaultTtyFalseFlag}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
@@ -107,7 +107,7 @@ func (l Controller) EditInstance(ctx context.Context, name string, resolved *Res
 
 // DeleteInstance runs `Limactl delete`.
 func (l Controller) DeleteInstance(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "delete", "--force", TtyFalseFlag, name)
+	_, err := l.Run(ctx, "delete", "--force", DefaultTtyFalseFlag, name)
 
 	return err
 }
@@ -135,7 +135,7 @@ func (l Controller) RenameInstance(ctx context.Context, oldName, newName string)
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit config.
 func (l Controller) CloneInstance(ctx context.Context, from, name string, resolved *ResolvedConfig) error {
-	cmdArgs := []string{SubCommandCreate, TtyFalseFlag, from, name}
+	cmdArgs := []string{DefaultSubCommandCreate, DefaultTtyFalseFlag, from, name}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
@@ -269,15 +269,6 @@ func (l Controller) ResolveTemplate(ctx context.Context, ref string) (Template, 
 
 // TemplateMatch describes the result of verifying a template against an instance.
 type TemplateMatch int
-
-const (
-	// TemplateUnknown means the verification could not determine anything.
-	TemplateUnknown TemplateMatch = iota
-	// TemplateConsistent means the instance uses at least one image from the template.
-	TemplateConsistent
-	// TemplateMismatch means the instance uses none of the template's images.
-	TemplateMismatch
-)
 
 // VerifyTemplate checks whether an instance plausibly came from a template by
 // comparing their disk image locations. A match is never proof (templates that
