@@ -743,44 +743,20 @@ func TestControllerSortedEnvironment(t *testing.T) {
 
 // ── Run ──────────────────────────────────────────────────────────────────────
 
-// createFakeLimactl creates a fake limactl script in tmpDir that outputs the given version string.
-// The script responds to "--version" with the provided output and succeeds for all other commands.
-// The versionOutput parameter allows reuse for BelowMinimum/AboveMaximum/VersionError tests.
+// createFakeLimactl creates a fake limactl script that responds to "--version" with the given output.
 func createFakeLimactl(t *testing.T, tmpDir, versionOutput string) string {
 	t.Helper()
 
-	binary := filepath.Join(tmpDir, "limactl")
-	script := `#!/bin/sh
-if [ "$1" = "--version" ]; then
-	echo "` + versionOutput + `"
-else
-	exit 0
-fi
-`
-	//nolint:gosec // test executable script with execute permissions
-	writeErr := os.WriteFile(binary, []byte(script), 0o755)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
-
-	return binary
+	return helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"--version": versionOutput,
+	})
 }
 
 // createFailingFakeLimactl creates a fake limactl script that always exits with status 1.
 func createFailingFakeLimactl(t *testing.T, tmpDir string) string {
 	t.Helper()
 
-	binary := filepath.Join(tmpDir, "limactl")
-	script := `#!/bin/sh
-exit 1
-`
-	//nolint:gosec // test executable script with execute permissions
-	writeErr := os.WriteFile(binary, []byte(script), 0o755)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
-
-	return binary
+	return helpers.CreateFailingCommand(t, tmpDir, "limactl")
 }
 
 func TestControllerRunVersion(t *testing.T) {

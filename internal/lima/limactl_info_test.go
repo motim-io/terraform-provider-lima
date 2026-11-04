@@ -1,8 +1,7 @@
 package lima_test
 
 import (
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,18 +10,72 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+const (
+	testVMTypeQEMU       = "qemu"
+	testVMTypeVZ         = "vz"
+	testHostArch         = "aarch64"
+	testHostOS           = "macOS"
+	testLimaHome         = "/Users/test/.lima"
+	testLimaVersion      = "2.2.1"
+	testInfoTemplateName = "ubuntu"
+	testUbuntuImage      = "https://example.com/ubuntu"
+	testK0sImage         = "https://example.com/k0s"
+	testDefaultImage     = "https://example.com"
+	testCompositionImage = "https://example.com/_composition"
+	testUserImage        = "https://example.com/_user"
+	testInternalImage    = "https://example.com/_internal"
+)
+
+// hostInfoJSON builds a HostInfo JSON string for tests.
+func hostInfoJSON(version, limaHome string, vmTypes []string,
+	hostOS, hostArch string, images map[string]string,
+) string {
+	var builder strings.Builder
+
+	builder.WriteString(`{"version":` + strconv.Quote(version))
+	builder.WriteString(`,"limaHome":` + strconv.Quote(limaHome))
+	builder.WriteString(`,"vmTypes":`)
+	builder.WriteString(marshalStringSlice(vmTypes))
+	builder.WriteString(`,"hostOs":` + strconv.Quote(hostOS))
+	builder.WriteString(`,"hostArch":` + strconv.Quote(hostArch))
+	builder.WriteString(`,"templates":[`)
+
+	for name, img := range images {
+		builder.WriteString(`{"name":` + strconv.Quote(name) +
+			`,"location":` + strconv.Quote(img) + `}`)
+
+		break
+	}
+
+	builder.WriteString(`]}`)
+
+	return builder.String()
+}
+
+// marshalStringSlice builds a JSON array of quoted strings.
+func marshalStringSlice(s []string) string {
+	var builder strings.Builder
+
+	builder.WriteString("[")
+
+	for i, v := range s {
+		if i > 0 {
+			builder.WriteString(",")
+		}
+
+		builder.WriteString(strconv.Quote(v))
+	}
+
+	builder.WriteString("]")
+
+	return builder.String()
+}
+
 // ── ParseHostInfo ────────────────────────────────────────────────────────────
 
 func TestParseHostInfo(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
-
-	validJSON := `{"version":"2.2.1","limaHome":"/Users/test/.lima",` +
-		`"vmTypes":["qemu","vz"],"hostOs":"macOS","hostArch":"aarch64",` +
-		`"templates":[{"name":"default","location":"https://example.com"}]}`
-
-	emptyVersionJSON := `{"version":"","limaHome":"/Users/test/.lima",` +
-		`"vmTypes":["qemu"],"hostOs":"macOS","hostArch":"aarch64","templates":[]}`
 
 	tests := []struct {
 		name    string
@@ -31,14 +84,16 @@ func TestParseHostInfo(t *testing.T) {
 		errType string
 	}{
 		{
-			name:    "valid output",
-			input:   validJSON,
+			name: "valid output",
+			input: hostInfoJSON(testLimaVersion, testLimaHome,
+				[]string{testVMTypeQEMU, testVMTypeVZ}, testHostOS, testHostArch,
+				map[string]string{"default": testDefaultImage}),
 			wantErr: false,
 			errType: "",
 		},
 		{
 			name:    "empty version field",
-			input:   emptyVersionJSON,
+			input:   hostInfoJSON("", testLimaHome, []string{testVMTypeQEMU}, testHostOS, testHostArch, nil),
 			wantErr: true,
 			errType: "missing version field",
 		},
@@ -81,16 +136,16 @@ func TestHostInfoUserTemplates(t *testing.T) {
 	t.Parallel()
 
 	host := lima.HostInfo{
-		Version:  "2.2.1",
-		LimaHome: "/Users/test/.lima",
-		VMTypes:  []string{"qemu", "vz"},
-		HostOS:   "macOS",
-		HostArch: "aarch64",
+		Version:  testLimaVersion,
+		LimaHome: testLimaHome,
+		VMTypes:  []string{testVMTypeQEMU, testVMTypeVZ},
+		HostOS:   testHostOS,
+		HostArch: testHostArch,
 		Templates: []lima.TemplateInfo{
-			{Name: "ubuntu", Location: "https://example.com/ubuntu"},
-			{Name: "_composition", Location: "https://example.com/_composition"},
-			{Name: "k0s", Location: "https://example.com/k0s"},
-			{Name: "_user", Location: "https://example.com/_user"},
+			{Name: testInfoTemplateName, Location: testUbuntuImage},
+			{Name: "_composition", Location: testCompositionImage},
+			{Name: "k0s", Location: testK0sImage},
+			{Name: "_user", Location: testUserImage},
 		},
 	}
 
@@ -114,15 +169,15 @@ func TestHostInfoTemplateNames(t *testing.T) {
 	t.Parallel()
 
 	host := lima.HostInfo{
-		Version:  "2.2.1",
-		LimaHome: "/Users/test/.lima",
-		VMTypes:  []string{"qemu"},
-		HostOS:   "macOS",
-		HostArch: "aarch64",
+		Version:  testLimaVersion,
+		LimaHome: testLimaHome,
+		VMTypes:  []string{testVMTypeQEMU},
+		HostOS:   testHostOS,
+		HostArch: testHostArch,
 		Templates: []lima.TemplateInfo{
-			{Name: "ubuntu", Location: "https://example.com/ubuntu"},
-			{Name: "_internal", Location: "https://example.com/_internal"},
-			{Name: "k0s", Location: "https://example.com/k0s"},
+			{Name: testInfoTemplateName, Location: testUbuntuImage},
+			{Name: "_internal", Location: testInternalImage},
+			{Name: "k0s", Location: testK0sImage},
 		},
 	}
 
@@ -146,7 +201,12 @@ func TestControllerInfo(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := createFakeLimactlInfo(t, tmpDir)
+	infoJSON := hostInfoJSON(testLimaVersion, testLimaHome,
+		[]string{testVMTypeQEMU, testVMTypeVZ}, testHostOS, testHostArch,
+		map[string]string{testInfoTemplateName: testUbuntuImage})
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"info": infoJSON,
+	})
 
 	client := lima.Controller{
 		Path:       fakeLimactl,
@@ -163,27 +223,4 @@ func TestControllerInfo(t *testing.T) {
 	if info.Version == "" {
 		t.Error("Info() returned empty version")
 	}
-}
-
-func createFakeLimactlInfo(t *testing.T, tmpDir string) string {
-	t.Helper()
-
-	binary := filepath.Join(tmpDir, "limactl")
-	versionJSON := `{"version":"2.2.1","limaHome":"/Users/test/.lima",` +
-		`"vmTypes":["qemu","vz"],"hostOs":"macOS","hostArch":"aarch64",` +
-		`"templates":[{"name":"ubuntu","location":"https://example.com/ubuntu"}]}`
-	script := `#!/bin/sh
-if [ "$1" = "info" ]; then
-	echo '` + versionJSON + `'
-	exit 0
-fi
-exit 0
-`
-	//nolint:gosec // test executable script with execute permissions
-	writeErr := os.WriteFile(binary, []byte(script), 0o755)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
-
-	return binary
 }
