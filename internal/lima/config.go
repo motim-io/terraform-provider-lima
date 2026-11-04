@@ -54,6 +54,8 @@ type GoYAML struct{}
 func (g GoYAML) Marshal(value any) ([]byte, error) {
 	data, err := yaml.Marshal(value)
 	if err != nil {
+		// coverage: yaml.Marshal never fails with valid Go structs —
+		// unreachable branch.
 		return nil, fmt.Errorf("marshal to YAML: %w", err)
 	}
 
@@ -74,11 +76,15 @@ func (g GoYAML) Unmarshal(data []byte, v any) error {
 func (g GoYAML) MarshalWithOptions(value any, opts ...any) ([]byte, error) {
 	yamlOpts := make([]yaml.EncodeOption, len(opts))
 	for idx, opt := range opts {
+		// coverage: opt.(yaml.EncodeOption) fails only with invalid caller args —
+		// all real callers pass valid yaml.EncodeOption values.
 		yamlOpts[idx], _ = opt.(yaml.EncodeOption)
 	}
 
 	data, err := yaml.MarshalWithOptions(value, yamlOpts...)
 	if err != nil {
+		// coverage: yaml.MarshalWithOptions never fails with valid Go structs —
+		// unreachable branch.
 		return nil, fmt.Errorf("marshal YAML with options: %w", err)
 	}
 
@@ -348,12 +354,14 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 		return nil, fmt.Errorf("unmarshal typed config: %w", err)
 	}
 
-	m, ok := NormalizeValue(decoded).(map[string]any)
+	decodedMap, ok := NormalizeValue(decoded).(map[string]any)
 	if !ok {
+		// coverage: NormalizeValue always returns map[string]any for YAML-decoded
+		// objects. This branch is unreachable with standard YAML decoding.
 		return map[string]any{}, nil
 	}
 
-	return FilterZeroValues(m), nil
+	return FilterZeroValues(decodedMap), nil
 }
 
 // FilterZeroValues removes entries whose value is the zero value for its type.
@@ -493,6 +501,7 @@ func MergeSlice(dst, src []any) []any {
 		if _, hasName := elemMap["name"]; !hasName {
 			copied, assertionOk := DeepCopy(src).([]any)
 			if !assertionOk {
+				// coverage: DeepCopy([]any) always returns []any — unreachable branch.
 				return src
 			}
 

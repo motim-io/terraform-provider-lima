@@ -417,7 +417,7 @@ func (s *Service) withStartTimeout(parent context.Context) (context.Context, con
 
 // waitForAbsence polls until the instance no longer exists.
 func (s *Service) waitForAbsence(ctx context.Context, name string) error {
-	_, err := poll(ctx, func(ctx context.Context) (bool, string, error) {
+	_, err := Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Client.ListInstance(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrInstanceNotFound) {
@@ -435,7 +435,7 @@ func (s *Service) waitForAbsence(ctx context.Context, name string) error {
 
 // waitForDiskAbsence polls until the disk no longer exists.
 func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
-	_, err := poll(ctx, func(ctx context.Context) (bool, string, error) {
+	_, err := Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Client.ListDisk(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrDiskNotFound) {
@@ -453,7 +453,7 @@ func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
 
 // waitForNetworkAbsence polls until the network no longer exists.
 func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error {
-	_, err := poll(ctx, func(ctx context.Context) (bool, string, error) {
+	_, err := Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Client.ListNetwork(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrNetworkNotFound) {
@@ -488,15 +488,15 @@ func (s *Service) pollOptions() []PollOption {
 	opts := make([]PollOption, 0, defaultMaxPollOptions)
 
 	timeout := parseTimeout(s.Timeouts.Poll, DefaultPollTimeout)
-	opts = append(opts, withTimeout(timeout))
+	opts = append(opts, WithTimeout(timeout))
 
 	if s.Timeouts.PollRetries > 0 {
-		opts = append(opts, withRetries(s.Timeouts.PollRetries))
+		opts = append(opts, WithRetries(s.Timeouts.PollRetries))
 	}
 
 	if s.Timeouts.PollInitialDelay != "" {
 		delay := parseTimeout(s.Timeouts.PollInitialDelay, DefaultInitialDelay)
-		opts = append(opts, withInitialDelay(delay))
+		opts = append(opts, WithInitialDelay(delay))
 	}
 
 	return opts
