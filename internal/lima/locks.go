@@ -14,6 +14,12 @@ type KeyedMutex struct {
 	RefCount map[string]int
 }
 
+// LockOptions holds configuration for the keyed mutex.
+type LockOptions struct {
+	// SharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
+	SharedSetupKey string
+}
+
 // NewKeyedMutex creates a new KeyedMutex.
 func NewKeyedMutex() *KeyedMutex {
 	return &KeyedMutex{

@@ -92,6 +92,16 @@ type ConfigRouter struct {
 	yaml   YAML
 }
 
+// ConfigOptions holds configuration for the ConfigRouter.
+type ConfigOptions struct {
+	// Client resolves Lima templates. Pass nil for raw config only.
+	Client TemplateClient
+	// YAML serializes/deserializes YAML. Defaults to GoYAML{}.
+	YAML YAML
+	// Indent is the number of spaces for YAML indentation.
+	Indent int
+}
+
 // ResolvedConfig is the output of ConfigRouter.Resolve.
 type ResolvedConfig struct {
 	// YAML is the final rendered Lima configuration document.

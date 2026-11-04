@@ -60,6 +60,28 @@ type Ctl struct {
 	StartTimeout   time.Duration
 }
 
+// CtlOptions holds configuration for the Ctl CLI wrapper.
+type CtlOptions struct {
+	// Path is the limactl binary path or name.
+	Path string
+	// Home is the LIMA_HOME directory.
+	Home string
+	// Environment is additional environment variables.
+	Environment map[string]string
+	// NamePrefix is a prefix for instance names.
+	NamePrefix string
+	// DefaultTimeout is the default command timeout.
+	DefaultTimeout string
+	// WaitDelay is the timeout for cmd.Wait() after context cancellation.
+	WaitDelay time.Duration
+	// MinVersion is the minimum supported Lima version.
+	MinVersion string
+	// MaxVersion is the maximum tested Lima version.
+	MaxVersion string
+	// StartTimeout is the timeout for StartInstance operations.
+	StartTimeout time.Duration
+}
+
 // Run executes Limactl with the given arguments and returns stdout.
 func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 	path := l.Path
