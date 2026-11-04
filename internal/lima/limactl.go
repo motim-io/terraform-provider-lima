@@ -45,16 +45,16 @@ func UnsupportedLimactlVersionError(installed, minimum string) error {
 	return fmt.Errorf("%w: %q (need at least %q)", errUnsupportedLimactlVersion, installed, minimum)
 }
 
-// Ctl wraps the Limactl CLI so resources never build exec calls inline.
+// Controller wraps the Limactl CLI so resources never build exec calls inline.
 //
 //exhaustruct:optional
-type Ctl struct {
+type Controller struct {
 	Path           string
 	Home           string
 	Environment    map[string]string
 	NamePrefix     string
 	DefaultTimeout string
-	Mutex          *KeyedMutex
+	Lock           *KeyedLock
 	Router         *ConfigRouter
 	WaitDelay      time.Duration
 	MinVersion     string
@@ -62,10 +62,10 @@ type Ctl struct {
 	StartTimeout   time.Duration
 }
 
-// CtlOptions holds configuration for the Ctl CLI wrapper.
+// ControllerOptions holds configuration for the Controller CLI wrapper.
 //
 //exhaustruct:optional
-type CtlOptions struct {
+type ControllerOptions struct {
 	// Path is the limactl binary path or name.
 	Path string
 	// Home is the LIMA_HOME directory.
@@ -87,7 +87,7 @@ type CtlOptions struct {
 }
 
 // Run executes Limactl with the given arguments and returns stdout.
-func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
+func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 	path := l.Path
 	if !filepath.IsAbs(path) {
 		var err error
@@ -137,7 +137,7 @@ func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 }
 
 // Version returns the installed Limactl version.
-func (l Ctl) Version(ctx context.Context) (*version.Version, error) {
+func (l Controller) Version(ctx context.Context) (*version.Version, error) {
 	out, err := l.Run(ctx, "--version")
 	if err != nil {
 		return nil, err
@@ -148,7 +148,7 @@ func (l Ctl) Version(ctx context.Context) (*version.Version, error) {
 
 // CheckVersion validates the installed Limactl version against min and max tested constraints.
 // Returns a warning string (empty if none) and an error (nil if version is acceptable).
-func (l Ctl) CheckVersion(ctx context.Context) (string, error) {
+func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 	installedVersion, err := l.Version(ctx)
 	if err != nil {
 		return "", fmt.Errorf("determine Limactl version: %w", err)

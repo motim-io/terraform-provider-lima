@@ -22,29 +22,29 @@ func (e *PollError) Error() string {
 }
 
 // PollOption configures polling behavior.
-type PollOption func(*PollConfig)
+type PollOption func(*PollerOptions)
 
 // Poller encapsulates polling configuration and behavior.
-// It follows the same pattern as Ctl, ConfigRouter, and KeyedMutex:
+// It follows the same pattern as Controller, ConfigRouter, and KeyedLock:
 // instantiated once and injected as a dependency.
 type Poller struct {
-	Config PollConfig
+	Options PollerOptions
 }
 
 // NewPoller creates a Poller with the given configuration.
-func NewPoller(cfg PollConfig) *Poller {
-	return &Poller{Config: cfg}
+func NewPoller(opts PollerOptions) *Poller {
+	return &Poller{Options: opts}
 }
 
 // Poll repeatedly calls check until it returns true or the deadline expires.
 func (p *Poller) Poll(ctx context.Context, check func(ctx context.Context) (bool, string, error)) error {
-	_, err := PollLoop(ctx, check, p.Config)
+	_, err := PollLoop(ctx, check, p.Options)
 
 	return err
 }
 
-// PollConfig holds the configuration for polling operations.
-type PollConfig struct {
+// PollerOptions holds the configuration for polling operations.
+type PollerOptions struct {
 	Timeout      time.Duration
 	MaxRetries   int
 	InitialDelay time.Duration
@@ -53,37 +53,37 @@ type PollConfig struct {
 
 // WithTimeout sets the maximum polling duration.
 func WithTimeout(d time.Duration) PollOption {
-	return func(c *PollConfig) {
-		c.Timeout = d
+	return func(opts *PollerOptions) {
+		opts.Timeout = d
 	}
 }
 
 // WithRetries sets the maximum number of polling attempts.
 func WithRetries(n int) PollOption {
-	return func(c *PollConfig) {
-		c.MaxRetries = n
+	return func(opts *PollerOptions) {
+		opts.MaxRetries = n
 	}
 }
 
 // WithInitialDelay sets the delay between polling attempts.
 func WithInitialDelay(d time.Duration) PollOption {
-	return func(c *PollConfig) {
-		c.InitialDelay = d
+	return func(opts *PollerOptions) {
+		opts.InitialDelay = d
 	}
 }
 
 // Poll repeatedly calls check until it returns true or the deadline expires.
 func Poll(ctx context.Context, check func(ctx context.Context) (bool, string, error),
-	cfg PollConfig,
+	opts PollerOptions,
 ) (string, error) {
-	return PollLoop(ctx, check, cfg)
+	return PollLoop(ctx, check, opts)
 }
 
 // PollLoop runs the polling loop with exponential backoff.
 func PollLoop(ctx context.Context, check func(ctx context.Context) (bool, string, error),
-	cfg PollConfig,
+	opts PollerOptions,
 ) (string, error) {
-	if cfg.MaxRetries <= 0 {
+	if opts.MaxRetries <= 0 {
 		return "", ErrInvalidRetries
 	}
 
@@ -91,7 +91,7 @@ func PollLoop(ctx context.Context, check func(ctx context.Context) (bool, string
 
 	start := time.Now()
 
-	for range cfg.MaxRetries {
+	for range opts.MaxRetries {
 		select {
 		case <-ctx.Done():
 			return "", fmt.Errorf("poll cancelled: %w", ctx.Err())
@@ -113,14 +113,14 @@ func PollLoop(ctx context.Context, check func(ctx context.Context) (bool, string
 			return state, fmt.Errorf("poll cancelled: %w", ctx.Err())
 		}
 
-		delay = ExponentialDelay(delay, cfg.InitialDelay, cfg.MaxDelay)
+		delay = ExponentialDelay(delay, opts.InitialDelay, opts.MaxDelay)
 
-		if time.Since(start) > cfg.Timeout {
-			return state, TimeoutError(cfg.Timeout, state, start)
+		if time.Since(start) > opts.Timeout {
+			return state, TimeoutError(opts.Timeout, state, start)
 		}
 	}
 
-	return "", TimeoutError(cfg.Timeout, "", start)
+	return "", TimeoutError(opts.Timeout, "", start)
 }
 
 // ExponentialDelay returns the next delay with exponential backoff.

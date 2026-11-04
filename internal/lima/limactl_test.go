@@ -706,20 +706,20 @@ func TestRedactEnvValue(t *testing.T) {
 // ---------------------------------------------------------------------------
 // ── SortedEnvironment ────────────────────────────────────────────────────────
 
-func TestCtlSortedEnvironment(t *testing.T) {
+func TestControllerSortedEnvironment(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		Environment:    map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -786,19 +786,19 @@ exit 1
 	return binary
 }
 
-func TestCtlRunVersion(t *testing.T) {
+func TestControllerRunVersion(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -832,7 +832,7 @@ func TestCtlRunVersion(t *testing.T) {
 	}
 }
 
-func TestCtlRunInfo(t *testing.T) {
+func TestControllerRunInfo(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
@@ -844,12 +844,12 @@ func TestCtlRunInfo(t *testing.T) {
 		t.Skipf("limactl not found in PATH: %v", err)
 	}
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           path,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -869,7 +869,7 @@ func TestCtlRunInfo(t *testing.T) {
 	}
 }
 
-func TestCtlRunHelp(t *testing.T) {
+func TestControllerRunHelp(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
@@ -891,12 +891,12 @@ fi
 		t.Fatalf("failed to create fake help script: %v", writeErr)
 	}
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeHelpBin,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -916,19 +916,19 @@ fi
 	}
 }
 
-func TestCtlRunInvalidCommand(t *testing.T) {
+func TestControllerRunInvalidCommand(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFailingFakeLimactl(t, tmpDir)
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -951,16 +951,16 @@ func TestCtlRunInvalidCommand(t *testing.T) {
 
 // ── Run Error ────────────────────────────────────────────────────────────────
 
-func TestCtlRunBinaryNotFound(t *testing.T) {
+func TestControllerRunBinaryNotFound(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           "nonexistent-limactl-binary",
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -979,19 +979,19 @@ func TestCtlRunBinaryNotFound(t *testing.T) {
 	}
 }
 
-func TestCtlRunWithHome(t *testing.T) {
+func TestControllerRunWithHome(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1006,10 +1006,10 @@ func TestCtlRunWithHome(t *testing.T) {
 	}
 }
 
-// TestCtlRunRelativePath uses a relative path to trigger exec.LookPath.
+// TestControllerRunRelativePath uses a relative path to trigger exec.LookPath.
 // It does not use t.Parallel() because it modifies PATH which affects
 // exec.LookPath calls in all concurrently running tests.
-func TestCtlRunRelativePath(t *testing.T) {
+func TestControllerRunRelativePath(t *testing.T) {
 	helpers.SkipTestUnit(t)
 
 	tmpDir := t.TempDir()
@@ -1018,12 +1018,12 @@ func TestCtlRunRelativePath(t *testing.T) {
 	t.Setenv("PATH", tmpDir+":"+os.Getenv("PATH"))
 
 	// Use relative path to trigger exec.LookPath
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           limactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1038,7 +1038,7 @@ func TestCtlRunRelativePath(t *testing.T) {
 	}
 }
 
-func TestCtlRunContextCancelled(t *testing.T) {
+func TestControllerRunContextCancelled(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
@@ -1059,12 +1059,12 @@ fi
 		t.Fatalf("failed to create fake limactl: %v", writeErr)
 	}
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1102,16 +1102,16 @@ fi
 
 // ── Version Error ────────────────────────────────────────────────────────────
 
-func TestCtlVersionError(t *testing.T) {
+func TestControllerVersionError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           "/nonexistent/path/to/limactl",
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1129,19 +1129,19 @@ func TestCtlVersionError(t *testing.T) {
 // ---------------------------------------------------------------------------
 // ── Version ──────────────────────────────────────────────────────────────────
 
-func TestCtlVersion(t *testing.T) {
+func TestControllerVersion(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1160,19 +1160,19 @@ func TestCtlVersion(t *testing.T) {
 	}
 }
 
-func TestCtlCheckVersion(t *testing.T) {
+func TestControllerCheckVersion(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1191,19 +1191,19 @@ func TestCtlCheckVersion(t *testing.T) {
 	}
 }
 
-func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
+func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.0\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1222,19 +1222,19 @@ func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
 	}
 }
 
-func TestCtlCheckVersion_AboveMaximum(t *testing.T) {
+func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 3.0.0\n")
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
@@ -1253,7 +1253,7 @@ func TestCtlCheckVersion_AboveMaximum(t *testing.T) {
 	}
 }
 
-func TestCtlCheckVersion_VersionError(t *testing.T) {
+func TestControllerCheckVersion_VersionError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
@@ -1273,12 +1273,12 @@ fi
 		t.Fatalf("failed to create fake limactl: %v", writeErr)
 	}
 
-	client := lima.Ctl{
+	client := lima.Controller{
 		Path:           fakeLimactl,
 		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:          lima.NewKeyedMutex(),
+		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,

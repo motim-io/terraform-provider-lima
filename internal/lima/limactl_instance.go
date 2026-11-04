@@ -49,7 +49,7 @@ type Instance struct {
 
 // CreateInstance runs `Limactl create` for a new instance.
 // The ConfigRouter (if configured) resolves InstanceConfig to YAML and flags.
-func (l Ctl) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+func (l Controller) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
 	cmdArgs := []string{SubCommandCreate, TtyFalseFlag, "--name=" + name}
 
 	if cfg != nil && l.Router != nil {
@@ -83,7 +83,7 @@ func IsInstanceProtected(err error) bool {
 
 // StartInstance runs `Limactl start` with a 5-minute timeout to prevent
 // hanging when the VZ driver or guest agent fails to report a running status.
-func (l Ctl) StartInstance(ctx context.Context, name string) error {
+func (l Controller) StartInstance(ctx context.Context, name string) error {
 	startCtx, cancel := context.WithTimeout(ctx, l.StartTimeout)
 	defer cancel()
 
@@ -93,14 +93,14 @@ func (l Ctl) StartInstance(ctx context.Context, name string) error {
 }
 
 // StopInstance runs `Limactl stop`.
-func (l Ctl) StopInstance(ctx context.Context, name string) error {
+func (l Controller) StopInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "stop", name)
 
 	return err
 }
 
 // EditInstance runs `Limactl edit` with the given instance config.
-func (l Ctl) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+func (l Controller) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
 	cmdArgs := []string{"edit", TtyFalseFlag}
 
 	if cfg != nil && l.Router != nil {
@@ -120,35 +120,35 @@ func (l Ctl) EditInstance(ctx context.Context, name string, cfg *InstanceConfig)
 }
 
 // DeleteInstance runs `Limactl delete`.
-func (l Ctl) DeleteInstance(ctx context.Context, name string) error {
+func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "delete", "--force", TtyFalseFlag, name)
 
 	return err
 }
 
 // EnableAutostart runs `Limactl autostart enable`.
-func (l Ctl) EnableAutostart(ctx context.Context, name string) error {
+func (l Controller) EnableAutostart(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "autostart", "enable", "--condition", "login", name)
 
 	return err
 }
 
 // DisableAutostart runs `Limactl autostart disable`.
-func (l Ctl) DisableAutostart(ctx context.Context, name string) error {
+func (l Controller) DisableAutostart(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "autostart", "disable", "--condition", "login", name)
 
 	return err
 }
 
 // RenameInstance runs `Limactl rename`.
-func (l Ctl) RenameInstance(ctx context.Context, oldName, newName string) error {
+func (l Controller) RenameInstance(ctx context.Context, oldName, newName string) error {
 	_, err := l.Run(ctx, "rename", oldName, newName)
 
 	return err
 }
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit config.
-func (l Ctl) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error {
+func (l Controller) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error {
 	cmdArgs := []string{SubCommandCreate, TtyFalseFlag, from, name}
 
 	if cfg != nil && l.Router != nil {
@@ -166,21 +166,21 @@ func (l Ctl) CloneInstance(ctx context.Context, from, name string, cfg *Instance
 }
 
 // ProtectInstance runs `Limactl protect <name>`.
-func (l Ctl) ProtectInstance(ctx context.Context, name string) error {
+func (l Controller) ProtectInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "protect", name)
 
 	return err
 }
 
 // UnprotectInstance runs `Limactl unprotect <name>`.
-func (l Ctl) UnprotectInstance(ctx context.Context, name string) error {
+func (l Controller) UnprotectInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "unprotect", name)
 
 	return err
 }
 
 // ListInstance looks up a single instance via `Limactl list --json`.
-func (l Ctl) ListInstance(ctx context.Context, name string) (Instance, error) {
+func (l Controller) ListInstance(ctx context.Context, name string) (Instance, error) {
 	out, err := l.Run(ctx, "list", "--json", name)
 	if err != nil {
 		return Instance{}, err
@@ -202,7 +202,7 @@ func (l Ctl) ListInstance(ctx context.Context, name string) (Instance, error) {
 }
 
 // ListAllInstances returns all Lima instances via `limactl list --json`.
-func (l Ctl) ListAllInstances(ctx context.Context) ([]Instance, error) {
+func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
 	out, err := l.Run(ctx, "list", "--json")
 	if err != nil {
 		return nil, err
@@ -270,7 +270,7 @@ func (c InstanceConfigView) ImageLocations() []string {
 }
 
 // ResolveTemplate expands a template reference into its effective YAML configuration.
-func (l Ctl) ResolveTemplate(ctx context.Context, ref string) (Template, error) {
+func (l Controller) ResolveTemplate(ctx context.Context, ref string) (Template, error) {
 	out, err := l.Run(ctx, "template", "copy", "--fill", ref, "-")
 	if err != nil {
 		return Template{}, fmt.Errorf("resolve template %q: %w", ref, err)

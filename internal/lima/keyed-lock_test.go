@@ -17,32 +17,32 @@ var errTestFail = errors.New("test fail")
 // lockTestInstance is the shared instance name used in locks tests.
 const lockTestInstance = "instance1"
 
-// ── KeyedMutex ──────────────────────────────────────────────────────────────
+// ── KeyedLock ──────────────────────────────────────────────────────────────
 
-func TestNewKeyedMutex(t *testing.T) {
+func TestNewKeyedLock(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	if mutex == nil {
-		t.Fatal("NewKeyedMutex() returned nil")
+		t.Fatal("NewKeyedLock() returned nil")
 	}
 
 	if mutex.Children == nil {
-		t.Error("NewKeyedMutex() Children is nil")
+		t.Error("NewKeyedLock() Children is nil")
 	}
 
 	if mutex.RefCount == nil {
-		t.Error("NewKeyedMutex() RefCount is nil")
+		t.Error("NewKeyedLock() RefCount is nil")
 	}
 
 	if len(mutex.Children) != 0 {
-		t.Errorf("NewKeyedMutex() Children length = %d, want 0", len(mutex.Children))
+		t.Errorf("NewKeyedLock() Children length = %d, want 0", len(mutex.Children))
 	}
 
 	if len(mutex.RefCount) != 0 {
-		t.Errorf("NewKeyedMutex() RefCount length = %d, want 0", len(mutex.RefCount))
+		t.Errorf("NewKeyedLock() RefCount length = %d, want 0", len(mutex.RefCount))
 	}
 }
 
@@ -52,7 +52,7 @@ func TestLockHomeInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	mutex.LockHomeInstance("home1", lockTestInstance)
 	mutex.UnlockHomeInstance("home1", lockTestInstance)
@@ -62,7 +62,7 @@ func TestLockHomeInstance_EmptyHome(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	mutex.LockHomeInstance("", lockTestInstance)
 	mutex.UnlockHomeInstance("", lockTestInstance)
@@ -72,7 +72,7 @@ func TestLockHomeInstance_MultipleKeys(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	mutex.LockHomeInstance("home1", lockTestInstance)
 	mutex.UnlockHomeInstance("home1", lockTestInstance)
@@ -85,7 +85,7 @@ func TestLockHomeInstance_SeparateKeys(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	// Lock/unlock key A, then lock/unlock key B — no interference.
 	mutex.LockHomeInstance("homeA", lockTestInstance)
@@ -97,11 +97,11 @@ func TestLockHomeInstance_SeparateKeys(t *testing.T) {
 
 // ── Concurrency ─────────────────────────────────────────────────────────────
 
-func TestKeyedMutex_MutualExclusion(t *testing.T) {
+func TestKeyedLock_MutualExclusion(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	var maxConcurrent atomic.Int64
 
@@ -140,23 +140,23 @@ func TestKeyedMutex_MutualExclusion(t *testing.T) {
 	}
 }
 
-func TestKeyedMutex_KeyAExclusive(t *testing.T) {
+func TestKeyedLock_KeyAExclusive(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	testKeyExclusive(t, lima.NewKeyedMutex(), "homeA", "instanceA",
+	testKeyExclusive(t, lima.NewKeyedLock(), "homeA", "instanceA",
 		&atomic.Int64{}, &atomic.Int64{})
 }
 
-func TestKeyedMutex_KeyBExclusive(t *testing.T) {
+func TestKeyedLock_KeyBExclusive(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	testKeyExclusive(t, lima.NewKeyedMutex(), "homeB", "instanceB",
+	testKeyExclusive(t, lima.NewKeyedLock(), "homeB", "instanceB",
 		&atomic.Int64{}, &atomic.Int64{})
 }
 
-func testKeyExclusive(t *testing.T, mutex *lima.KeyedMutex, home, name string,
+func testKeyExclusive(t *testing.T, mutex *lima.KeyedLock, home, name string,
 	maxConc, curr *atomic.Int64,
 ) {
 	t.Helper()
@@ -190,11 +190,11 @@ func testKeyExclusive(t *testing.T, mutex *lima.KeyedMutex, home, name string,
 	}
 }
 
-func TestKeyedMutex_RefcountReuse(t *testing.T) {
+func TestKeyedLock_RefcountReuse(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	var lockCount atomic.Int64
 
@@ -248,21 +248,21 @@ func TestLockKey(t *testing.T) {
 
 // ── Lock / Unlock ───────────────────────────────────────────────────────────
 
-func TestKeyedMutex_LockUnlock(t *testing.T) {
+func TestKeyedLock_LockUnlock(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	mutex.Lock("key1")
 	mutex.Unlock("key1")
 }
 
-func TestKeyedMutex_LockUnlock_MultipleKeys(t *testing.T) {
+func TestKeyedLock_LockUnlock_MultipleKeys(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	mutex.Lock("keyA")
 	mutex.Unlock("keyA")
@@ -277,7 +277,7 @@ func TestAwaitSharedSetup(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	var order []string
 
@@ -333,7 +333,7 @@ func TestAwaitSharedSetup_Error(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	mutex := lima.NewKeyedMutex()
+	mutex := lima.NewKeyedLock()
 
 	err := lima.AwaitSharedSetup(mutex, "_home", "inst1", func() error {
 		return errTestFail

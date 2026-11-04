@@ -11,8 +11,8 @@ func TestClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	// Ctl satisfies Client.
-	var _ lima.Client = (*lima.Ctl)(nil)
+	// Controller satisfies Client.
+	var _ lima.Client = (*lima.Controller)(nil)
 
 	// Service satisfies Client.
 	var _ lima.Client = (*lima.Service)(nil)

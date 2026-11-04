@@ -25,7 +25,7 @@ type ConfigRouter struct {
 //exhaustruct:optional
 type ConfigRouterOptions struct {
 	// Client resolves Lima templates. Pass nil for raw config only.
-	Client TemplateClient
+	Controller TemplateClient
 	// YAML serializes/deserializes YAML. Defaults to abi.GoYAML{}.
 	YAML interfaces.YAML
 	// Indent is the number of spaces for YAML indentation.
@@ -154,7 +154,7 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 // ValidateInput checks for configuration errors.
 func (router *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
-	if strings.HasPrefix(cfg.Template, "template:") && router.Opts.Client == nil {
+	if strings.HasPrefix(cfg.Template, "template:") && router.Opts.Controller == nil {
 		return ErrNoTemplateClient
 	}
 
@@ -615,7 +615,7 @@ func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, e
 
 // resolveLimaTemplate resolves a Lima template reference via the client.
 func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string) (map[string]any, error) {
-	tmpl, err := router.Opts.Client.ResolveTemplate(ctx, ref)
+	tmpl, err := router.Opts.Controller.ResolveTemplate(ctx, ref)
 	if err != nil {
 		return nil, fmt.Errorf("resolve template %q: %w", ref, err)
 	}

@@ -74,7 +74,7 @@ func TestResolve_TemplateOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.CPUs = 4
@@ -116,7 +116,7 @@ func TestResolve_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -167,7 +167,7 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.AdditionalDisks = []lima.AdditionalDisk{
@@ -593,7 +593,7 @@ func TestResolveBase_Template(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -629,7 +629,7 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -1403,7 +1403,7 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 	t.Parallel()
 
 	client := &mockTemplateClientNoImages{}
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: client})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: client})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -1456,9 +1456,9 @@ func TestResolveLimaTemplate_ClientError(t *testing.T) {
 	t.Parallel()
 
 	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
-		YAML:   &abi.GoYAML{},
-		Indent: 2,
-		Client: &mockTemplateClientError{},
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClientError{},
 	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName

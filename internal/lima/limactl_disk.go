@@ -11,7 +11,7 @@ import (
 
 // CreateDisk runs `Limactl disk create`. An empty format is omitted, leaving
 // the CLI default (qcow2).
-func (l Ctl) CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error {
+func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error {
 	args := []string{"disk", SubCommandCreate, TtyFalseFlag, name, "--size=" + strconv.FormatInt(sizeBytes, 10)}
 	if format != "" {
 		args = append(args, "--format="+string(format))
@@ -24,21 +24,21 @@ func (l Ctl) CreateDisk(ctx context.Context, name string, sizeBytes int64, forma
 
 // ResizeDisk runs `Limactl disk resize`. The CLI refuses to shrink a disk and
 // to resize a disk attached to a running instance.
-func (l Ctl) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
+func (l Controller) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
 	_, err := l.Run(ctx, "disk", "resize", TtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
 
 	return err
 }
 
 // DeleteDisk runs `Limactl disk delete`.
-func (l Ctl) DeleteDisk(ctx context.Context, name string) error {
+func (l Controller) DeleteDisk(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "disk", "delete", "--force", TtyFalseFlag, name)
 
 	return err
 }
 
 // ImportDisk runs `Limactl disk import <name> <path>`.
-func (l Ctl) ImportDisk(ctx context.Context, name, path string) error {
+func (l Controller) ImportDisk(ctx context.Context, name, path string) error {
 	_, err := l.Run(ctx, "disk", "import", TtyFalseFlag, name, path)
 
 	return err
@@ -47,7 +47,7 @@ func (l Ctl) ImportDisk(ctx context.Context, name, path string) error {
 // ListAllDisks lists all Lima disks, returning every entry from
 // `limactl disk list --json`. Lima disk list has no name filter, so no
 // filtering is applied.
-func (l Ctl) ListAllDisks(ctx context.Context) ([]Disk, error) {
+func (l Controller) ListAllDisks(ctx context.Context) ([]Disk, error) {
 	out, err := l.Run(ctx, "disk", "list", "--json")
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func (l Ctl) ListAllDisks(ctx context.Context) ([]Disk, error) {
 
 // ListDisk looks up a single disk by name. `Limactl disk list` has no name
 // filter, so the one-object-per-line JSON output is filtered here.
-func (l Ctl) ListDisk(ctx context.Context, name string) (Disk, error) {
+func (l Controller) ListDisk(ctx context.Context, name string) (Disk, error) {
 	all, err := l.ListAllDisks(ctx)
 	if err != nil {
 		return Disk{}, err

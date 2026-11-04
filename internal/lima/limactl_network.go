@@ -10,7 +10,7 @@ import (
 
 // CreateNetwork runs `Limactl network create`. Empty mode, bridgeAddress and
 // interface are omitted from the command line.
-func (l Ctl) CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
+func (l Controller) CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
 	bridgeAddress, iface string) error {
 	cmdArgs := []string{"network", SubCommandCreate, TtyFalseFlag, name}
 	if mode != "" {
@@ -31,7 +31,7 @@ func (l Ctl) CreateNetwork(ctx context.Context, name string, mode NetworkCreateM
 }
 
 // DeleteNetwork runs `Limactl network delete`.
-func (l Ctl) DeleteNetwork(ctx context.Context, name string) error {
+func (l Controller) DeleteNetwork(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "network", "delete", "--force", TtyFalseFlag, name)
 
 	return err
@@ -40,7 +40,7 @@ func (l Ctl) DeleteNetwork(ctx context.Context, name string) error {
 // ListAllNetworks lists all Lima networks, returning every entry from
 // `limactl network list --json`. Lima network list has no name filter,
 // so no filtering is applied.
-func (l Ctl) ListAllNetworks(ctx context.Context) ([]Network, error) {
+func (l Controller) ListAllNetworks(ctx context.Context) ([]Network, error) {
 	out, err := l.Run(ctx, "network", "list", "--json")
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (l Ctl) ListAllNetworks(ctx context.Context) ([]Network, error) {
 // ListNetwork looks up a single network by name. `Limactl network list`
 // has no name filter, so the one-object-per-line JSON output is filtered
 // here.
-func (l Ctl) ListNetwork(ctx context.Context, name string) (Network, error) {
+func (l Controller) ListNetwork(ctx context.Context, name string) (Network, error) {
 	all, err := l.ListAllNetworks(ctx)
 	if err != nil {
 		return Network{}, err

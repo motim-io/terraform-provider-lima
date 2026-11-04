@@ -52,7 +52,7 @@ func (h HostInfo) TemplateNames() []string {
 }
 
 // Info returns host capabilities from `limactl info`.
-func (l Ctl) Info(ctx context.Context) (HostInfo, error) {
+func (l Controller) Info(ctx context.Context) (HostInfo, error) {
 	stdout, err := l.Run(ctx, "info")
 	if err != nil {
 		return HostInfo{}, err

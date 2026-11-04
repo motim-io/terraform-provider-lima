@@ -4,37 +4,37 @@ import (
 	"sync"
 )
 
-// KeyedMutex provides keyed mutual exclusion for Lima operations.
+// KeyedLock provides keyed mutual exclusion for Lima operations.
 // Locks are ordered: home → instance → disk to prevent deadlocks.
 //
 //exhaustruct:optional
-type KeyedMutex struct {
+type KeyedLock struct {
 	Parent   sync.Mutex
 	Children map[string]*sync.Mutex
 	RefCount map[string]int
 }
 
-// LockOptions holds configuration for the keyed mutex.
-type LockOptions struct {
+// KeyedLockOptions holds configuration for the keyed mutex.
+type KeyedLockOptions struct {
 	// SharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
 	SharedSetupKey string
 }
 
-// NewKeyedMutex creates a new KeyedMutex.
-func NewKeyedMutex() *KeyedMutex {
-	return &KeyedMutex{
+// NewKeyedLock creates a new KeyedLock.
+func NewKeyedLock() *KeyedLock {
+	return &KeyedLock{
 		Children: make(map[string]*sync.Mutex),
 		RefCount: make(map[string]int),
 	}
 }
 
 // LockHomeInstance locks home and instance keys in order.
-func (km *KeyedMutex) LockHomeInstance(home, instance string) {
+func (km *KeyedLock) LockHomeInstance(home, instance string) {
 	km.Lock(LockKey(home, instance))
 }
 
 // UnlockHomeInstance unlocks in reverse order.
-func (km *KeyedMutex) UnlockHomeInstance(home, instance string) {
+func (km *KeyedLock) UnlockHomeInstance(home, instance string) {
 	km.Unlock(LockKey(home, instance))
 }
 
@@ -48,7 +48,7 @@ func LockKey(home, name string) string {
 }
 
 // Lock locks the key, creating it if necessary.
-func (km *KeyedMutex) Lock(key string) {
+func (km *KeyedLock) Lock(key string) {
 	km.Parent.Lock()
 
 	childLock, exists := km.Children[key]
@@ -64,7 +64,7 @@ func (km *KeyedMutex) Lock(key string) {
 }
 
 // Unlock unlocks the key, destroying it when no longer needed.
-func (km *KeyedMutex) Unlock(key string) {
+func (km *KeyedLock) Unlock(key string) {
 	km.Parent.Lock()
 
 	childLock, exists := km.Children[key]
@@ -92,7 +92,7 @@ func (km *KeyedMutex) Unlock(key string) {
 // duration of the first create (which generates the keypair). Once it
 // completes, the home lock is released and all subsequent creates proceed
 // concurrently under their per-instance locks only.
-func AwaitSharedSetup(mutex *KeyedMutex, sharedKey, name string, operation func() error) error {
+func AwaitSharedSetup(mutex *KeyedLock, sharedKey, name string, operation func() error) error {
 	// Acquire the home-wide lock first to protect SSH keypair generation.
 	mutex.Lock(sharedKey)
 	// Release the home lock after the first create completes (see unlock
