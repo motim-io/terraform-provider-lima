@@ -48,20 +48,14 @@ type Instance struct {
 }
 
 // CreateInstance runs `Limactl create` for a new instance.
-// The ConfigRouter (if configured) resolves InstanceConfig to YAML and flags.
-func (l Controller) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	cmdArgs := []string{SubCommandCreate, TtyFalseFlag, "--name=" + name}
 
-	if cfg != nil && l.Router != nil {
-		resolved, err := l.Router.Resolve(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("resolve config: %w", err)
-		}
-
+	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
 		cmdArgs = append(cmdArgs, "--config=-")
 
-		_, err = l.Run(ctx, cmdArgs...)
+		_, err := l.Run(ctx, cmdArgs...)
 		if err != nil {
 			return err
 		}
@@ -81,13 +75,10 @@ func IsInstanceProtected(err error) bool {
 	return HasCommandErrorReason(err, "protected")
 }
 
-// StartInstance runs `Limactl start` with a 5-minute timeout to prevent
-// hanging when the VZ driver or guest agent fails to report a running status.
+// StartInstance runs `Limactl start`.
+// The timeout is applied by the Service via withStartTimeout.
 func (l Controller) StartInstance(ctx context.Context, name string) error {
-	startCtx, cancel := context.WithTimeout(ctx, l.StartTimeout)
-	defer cancel()
-
-	_, err := l.Run(startCtx, "start", name)
+	_, err := l.Run(ctx, "start", name)
 
 	return err
 }
@@ -99,16 +90,11 @@ func (l Controller) StopInstance(ctx context.Context, name string) error {
 	return err
 }
 
-// EditInstance runs `Limactl edit` with the given instance config.
-func (l Controller) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+// EditInstance runs `Limactl edit` with the given resolved config.
+func (l Controller) EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	cmdArgs := []string{"edit", TtyFalseFlag}
 
-	if cfg != nil && l.Router != nil {
-		resolved, err := l.Router.Resolve(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("resolve config: %w", err)
-		}
-
+	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
 	}
 
@@ -148,15 +134,10 @@ func (l Controller) RenameInstance(ctx context.Context, oldName, newName string)
 }
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit config.
-func (l Controller) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error {
+func (l Controller) CloneInstance(ctx context.Context, from, name string, resolved *ResolvedConfig) error {
 	cmdArgs := []string{SubCommandCreate, TtyFalseFlag, from, name}
 
-	if cfg != nil && l.Router != nil {
-		resolved, err := l.Router.Resolve(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("resolve config: %w", err)
-		}
-
+	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
 	}
 

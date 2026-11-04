@@ -79,7 +79,7 @@ type ServiceOptions struct {
 // either a bare Controller or a Service — the latter adds timeouts, keyed
 // locking, existence polling, and config rendering without changing the API surface.
 type Service struct {
-	Controller   Client
+	Controller   *Controller
 	ConfigRouter *ConfigRouter
 	KeyedLock    *KeyedLock
 	Poller       *Poller
@@ -91,7 +91,7 @@ type Service struct {
 // NewService creates a Service wrapping a Lima client.
 // Pass a ConfigRouter (or nil for operations that don't need config resolution)
 // to enable InstanceConfig-based create/clone operations.
-func NewService(controller Client, configRouter *ConfigRouter,
+func NewService(controller *Controller, configRouter *ConfigRouter,
 	keyedLock *KeyedLock, poller *Poller,
 	timeout, startTimeout time.Duration, opts ServiceOptions) *Service {
 	return &Service{
@@ -135,8 +135,6 @@ func NewDefaultService() *Service {
 
 	configRouter := NewConfigRouter(optsConfigRouter)
 
-	controller.Router = configRouter
-
 	optsKeyedLock := KeyedLockOptions{
 		SharedSetupKey: SharedSetupKey,
 	}
@@ -166,20 +164,24 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
+	var resolved *ResolvedConfig
+
 	if s.ConfigRouter != nil && cfg != nil {
-		_, err := s.ConfigRouter.Resolve(ctx, *cfg)
+		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
 		if err != nil {
 			return fmt.Errorf("resolve instance config: %w", err)
 		}
+
+		resolved = r
 	}
 
 	if s.KeyedLock != nil {
 		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
-			return s.wrap(s.Controller.CreateInstance(ctx, name, cfg), "create instance")
+			return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
 		})
 	}
 
-	return s.wrap(s.Controller.CreateInstance(ctx, name, cfg), "create instance")
+	return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
 }
 
 // CloneInstance clones an existing instance with concurrency, timeout, and config resolution.
@@ -187,20 +189,24 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
+	var resolved *ResolvedConfig
+
 	if s.ConfigRouter != nil && cfg != nil {
-		_, err := s.ConfigRouter.Resolve(ctx, *cfg)
+		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
 		if err != nil {
 			return fmt.Errorf("resolve clone config: %w", err)
 		}
+
+		resolved = r
 	}
 
 	if s.KeyedLock != nil {
 		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
-			return s.wrap(s.Controller.CloneInstance(ctx, from, name, cfg), "clone instance")
+			return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
 		})
 	}
 
-	return s.wrap(s.Controller.CloneInstance(ctx, from, name, cfg), "clone instance")
+	return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
 }
 
 // DeleteInstance deletes a Lima instance and waits for it to disappear.
@@ -405,14 +411,21 @@ func (s *Service) DisableAutostart(ctx context.Context, name string) error {
 
 // EditInstance edits an existing instance configuration with config resolution.
 func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	var resolved *ResolvedConfig
+
 	if s.ConfigRouter != nil && cfg != nil {
-		_, err := s.ConfigRouter.Resolve(ctx, *cfg)
+		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
 		if err != nil {
 			return fmt.Errorf("resolve edit config: %w", err)
 		}
+
+		resolved = r
 	}
 
-	return s.wrap(s.Controller.EditInstance(ctx, name, cfg), "edit instance")
+	return s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
 }
 
 // Version returns the installed Lima version.

@@ -49,18 +49,14 @@ func UnsupportedLimactlVersionError(installed, minimum string) error {
 //
 //exhaustruct:optional
 type Controller struct {
-	Path           string
-	Home           string
-	Environment    map[string]string
-	NamePrefix     string
-	DefaultTimeout string
-	Lock           *KeyedLock
-	Router         *ConfigRouter
-	VersionParser  interfaces.Version
-	WaitDelay      time.Duration
-	MinVersion     string
-	MaxVersion     string
-	StartTimeout   time.Duration
+	Path          string
+	Home          string
+	Environment   map[string]string
+	NamePrefix    string
+	VersionParser interfaces.Version
+	WaitDelay     time.Duration
+	MinVersion    string
+	MaxVersion    string
 }
 
 // ControllerOptions holds configuration for the Controller CLI wrapper.
@@ -75,35 +71,27 @@ type ControllerOptions struct {
 	Environment map[string]string
 	// NamePrefix is a prefix for instance names.
 	NamePrefix string
-	// DefaultTimeout is the default command timeout.
-	DefaultTimeout string
 	// WaitDelay is the timeout for cmd.Wait() after context cancellation.
 	WaitDelay time.Duration
 	// MinVersion is the minimum supported Lima version.
 	MinVersion string
 	// MaxVersion is the maximum tested Lima version.
 	MaxVersion string
-	// StartTimeout is the timeout for StartInstance operations.
-	StartTimeout time.Duration
-	// Version parses version strings into interfaces.Version.
+	// VersionParser parses version strings into interfaces.Version.
 	VersionParser interfaces.Version
 }
 
 // NewController creates a Controller from ControllerOptions.
 func NewController(opts ControllerOptions) *Controller {
 	return &Controller{
-		Path:           opts.Path,
-		Home:           opts.Home,
-		Environment:    opts.Environment,
-		NamePrefix:     opts.NamePrefix,
-		DefaultTimeout: opts.DefaultTimeout,
-		Lock:           nil,
-		Router:         nil,
-		VersionParser:  opts.VersionParser,
-		WaitDelay:      opts.WaitDelay,
-		MinVersion:     opts.MinVersion,
-		MaxVersion:     opts.MaxVersion,
-		StartTimeout:   opts.StartTimeout,
+		Path:          opts.Path,
+		Home:          opts.Home,
+		Environment:   opts.Environment,
+		NamePrefix:    opts.NamePrefix,
+		VersionParser: opts.VersionParser,
+		WaitDelay:     opts.WaitDelay,
+		MinVersion:    opts.MinVersion,
+		MaxVersion:    opts.MaxVersion,
 	}
 }
 

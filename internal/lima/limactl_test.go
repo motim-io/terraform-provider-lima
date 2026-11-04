@@ -715,17 +715,13 @@ func TestControllerSortedEnvironment(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           t.TempDir(),
-		Environment:    map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
+		Path:        fakeLimactl,
+		Home:        t.TempDir(),
+		Environment: map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
 	}
 
 	// sortedMap must produce deterministic output regardless of Go map
@@ -795,17 +791,13 @@ func TestControllerRunVersion(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        fakeLimactl,
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	// Test --version
@@ -846,17 +838,13 @@ func TestControllerRunInfo(t *testing.T) {
 	}
 
 	client := lima.Controller{
-		Path:           path,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        path,
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	// Test info command
@@ -893,17 +881,13 @@ fi
 	}
 
 	client := lima.Controller{
-		Path:           fakeHelpBin,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        fakeHelpBin,
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	// Test help command (should succeed and return output).
@@ -925,17 +909,13 @@ func TestControllerRunInvalidCommand(t *testing.T) {
 	fakeLimactl := createFailingFakeLimactl(t, tmpDir)
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        fakeLimactl,
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	// Test invalid command (should fail)
@@ -957,17 +937,13 @@ func TestControllerRunBinaryNotFound(t *testing.T) {
 	t.Parallel()
 
 	client := lima.Controller{
-		Path:           "nonexistent-limactl-binary",
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        "nonexistent-limactl-binary",
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	_, err := client.Run(t.Context(), "--version")
@@ -988,17 +964,13 @@ func TestControllerRunWithHome(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        fakeLimactl,
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	_, err := client.Run(t.Context(), "--version")
@@ -1020,17 +992,13 @@ func TestControllerRunRelativePath(t *testing.T) {
 
 	// Use relative path to trigger exec.LookPath
 	client := lima.Controller{
-		Path:           limactl,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        limactl,
+		Home:        t.TempDir(),
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	_, err := client.Run(t.Context(), "--version")
@@ -1061,17 +1029,13 @@ fi
 	}
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           tmpDir,
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:        fakeLimactl,
+		Home:        tmpDir,
+		NamePrefix:  testName,
+		WaitDelay:   30 * time.Second,
+		MinVersion:  testMinVersion,
+		MaxVersion:  testMinVersion,
+		Environment: nil,
 	}
 
 	// Cancel context once the command starts.
@@ -1108,18 +1072,14 @@ func TestControllerVersionError(t *testing.T) {
 	t.Parallel()
 
 	client := lima.Controller{
-		Path:           "/nonexistent/path/to/limactl",
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		VersionParser:  abi.GoVersion{},
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:          "/nonexistent/path/to/limactl",
+		Home:          t.TempDir(),
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
 	}
 
 	_, err := client.Version(t.Context())
@@ -1139,18 +1099,14 @@ func TestControllerVersion(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           t.TempDir(),
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		VersionParser:  abi.GoVersion{},
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:          fakeLimactl,
+		Home:          t.TempDir(),
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
 	}
 
 	v, err := client.Version(t.Context())
@@ -1171,18 +1127,14 @@ func TestControllerCheckVersion(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           tmpDir,
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		VersionParser:  abi.GoVersion{},
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
 	}
 
 	warn, err := client.CheckVersion(t.Context())
@@ -1203,18 +1155,14 @@ func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.0\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           tmpDir,
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		VersionParser:  abi.GoVersion{},
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
 	}
 
 	_, err := client.CheckVersion(t.Context())
@@ -1235,18 +1183,14 @@ func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 3.0.0\n")
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           tmpDir,
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		VersionParser:  abi.GoVersion{},
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
 	}
 
 	warn, err := client.CheckVersion(t.Context())
@@ -1280,18 +1224,14 @@ fi
 	}
 
 	client := lima.Controller{
-		Path:           fakeLimactl,
-		Home:           tmpDir,
-		NamePrefix:     testName,
-		DefaultTimeout: "1m",
-		Lock:           lima.NewKeyedLock(),
-		Router:         nil,
-		VersionParser:  abi.GoVersion{},
-		WaitDelay:      30 * time.Second,
-		MinVersion:     testMinVersion,
-		MaxVersion:     testMinVersion,
-		StartTimeout:   5 * time.Minute,
-		Environment:    nil,
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
 	}
 
 	_, err := client.CheckVersion(t.Context())
