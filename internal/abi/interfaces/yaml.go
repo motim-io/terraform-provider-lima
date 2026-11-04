@@ -1,4 +1,3 @@
-// Package interfaces provides abstraction interfaces for external libraries.
 package interfaces
 
 // YAML abstracts goccy/go-yaml for dependency injection.

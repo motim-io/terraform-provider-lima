@@ -1,4 +1,3 @@
-// Package abi provides abstraction interfaces and implementations for external libraries.
 package abi
 
 import (
