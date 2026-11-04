@@ -24,6 +24,25 @@ func (e *PollError) Error() string {
 // PollOption configures polling behavior.
 type PollOption func(*PollConfig)
 
+// Poller encapsulates polling configuration and behavior.
+// It follows the same pattern as Ctl, ConfigRouter, and KeyedMutex:
+// instantiated once and injected as a dependency.
+type Poller struct {
+	Config PollConfig
+}
+
+// NewPoller creates a Poller with the given configuration.
+func NewPoller(cfg PollConfig) *Poller {
+	return &Poller{Config: cfg}
+}
+
+// Poll repeatedly calls check until it returns true or the deadline expires.
+func (p *Poller) Poll(ctx context.Context, check func(ctx context.Context) (bool, string, error)) error {
+	_, err := PollLoop(ctx, check, p.Config)
+
+	return err
+}
+
 // PollConfig holds the configuration for polling operations.
 type PollConfig struct {
 	Timeout      time.Duration
