@@ -19,12 +19,9 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
-// errUnsupportedLimactlVersion is the static sentinel for version mismatch.
-var errUnsupportedLimactlVersion = errors.New("unsupported Limactl version")
-
 // UnsupportedLimactlVersionError returns a version mismatch error.
 func UnsupportedLimactlVersionError(installed, minimum string) error {
-	return fmt.Errorf("%w: %q (need at least %q)", errUnsupportedLimactlVersion, installed, minimum)
+	return fmt.Errorf("%w: %q (need at least %q)", ErrUnsupportedLimactlVersion, installed, minimum)
 }
 
 // Controller wraps the Limactl CLI so resources never build exec calls inline.

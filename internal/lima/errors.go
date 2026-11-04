@@ -44,6 +44,8 @@ var (
 
 // CLI and binary errors.
 var (
+	// ErrUnsupportedLimactlVersion is returned when the installed Lima version is outside the supported range.
+	ErrUnsupportedLimactlVersion = errors.New("unsupported Limactl version")
 	// ErrUnrecognizedVersionOutput is returned when limactl --version output cannot be parsed.
 	ErrUnrecognizedVersionOutput = errors.New("unrecognized Limactl version output")
 	// ErrParseVersion is returned when a version string cannot be parsed.
