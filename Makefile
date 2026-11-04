@@ -11,14 +11,15 @@ build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BINARY) .
 
 lint:
+	go mod tidy
 	gofmt -w .
 	golangci-lint run ./... --fix
 
 test_unit:
-	go test -race -coverprofile .coverage.out ./internal/provider/... -v -count 1
+	TF_TEST_TARGET=unit go test -race -coverprofile .coverage.out ./internal/... -v
 
 test: clean_lima
-	TF_ACC=1 go test -race -coverprofile .coverage.out ./internal/provider/... -v -failfast -timeout 10m
+	go test -race -coverprofile .coverage.out ./internal/... -v -failfast -timeout 10m
 
 cover_view:
 	go tool cover -html=.coverage.out

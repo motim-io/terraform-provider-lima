@@ -84,6 +84,7 @@ func main() {
 		NamePrefix:     "",
 		DefaultTimeout: "",
 		Mutex:          nil,
+		Router:         nil,
 	}
 
 	report := &sweepReport{

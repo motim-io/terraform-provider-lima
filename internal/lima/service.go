@@ -27,10 +27,10 @@ const (
 
 // TimeoutConfig holds timeout values as strings for parsing.
 type TimeoutConfig struct {
-	Service        string
-	Start          string
-	Poll           string
-	PollRetries    int
+	Service          string
+	Start            string
+	Poll             string
+	PollRetries      int
 	PollInitialDelay string
 }
 

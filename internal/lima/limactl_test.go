@@ -160,10 +160,10 @@ func TestVerifyBinarySafe(t *testing.T) {
 }
 
 type verifyBinaryPaths struct {
-	tmpDir       string
-	regular      string
+	tmpDir        string
+	regular       string
 	worldWritable string
-	symlink      string
+	symlink       string
 }
 
 func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
@@ -729,8 +729,8 @@ func TestCtlRunVersion(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -766,8 +766,8 @@ func TestCtlRunInfo(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -793,8 +793,8 @@ func TestCtlRunHelp(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -816,8 +816,8 @@ func TestCtlRunInvalidCommand(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -846,8 +846,8 @@ func TestCtlRunBinaryNotFound(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -869,8 +869,8 @@ func TestCtlRunWithHome(t *testing.T) {
 		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -893,8 +893,8 @@ func TestCtlRunRelativePath(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -915,8 +915,8 @@ func TestCtlRunContextCancelled(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -943,8 +943,8 @@ func TestCtlVersionError(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -969,8 +969,8 @@ func TestCtlVersion(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 
@@ -995,8 +995,8 @@ func TestCtlCheckVersion(t *testing.T) {
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
-		Mutex:             lima.NewKeyedMutex(),
-		Router:            nil,
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
 		Environment:    nil,
 	}
 

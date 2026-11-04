@@ -127,6 +127,7 @@ type TemplateClient interface {
 
 // Client combines all Lima operation interfaces.
 // This is an intentional composite interface used as the primary API contract.
+//
 //nolint:interfacebloat // composite API contract aggregating all Lima operations
 type Client interface {
 	InstanceCreator
