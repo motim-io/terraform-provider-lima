@@ -179,7 +179,7 @@ func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 		env = append(env, "LIMA_HOME="+l.Home)
 	}
 
-	env = append(env, sortedMap(l.Environment)...)
+	env = append(env, SortedMap(l.Environment)...)
 
 	if len(env) > 0 {
 		cmd.Env = append(cmd.Env, env...)
@@ -196,7 +196,7 @@ func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 
 	runErr := cmd.Run()
 	if runErr != nil {
-		return stdout.String(), buildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
+		return stdout.String(), BuildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
 	}
 
 	return stdout.String(), nil
@@ -327,11 +327,11 @@ func VerifyBinarySafe(path string) (string, error) {
 	return path, nil
 }
 
-// buildCommandError creates a structured CommandError from a Lima command failure.
+// BuildCommandError creates a structured CommandError from a Lima command failure.
 //
 // If the context was cancelled/timed out, the context error is returned
 // directly so callers can distinguish Lima failures from deadline exceeded.
-func buildCommandError(ctx context.Context, binary string, args []string, stdout, stderr string, runErr error) error {
+func BuildCommandError(ctx context.Context, binary string, args []string, stdout, stderr string, runErr error) error {
 	// Surface context cancellation directly.
 	ctxErr := ctx.Err()
 	if ctxErr != nil {
@@ -379,10 +379,10 @@ func (l LogLine) String() string {
 	return l.Level + ": " + l.Message
 }
 
-// sanitizeStderrLines parses Lima stderr into structured lines, dropping
+// SanitizeStderrLines parses Lima stderr into structured lines, dropping
 // progress noise and decoding quoted messages. Lines that do not match Lima's
 // log format are passed through verbatim.
-func sanitizeStderrLines(stderr string) []LogLine {
+func SanitizeStderrLines(stderr string) []LogLine {
 	var out []LogLine
 
 	for raw := range strings.SplitSeq(stderr, "\n") {
@@ -404,7 +404,7 @@ func sanitizeStderrLines(stderr string) []LogLine {
 		}
 
 		level := match[1]
-		msg := unquoteMessage(match[2])
+		msg := UnquoteMessage(match[2])
 
 		if level == "debug" || level == "trace" {
 			continue
@@ -416,9 +416,9 @@ func sanitizeStderrLines(stderr string) []LogLine {
 	return out
 }
 
-// unquoteMessage decodes the Go-quoted msg= value. Lima escapes embedded
+// UnquoteMessage decodes the Go-quoted msg= value. Lima escapes embedded
 // quotes, backticks are left as-is, and \n becomes a real newline.
-func unquoteMessage(raw string) string {
+func UnquoteMessage(raw string) string {
 	input := strings.TrimSpace(raw)
 	if len(input) < 2 || input[0] != '"' {
 		return input
@@ -430,12 +430,12 @@ func unquoteMessage(raw string) string {
 		return strings.ReplaceAll(decoded, "\r", "")
 	}
 
-	return decodeFallback(input)
+	return DecodeFallback(input)
 }
 
-// decodeFallback manually decodes a Go-quoted string up to the closing quote.
+// DecodeFallback manually decodes a Go-quoted string up to the closing quote.
 // Used when strconv.Unquote fails (e.g., truncated log lines).
-func decodeFallback(input string) string {
+func DecodeFallback(input string) string {
 	var builder strings.Builder
 
 	for idx := 1; idx < len(input); idx++ {
@@ -509,7 +509,7 @@ func (e *CommandError) Error() string {
 // timestamps and level prefixes removed. Lima writes its fatal reason last, so
 // the final fatal/error line is preferred when present.
 func (e *CommandError) Message() string {
-	lines := sanitizeStderrLines(e.Stderr)
+	lines := SanitizeStderrLines(e.Stderr)
 	if len(lines) == 0 {
 		return ""
 	}
@@ -526,7 +526,7 @@ func (e *CommandError) Message() string {
 // Details returns sanitised stderr suitable for embedding in a diagnostic,
 // capped so a runaway log cannot dominate the output.
 func (e *CommandError) Details() string {
-	lines := sanitizeStderrLines(e.Stderr)
+	lines := SanitizeStderrLines(e.Stderr)
 
 	if len(lines) > MaxLines {
 		lines = lines[len(lines)-MaxLines:]
@@ -543,9 +543,9 @@ func (e *CommandError) Details() string {
 // Unwrap implements the error interface for CommandError.
 func (e *CommandError) Unwrap() error { return e.Cause }
 
-// hasCommandErrorReason extracts the reason from a CommandError and checks
+// HasCommandErrorReason extracts the reason from a CommandError and checks
 // whether it contains the given substring (case-insensitive).
-func hasCommandErrorReason(err error, reason string) bool {
+func HasCommandErrorReason(err error, reason string) bool {
 	var cmdErr *CommandError
 	if !errors.As(err, &cmdErr) {
 		return false
@@ -596,9 +596,9 @@ func RedactArgs(args []string) []string {
 	return out
 }
 
-// sortedMap returns a sorted list of "key=value" strings from a map.
+// SortedMap returns a sorted list of "key=value" strings from a map.
 // This ensures deterministic environment variable ordering.
-func sortedMap(entries map[string]string) []string {
+func SortedMap(entries map[string]string) []string {
 	if len(entries) == 0 {
 		return nil
 	}

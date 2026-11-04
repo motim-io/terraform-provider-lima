@@ -100,5 +100,5 @@ func IsNetworkReserved(err error) bool {
 		return true
 	}
 
-	return hasCommandErrorReason(err, "conflicts with a Lima default network")
+	return HasCommandErrorReason(err, "conflicts with a Lima default network")
 }

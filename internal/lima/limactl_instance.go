@@ -78,7 +78,7 @@ func IsInstanceProtected(err error) bool {
 		return true
 	}
 
-	return hasCommandErrorReason(err, "protected")
+	return HasCommandErrorReason(err, "protected")
 }
 
 // StartInstance runs `Limactl start` with a 5-minute timeout to prevent

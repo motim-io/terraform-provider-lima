@@ -21,8 +21,8 @@ const (
 	// StatusPresent indicates a resource exists.
 	StatusPresent = "present"
 
-	// defaultMaxPollOptions is the maximum number of poll options the Service can set.
-	defaultMaxPollOptions = 3
+	// DefaultMaxPollOptions is the maximum number of poll options the Service can set.
+	DefaultMaxPollOptions = 3
 )
 
 // TimeoutConfig holds timeout values as strings for parsing.
@@ -485,7 +485,7 @@ func (s *Service) pollOptions() []PollOption {
 		return nil
 	}
 
-	opts := make([]PollOption, 0, defaultMaxPollOptions)
+	opts := make([]PollOption, 0, DefaultMaxPollOptions)
 
 	timeout := parseTimeout(s.Timeouts.Poll, DefaultPollTimeout)
 	opts = append(opts, WithTimeout(timeout))

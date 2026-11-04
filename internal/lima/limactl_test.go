@@ -24,6 +24,8 @@ const (
 	testName          = "test"
 	archX86_64        = "x86_64"
 	testMinVersion    = "2.2.1"
+	cmdCreate         = "create"
+	limactl           = "limactl"
 )
 
 // ── ParseVersionOutput ───────────────────────────────────────────────────────
@@ -499,9 +501,9 @@ func TestConsts(t *testing.T) {
 	}
 
 	for _, testCase := range []constant{
-		{"DefaultLimactlPath", lima.DefaultLimactlPath, "limactl"},
+		{"DefaultLimactlPath", lima.DefaultLimactlPath, limactl},
 		{"TtyFalseFlag", lima.TtyFalseFlag, "--tty=false"},
-		{"SubCommandCreate", lima.SubCommandCreate, "create"},
+		{"SubCommandCreate", lima.SubCommandCreate, cmdCreate},
 		{"UnixPathMax", strconv.Itoa(lima.UnixPathMax), "104"},
 		{"DefaultLimaHome", lima.DefaultLimaHome, "~/.lima"},
 		{"SensitiveSplitN", strconv.Itoa(lima.SensitiveSplitN), "2"},
@@ -993,7 +995,7 @@ func TestCtlRunRelativePath(t *testing.T) {
 
 	// Use relative path to trigger exec.LookPath
 	client := lima.Ctl{
-		Path:           "limactl",
+		Path:           limactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -1270,5 +1272,267 @@ func TestTypeConstants(t *testing.T) {
 				t.Errorf("%s = %q, want %q", testCase.name, testCase.got, testCase.want)
 			}
 		})
+	}
+}
+
+// ── BuildCommandError ────────────────────────────────────────────────────────
+
+const hello = "hello"
+
+const helloWorld = "hello world"
+
+var errExit = errors.New("exit")
+
+func TestBuildCommandError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	err := lima.BuildCommandError(t.Context(), "limactl", []string{cmdCreate, "vm"}, "", "error happened", errExit)
+	if err == nil {
+		t.Fatal("BuildCommandError() returned nil")
+	}
+
+	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+		t.Errorf("BuildCommandError() error = %T, want *lima.CommandError", err)
+	}
+}
+
+func TestBuildCommandError_ContextCancelled(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := lima.BuildCommandError(ctx, "limactl", []string{cmdCreate}, "", "", nil)
+	if err == nil {
+		t.Fatal("BuildCommandError() expected context error, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "context") {
+		t.Errorf("BuildCommandError() error = %v, want to contain %q", err, "context")
+	}
+
+	if _, ok := errors.AsType[*lima.CommandError](err); ok {
+		t.Error("BuildCommandError() should not return CommandError for cancelled context")
+	}
+}
+
+// ── SanitizeStderrLines ──────────────────────────────────────────────────────
+
+func TestSanitizeStderrLines(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	input := `time="2026-07-27T07:54:14+02:00" level=error msg="Download failed"
+time="2026-07-27T07:54:14+02:00" level=info msg="starting"
+time="2026-07-27T07:54:14+02:00" level=fatal msg="out of disk"
+1.23 GiB / 4.00 GiB [====>-----] 30.00%
+raw line without format`
+
+	lines := lima.SanitizeStderrLines(input)
+
+	if len(lines) != 4 {
+		t.Errorf("SanitizeStderrLines() returned %d lines, want 4", len(lines))
+	}
+}
+
+// ── UnquoteMessage ───────────────────────────────────────────────────────────
+
+func TestUnquoteMessage(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "quoted string",
+			input: `"hello world"`,
+			want:  helloWorld,
+		},
+		{
+			name:  "unquoted string",
+			input: `hello world`,
+			want:  helloWorld,
+		},
+		{
+			name:  "quoted with escape",
+			input: `"hello\nworld"`,
+			want:  "hello\nworld",
+		},
+	}
+
+	for _, testCase := range tests {
+		got := lima.UnquoteMessage(testCase.input)
+
+		if got != testCase.want {
+			t.Errorf("UnquoteMessage(%q) = %q, want %q", testCase.input, got, testCase.want)
+		}
+	}
+}
+
+// ── DecodeFallback ───────────────────────────────────────────────────────────
+
+func TestDecodeFallback(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	input := `"hello\nworld`
+
+	result := lima.DecodeFallback(input)
+
+	if result == "" {
+		t.Error("DecodeFallback() returned empty string")
+	}
+}
+
+// ── HasCommandErrorReason ────────────────────────────────────────────────────
+
+func TestHasCommandErrorReason(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdErr := &lima.CommandError{
+		Binary:   limactl,
+		Args:     []string{"disk", cmdCreate},
+		ExitCode: -1,
+		Stdout:   "",
+		Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="disk already exists"`,
+		Cause:    nil,
+	}
+
+	if !lima.HasCommandErrorReason(cmdErr, "already exists") {
+		t.Error("HasCommandErrorReason() should return true for matching reason")
+	}
+
+	if lima.HasCommandErrorReason(cmdErr, "not found") {
+		t.Error("HasCommandErrorReason() should return false for non-matching reason")
+	}
+}
+
+// ── SortedMap ────────────────────────────────────────────────────────────────
+
+func TestSortedMap(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	input := map[string]string{
+		"z": "3",
+		"a": "1",
+		"m": "2",
+	}
+
+	result := lima.SortedMap(input)
+
+	if len(result) != 3 {
+		t.Fatalf("SortedMap() returned %d keys, want 3", len(result))
+	}
+
+	if result[0] != "a=1" {
+		t.Errorf("SortedMap()[0] = %q, want %q", result[0], "a=1")
+	}
+
+	if result[2] != "z=3" {
+		t.Errorf("SortedMap()[2] = %q, want %q", result[2], "z=3")
+	}
+}
+
+// ── LogLine ──────────────────────────────────────────────────────────────────
+
+func TestLogLineString(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		level   string
+		message string
+		want    string
+	}{
+		{
+			name:    "empty level",
+			level:   "",
+			message: hello,
+			want:    hello,
+		},
+		{
+			name:    "info level",
+			level:   "info",
+			message: hello,
+			want:    hello,
+		},
+		{
+			name:    "error level",
+			level:   "error",
+			message: "fail",
+			want:    "error: fail",
+		},
+		{
+			name:    "fatal level",
+			level:   "fatal",
+			message: "critical",
+			want:    "fatal: critical",
+		},
+	}
+
+	for _, testCase := range tests {
+		line := lima.LogLine{Level: testCase.level, Message: testCase.message}
+
+		got := line.String()
+
+		if got != testCase.want {
+			t.Errorf("LogLine{%q, %q}.String() = %q, want %q", testCase.level, testCase.message, got, testCase.want)
+		}
+	}
+}
+
+var errExitStatus = errors.New("exit status 1")
+var errOriginal = errors.New("original error")
+
+// ── CommandError.Details ─────────────────────────────────────────────────────
+
+func TestCommandErrorDetails(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdErr := &lima.CommandError{
+		Binary:   limactl,
+		Args:     []string{"create", "vm"},
+		ExitCode: 1,
+		Stdout:   "",
+		Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="out of disk"`,
+		Cause:    errExitStatus,
+	}
+
+	details := cmdErr.Details()
+
+	if details == "" {
+		t.Error("Details() returned empty string")
+	}
+}
+
+// ── CommandError.Unwrap ──────────────────────────────────────────────────────
+
+func TestCommandErrorUnwrap(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cause := errOriginal
+	cmdErr := &lima.CommandError{
+		Binary:   limactl,
+		Args:     []string{"create", "vm"},
+		ExitCode: 1,
+		Stdout:   "",
+		Stderr:   "stderr",
+		Cause:    cause,
+	}
+
+	unwrapped := cmdErr.Unwrap()
+
+	if !errors.Is(unwrapped, cause) {
+		t.Errorf("Unwrap() = %v, want %v", unwrapped, cause)
 	}
 }

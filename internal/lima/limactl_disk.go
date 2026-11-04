@@ -97,7 +97,7 @@ func IsDiskExists(err error) bool {
 		return true
 	}
 
-	return hasCommandErrorReason(err, "already exists")
+	return HasCommandErrorReason(err, "already exists")
 }
 
 // IsDiskInUse reports whether err indicates a disk held by a running instance.
@@ -106,7 +106,7 @@ func IsDiskInUse(err error) bool {
 		return true
 	}
 
-	return hasCommandErrorReason(err, "in use")
+	return HasCommandErrorReason(err, "in use")
 }
 
 // IsDiskShrink reports whether err is Lima refusing to shrink a disk.
@@ -115,7 +115,7 @@ func IsDiskShrink(err error) bool {
 		return true
 	}
 
-	return hasCommandErrorReason(err, "shrinking")
+	return HasCommandErrorReason(err, "shrinking")
 }
 
 // InUse reports whether a running instance currently holds the disk.
