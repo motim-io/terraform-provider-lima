@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,10 +56,11 @@ func CreateFakeCommand(t *testing.T, tmpDir, binaryName string, commands map[str
 	scriptBuilder.WriteString("#!/bin/sh\n")
 
 	for cmd, output := range commands {
-		scriptBuilder.WriteString("if [ \"$1\" = \"" + cmd + "\" ]; then\n")
-		scriptBuilder.WriteString("\techo \"" + strings.ReplaceAll(output, `"`, `\"`) + "\"\n")
-		scriptBuilder.WriteString("\texit 0\n")
-		scriptBuilder.WriteString("fi\n")
+		escaped := strings.ReplaceAll(output, `"`, `\"`)
+		fmt.Fprintf(&scriptBuilder,
+			"if [ \"$1\" = \"%s\" ]; then\n\techo \"%s\"\n\texit 0\nfi\n",
+			cmd, escaped,
+		)
 	}
 
 	scriptBuilder.WriteString("	exit 0\n")
