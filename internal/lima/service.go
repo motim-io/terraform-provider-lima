@@ -145,26 +145,28 @@ func NewDefaultService() *Service {
 		SharedSetupKey:          SharedSetupKey,
 	}
 
+	controller := &Ctl{
+		Path:           opts.LimactlPath,
+		Home:           opts.LimaHome,
+		Environment:    nil,
+		NamePrefix:     "",
+		DefaultTimeout: "",
+		Mutex:          nil,
+		Router:         nil,
+		WaitDelay:      opts.LimactlWaitDelay,
+		MinVersion:     opts.MinLimactlVersion,
+		MaxVersion:     opts.MaxTestedLimactlVersion,
+		StartTimeout:   opts.StartTimeout,
+	}
+
 	router := NewConfigRouter(ConfigRouterOptions{
-		Client: nil,
+		Client: controller,
 		YAML:   abi.GoYAML{},
 		Indent: DefaultYAMLIndent,
 	})
 
 	return NewService(
-		&Ctl{
-			Path:           opts.LimactlPath,
-			Home:           opts.LimaHome,
-			Environment:    nil,
-			NamePrefix:     "",
-			DefaultTimeout: "",
-			Mutex:          nil,
-			Router:         nil,
-			WaitDelay:      opts.LimactlWaitDelay,
-			MinVersion:     opts.MinLimactlVersion,
-			MaxVersion:     opts.MaxTestedLimactlVersion,
-			StartTimeout:   opts.StartTimeout,
-		},
+		controller,
 		router,
 		NewKeyedMutex(),
 		nil,
