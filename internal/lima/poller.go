@@ -22,7 +22,8 @@ func (e *PollError) Error() string {
 }
 
 // PollOption configures polling behavior.
-type PollOption func(*PollerOptions)
+// Options are pure functions that return a new PollerOptions — no mutation.
+type PollOption func(PollerOptions) PollerOptions
 
 // Poller encapsulates polling configuration and behavior.
 // It follows the same pattern as Controller, ConfigRouter, and KeyedLock:
@@ -31,8 +32,12 @@ type Poller struct {
 	Options PollerOptions
 }
 
-// NewPoller creates a Poller with the given configuration.
-func NewPoller(opts PollerOptions) *Poller {
+// NewPoller creates a Poller with the given configuration and optional modifiers.
+func NewPoller(opts PollerOptions, fn ...PollOption) *Poller {
+	for _, f := range fn {
+		opts = f(opts)
+	}
+
 	return &Poller{Options: opts}
 }
 
@@ -53,22 +58,28 @@ type PollerOptions struct {
 
 // WithTimeout sets the maximum polling duration.
 func WithTimeout(d time.Duration) PollOption {
-	return func(opts *PollerOptions) {
+	return func(opts PollerOptions) PollerOptions {
 		opts.Timeout = d
+
+		return opts
 	}
 }
 
 // WithRetries sets the maximum number of polling attempts.
 func WithRetries(n int) PollOption {
-	return func(opts *PollerOptions) {
+	return func(opts PollerOptions) PollerOptions {
 		opts.MaxRetries = n
+
+		return opts
 	}
 }
 
 // WithInitialDelay sets the delay between polling attempts.
 func WithInitialDelay(d time.Duration) PollOption {
-	return func(opts *PollerOptions) {
+	return func(opts PollerOptions) PollerOptions {
 		opts.InitialDelay = d
+
+		return opts
 	}
 }
 

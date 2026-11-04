@@ -74,7 +74,11 @@ func TestResolve_TemplateOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClient{},
+	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.CPUs = 4
@@ -116,7 +120,11 @@ func TestResolve_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClient{},
+	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -167,7 +175,11 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClient{},
+	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.AdditionalDisks = []lima.AdditionalDisk{
@@ -593,7 +605,11 @@ func TestResolveBase_Template(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClient{},
+	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -629,7 +645,11 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Controller: &mockTemplateClient{}})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClient{},
+	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
