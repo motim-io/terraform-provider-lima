@@ -104,12 +104,12 @@ func parseTimeout(s string, defaultVal time.Duration) time.Duration {
 // either a bare Controller or a Service — the latter adds timeouts, keyed
 // locking, existence polling, and config rendering without changing the API surface.
 type Service struct {
-	Controller Client
-	Router     *ConfigRouter
-	Lock       *KeyedLock
-	Poller     *Poller
-	Timeouts   *TimeoutConfig
-	Options    ServiceOptions
+	Controller   Client
+	ConfigRouter *ConfigRouter
+	KeyedLock    *KeyedLock
+	Poller       *Poller
+	Timeouts     *TimeoutConfig
+	Options      ServiceOptions
 }
 
 // NewService creates a Service wrapping a Lima client.
@@ -118,12 +118,12 @@ type Service struct {
 func NewService(client Client, router *ConfigRouter,
 	lock *KeyedLock, poller *Poller, timeouts *TimeoutConfig, opts ServiceOptions) *Service {
 	return &Service{
-		Controller: client,
-		Router:     router,
-		Lock:       lock,
-		Poller:     poller,
-		Timeouts:   timeouts,
-		Options:    opts,
+		Controller:   client,
+		ConfigRouter: router,
+		KeyedLock:    lock,
+		Poller:       poller,
+		Timeouts:     timeouts,
+		Options:      opts,
 	}
 }
 
@@ -198,15 +198,15 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Router != nil && cfg != nil {
-		_, err := s.Router.Resolve(ctx, *cfg)
+	if s.ConfigRouter != nil && cfg != nil {
+		_, err := s.ConfigRouter.Resolve(ctx, *cfg)
 		if err != nil {
 			return fmt.Errorf("resolve instance config: %w", err)
 		}
 	}
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateInstance(ctx, name, cfg), "create instance")
 		})
 	}
@@ -219,15 +219,15 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Router != nil && cfg != nil {
-		_, err := s.Router.Resolve(ctx, *cfg)
+	if s.ConfigRouter != nil && cfg != nil {
+		_, err := s.ConfigRouter.Resolve(ctx, *cfg)
 		if err != nil {
 			return fmt.Errorf("resolve clone config: %w", err)
 		}
 	}
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CloneInstance(ctx, from, name, cfg), "clone instance")
 		})
 	}
@@ -240,8 +240,8 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteInstance(ctx, name), "delete instance")
 			if err != nil {
 				return err
@@ -291,8 +291,8 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, newName, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, newName, func() error {
 			return fmt.Errorf("rename instance %q to %q: %w", oldName, newName,
 				s.Controller.RenameInstance(ctx, oldName, newName))
 		})
@@ -306,8 +306,8 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.CreateDisk(ctx, name, sizeBytes, format), "create disk")
 			if err != nil {
 				return err
@@ -360,8 +360,8 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteDisk(ctx, name), "delete disk")
 			if err != nil {
 				return err
@@ -437,8 +437,8 @@ func (s *Service) DisableAutostart(ctx context.Context, name string) error {
 
 // EditInstance edits an existing instance configuration with config resolution.
 func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
-	if s.Router != nil && cfg != nil {
-		_, err := s.Router.Resolve(ctx, *cfg)
+	if s.ConfigRouter != nil && cfg != nil {
+		_, err := s.ConfigRouter.Resolve(ctx, *cfg)
 		if err != nil {
 			return fmt.Errorf("resolve edit config: %w", err)
 		}
@@ -473,8 +473,8 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
 		})
 	}
@@ -487,8 +487,8 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.Lock != nil {
-		return AwaitSharedSetup(s.Lock, s.Options.Lock.SharedSetupKey, name, func() error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteNetwork(ctx, name), "delete network")
 			if err != nil {
 				return err
