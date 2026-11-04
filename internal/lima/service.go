@@ -62,8 +62,8 @@ const (
 
 // ServiceOptions holds sub-module configuration for the Service.
 //
-// Timeout-related values live in TimeoutConfig — this struct owns
-// only the dependency configuration (Controller, Lock, Config).
+// Timeout-related values live on the Service as time.Duration.
+// This struct owns only the dependency configuration.
 //
 //exhaustruct:optional
 type ServiceOptions struct {
@@ -71,31 +71,6 @@ type ServiceOptions struct {
 	ConfigRouter ConfigRouterOptions
 	KeyedLock    KeyedLockOptions
 	Poller       PollerOptions
-}
-
-// TimeoutConfig holds timeout values as strings for parsing.
-// All timing configuration flows through this struct.
-type TimeoutConfig struct {
-	Service          string
-	Start            string
-	Poll             string
-	PollRetries      int
-	PollInitialDelay string
-	PollMaxDelay     string
-}
-
-// parseTimeout parses a timeout string, returning the provided default if empty or invalid.
-func parseTimeout(s string, defaultVal time.Duration) time.Duration {
-	if s == "" {
-		return defaultVal
-	}
-
-	d, err := time.ParseDuration(s)
-	if err != nil {
-		return defaultVal
-	}
-
-	return d
 }
 
 // Service wraps Lima CLI operations with concurrency, timeouts, polling, and
@@ -109,7 +84,8 @@ type Service struct {
 	ConfigRouter *ConfigRouter
 	KeyedLock    *KeyedLock
 	Poller       *Poller
-	Timeouts     *TimeoutConfig
+	Timeout      time.Duration
+	StartTimeout time.Duration
 	Options      ServiceOptions
 }
 
@@ -117,13 +93,14 @@ type Service struct {
 // Pass a ConfigRouter (or nil for operations that don't need config resolution)
 // to enable InstanceConfig-based create/clone operations.
 func NewService(client Client, router *ConfigRouter,
-	lock *KeyedLock, poller *Poller, timeouts *TimeoutConfig, opts ServiceOptions) *Service {
+	lock *KeyedLock, poller *Poller, timeout, startTimeout time.Duration, opts ServiceOptions) *Service {
 	return &Service{
 		Controller:   client,
 		ConfigRouter: router,
 		KeyedLock:    lock,
 		Poller:       poller,
-		Timeouts:     timeouts,
+		Timeout:      timeout,
+		StartTimeout: startTimeout,
 		Options:      opts,
 	}
 }
@@ -139,15 +116,6 @@ func NewDefaultService() *Service {
 		MaxDelay:     DefaultMaxDelay,
 	})
 
-	timeouts := &TimeoutConfig{
-		Service:          DefaultServiceTimeout.String(),
-		Start:            DefaultStartInstanceTimeout.String(),
-		Poll:             DefaultPollTimeout.String(),
-		PollRetries:      DefaultRetries,
-		PollInitialDelay: DefaultInitialDelay.String(),
-		PollMaxDelay:     DefaultMaxDelay.String(),
-	}
-
 	controller := &Controller{
 		Path:           DefaultLimactlPath,
 		Home:           DefaultLimaHome,
@@ -162,19 +130,25 @@ func NewDefaultService() *Service {
 	}
 
 	opts := ServiceOptions{
-		Ctl: ControllerOptions{
+		Controller: ControllerOptions{
 			Path:       DefaultLimactlPath,
 			Home:       DefaultLimaHome,
 			WaitDelay:  LimactlWaitDelay,
 			MinVersion: MinLimactlVersion,
 			MaxVersion: MaxTestedLimactlVersion,
 		},
-		Lock: KeyedLockOptions{
+		KeyedLock: KeyedLockOptions{
 			SharedSetupKey: SharedSetupKey,
 		},
-		Config: ConfigRouterOptions{
+		ConfigRouter: ConfigRouterOptions{
 			YAML:   abi.GoYAML{},
 			Indent: DefaultYAMLIndent,
+		},
+		Poller: PollerOptions{
+			Timeout:      DefaultPollTimeout,
+			MaxRetries:   DefaultRetries,
+			InitialDelay: DefaultInitialDelay,
+			MaxDelay:     DefaultMaxDelay,
 		},
 	}
 
@@ -189,7 +163,8 @@ func NewDefaultService() *Service {
 		controller.Router,
 		NewKeyedLock(),
 		poller,
-		timeouts,
+		DefaultServiceTimeout,
+		DefaultStartInstanceTimeout,
 		opts,
 	)
 }
@@ -207,7 +182,7 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	}
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateInstance(ctx, name, cfg), "create instance")
 		})
 	}
@@ -228,7 +203,7 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	}
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CloneInstance(ctx, from, name, cfg), "clone instance")
 		})
 	}
@@ -242,7 +217,7 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteInstance(ctx, name), "delete instance")
 			if err != nil {
 				return err
@@ -293,7 +268,7 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, newName, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, newName, func() error {
 			return fmt.Errorf("rename instance %q to %q: %w", oldName, newName,
 				s.Controller.RenameInstance(ctx, oldName, newName))
 		})
@@ -308,7 +283,7 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.CreateDisk(ctx, name, sizeBytes, format), "create disk")
 			if err != nil {
 				return err
@@ -362,7 +337,7 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteDisk(ctx, name), "delete disk")
 			if err != nil {
 				return err
@@ -475,7 +450,7 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
 		})
 	}
@@ -489,7 +464,7 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.Lock.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Controller.DeleteNetwork(ctx, name), "delete network")
 			if err != nil {
 				return err
@@ -523,16 +498,14 @@ func (s *Service) ListAllNetworks(ctx context.Context) ([]Network, error) {
 
 // withTimeout creates a context with the configured service timeout.
 func (s *Service) withTimeout(parent context.Context) (context.Context, context.CancelFunc) {
-	timeout := parseTimeout(s.Timeouts.Service, DefaultServiceTimeout)
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := context.WithTimeout(parent, s.Timeout)
 
 	return ctx, cancel
 }
 
 // withStartTimeout creates a context with the configured start timeout.
 func (s *Service) withStartTimeout(parent context.Context) (context.Context, context.CancelFunc) {
-	timeout := parseTimeout(s.Timeouts.Start, DefaultStartInstanceTimeout)
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := context.WithTimeout(parent, s.StartTimeout)
 
 	return ctx, cancel
 }
