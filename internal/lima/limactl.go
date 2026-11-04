@@ -212,7 +212,12 @@ func ParseVersionOutput(p interfaces.Version, out string) (interfaces.Version, e
 		return nil, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
 	}
 
-	return p.Parse(fields[2])
+	v, err := p.Parse(fields[2])
+	if err != nil {
+		return nil, fmt.Errorf("parse version from output: %w", err)
+	}
+
+	return v, nil
 }
 
 // resolveSymlink follows a symlink and returns the absolute path of its target.

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
@@ -98,7 +99,7 @@ func TestParseVersionOutput(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := lima.ParseVersionOutput(testCase.input)
+			_, err := lima.ParseVersionOutput(abi.GoVersion{}, testCase.input)
 			if (err != nil) != testCase.wantErr {
 				t.Errorf("ParseVersionOutput() error = %v, wantErr %v", err, testCase.wantErr)
 			}
@@ -818,7 +819,7 @@ func TestControllerRunVersion(t *testing.T) {
 	}
 
 	// Verify output can be parsed and matches expected version.
-	ver, err := lima.ParseVersionOutput(out)
+	ver, err := lima.ParseVersionOutput(abi.GoVersion{}, out)
 	if err != nil {
 		t.Fatalf("ParseVersionOutput(%q) error = %v", out, err)
 	}
@@ -1113,6 +1114,7 @@ func TestControllerVersionError(t *testing.T) {
 		DefaultTimeout: "1m",
 		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
+		VersionParser:  abi.GoVersion{},
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
 		MaxVersion:     testMinVersion,
@@ -1143,6 +1145,7 @@ func TestControllerVersion(t *testing.T) {
 		DefaultTimeout: "1m",
 		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
+		VersionParser:  abi.GoVersion{},
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
 		MaxVersion:     testMinVersion,
@@ -1174,6 +1177,7 @@ func TestControllerCheckVersion(t *testing.T) {
 		DefaultTimeout: "1m",
 		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
+		VersionParser:  abi.GoVersion{},
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
 		MaxVersion:     testMinVersion,
@@ -1205,6 +1209,7 @@ func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 		DefaultTimeout: "1m",
 		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
+		VersionParser:  abi.GoVersion{},
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
 		MaxVersion:     testMinVersion,
@@ -1236,6 +1241,7 @@ func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 		DefaultTimeout: "1m",
 		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
+		VersionParser:  abi.GoVersion{},
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
 		MaxVersion:     testMinVersion,
@@ -1280,6 +1286,7 @@ fi
 		DefaultTimeout: "1m",
 		Lock:           lima.NewKeyedLock(),
 		Router:         nil,
+		VersionParser:  abi.GoVersion{},
 		WaitDelay:      30 * time.Second,
 		MinVersion:     testMinVersion,
 		MaxVersion:     testMinVersion,
