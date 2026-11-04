@@ -6,8 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -21,6 +23,7 @@ const (
 	testMemoryFlag    = "--memory"
 	testName          = "test"
 	archX86_64        = "x86_64"
+	testMinVersion    = "2.2.1"
 )
 
 // ── ParseVersionOutput ───────────────────────────────────────────────────────
@@ -489,98 +492,109 @@ func TestConsts(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if lima.DefaultLimactlPath != "limactl" {
-		t.Errorf("DefaultLimactlPath = %q, want %q", lima.DefaultLimactlPath, "limactl")
+	type constant struct {
+		name string
+		got  string
+		want string
 	}
 
-	if lima.TtyFalseFlag != "--tty=false" {
-		t.Errorf("TtyFalseFlag = %q, want %q", lima.TtyFalseFlag, "--tty=false")
-	}
-
-	if lima.SubCommandCreate != "create" {
-		t.Errorf("SubCommandCreate = %q, want %q", lima.SubCommandCreate, "create")
-	}
-
-	if lima.UnixPathMax != 104 {
-		t.Errorf("UnixPathMax = %d, want %d", lima.UnixPathMax, 104)
-	}
-
-	if lima.DefaultLimaHome != "~/.lima" {
-		t.Errorf("DefaultLimaHome = %q, want %q", lima.DefaultLimaHome, "~/.lima")
-	}
-
-	if lima.SensitiveSplitN != 2 {
-		t.Errorf("SensitiveSplitN = %d, want %d", lima.SensitiveSplitN, 2)
-	}
-
-	if lima.LimactlWaitDelay.String() != "30s" {
-		t.Errorf("LimactlWaitDelay = %v, want %v", lima.LimactlWaitDelay, "30s")
-	}
-
-	if lima.MinLimactlVersion != "2.2.1" {
-		t.Errorf("MinLimactlVersion = %q, want %q", lima.MinLimactlVersion, "2.2.1")
-	}
-
-	if lima.MaxTestedLimactlVersion != "2.2.1" {
-		t.Errorf("MaxTestedLimactlVersion = %q, want %q", lima.MaxTestedLimactlVersion, "2.2.1")
+	for _, testCase := range []constant{
+		{"DefaultLimactlPath", lima.DefaultLimactlPath, "limactl"},
+		{"TtyFalseFlag", lima.TtyFalseFlag, "--tty=false"},
+		{"SubCommandCreate", lima.SubCommandCreate, "create"},
+		{"UnixPathMax", strconv.Itoa(lima.UnixPathMax), "104"},
+		{"DefaultLimaHome", lima.DefaultLimaHome, "~/.lima"},
+		{"SensitiveSplitN", strconv.Itoa(lima.SensitiveSplitN), "2"},
+		{"LimactlWaitDelay", lima.LimactlWaitDelay.String(), "30s"},
+		{"MinLimactlVersion", lima.MinLimactlVersion, testMinVersion},
+		{"MaxTestedLimactlVersion", lima.MaxTestedLimactlVersion, testMinVersion},
+	} {
+		if testCase.got != testCase.want {
+			t.Errorf("%s = %q, want %q", testCase.name, testCase.got, testCase.want)
+		}
 	}
 }
 
 // ── Errors ───────────────────────────────────────────────────────────────────
 
+func errorTests() []struct {
+	name string
+	err  error
+	want string
+} {
+	const worldWritableMsg = "world-writable"
+
+	return []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "ErrUnsupportedLimactlVersion",
+			err:  lima.ErrUnsupportedLimactlVersion,
+			want: "unsupported Limactl version",
+		},
+		{
+			name: "ErrUnrecognizedVersionOutput",
+			err:  lima.ErrUnrecognizedVersionOutput,
+			want: "unrecognized Limactl version output",
+		},
+		{
+			name: "ErrParseVersion",
+			err:  lima.ErrParseVersion,
+			want: "parse Limactl version",
+		},
+		{
+			name: "ErrWorldWritableBinary",
+			err:  lima.ErrWorldWritableBinary,
+			want: worldWritableMsg,
+		},
+		{
+			name: "ErrSocketPathTooLong",
+			err:  lima.ErrSocketPathTooLong,
+			want: "socket path too long",
+		},
+	}
+}
+
 func TestErrors(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		err     error
-		wantNil bool
-	}{
-		{
-			name:    "ErrUnsupportedLimactlVersion",
-			err:     lima.ErrUnsupportedLimactlVersion,
-			wantNil: false,
-		},
-		{
-			name:    "ErrUnrecognizedVersionOutput",
-			err:     lima.ErrUnrecognizedVersionOutput,
-			wantNil: false,
-		},
-		{
-			name:    "ErrParseVersion",
-			err:     lima.ErrParseVersion,
-			wantNil: false,
-		},
-		{
-			name:    "ErrWorldWritableBinary",
-			err:     lima.ErrWorldWritableBinary,
-			wantNil: false,
-		},
-		{
-			name:    "ErrSocketPathTooLong",
-			err:     lima.ErrSocketPathTooLong,
-			wantNil: false,
-		},
-	}
-
-	for _, testCase := range tests {
+	for _, testCase := range errorTests() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			if testCase.err == nil && !testCase.wantNil {
+			if testCase.err == nil {
 				t.Errorf("%s is nil, expected non-nil", testCase.name)
+
+				return
+			}
+
+			msg := testCase.err.Error()
+			if msg == "" {
+				t.Errorf("%s.Error() is empty, want non-empty message", testCase.name)
+
+				return
+			}
+
+			if !strings.Contains(msg, testCase.want) {
+				t.Errorf("%s.Error() = %q, want to contain %q", testCase.name, msg, testCase.want)
 			}
 		})
 	}
 
-	// Verify errors are unique (not the same underlying error)
-	if errors.Is(lima.ErrUnsupportedLimactlVersion, lima.ErrUnrecognizedVersionOutput) {
-		t.Error("ErrUnsupportedLimactlVersion and ErrUnrecognizedVersionOutput are the same error")
-	}
+	// Verify all errors are unique (no pair wraps the same root).
+	for idxA, errA := range errorTests() {
+		for idxB, errB := range errorTests() {
+			if idxA >= idxB {
+				continue
+			}
 
-	if errors.Is(lima.ErrUnsupportedLimactlVersion, lima.ErrParseVersion) {
-		t.Error("ErrUnsupportedLimactlVersion and ErrParseVersion are the same error")
+			if errors.Is(errA.err, errB.err) {
+				t.Errorf("%s wraps %s — errors should be distinct", errA.name, errB.name)
+			}
+		}
 	}
 }
 
@@ -711,23 +725,28 @@ func TestCtlSortedEnvironment(t *testing.T) {
 		Router:         nil,
 	}
 
-	// Run should sort the environment variables
-	_, err := client.Run(t.Context(), "--version")
+	// sortedMap must produce deterministic output regardless of Go map
+	// iteration order. Run twice and compare.
+	out1, err := client.Run(t.Context(), "--version")
 	if err != nil {
-		t.Fatalf("Run error = %v", err)
+		t.Fatalf("first Run error = %v", err)
 	}
 
-	// If we got here without panic, sortedMap worked
+	out2, err := client.Run(t.Context(), "--version")
+	if err != nil {
+		t.Fatalf("second Run error = %v", err)
+	}
+
+	if out1 != out2 {
+		t.Errorf("Run() output is non-deterministic: %q vs %q", out1, out2)
+	}
 }
 
 // ── Run ──────────────────────────────────────────────────────────────────────
 
 // createFakeLimactl creates a fake limactl script in tmpDir that outputs the given version string.
 // The script responds to "--version" with the provided output and succeeds for all other commands.
-//
-// but the parameter allows reuse for BelowMinimum/AboveMaximum/VersionError tests
-//
-//nolint:unparam // versionOutput is always "limactl version 2.2.1\n" in current callers,
+// The versionOutput parameter allows reuse for BelowMinimum/AboveMaximum/VersionError tests.
 func createFakeLimactl(t *testing.T, tmpDir, versionOutput string) string {
 	t.Helper()
 
@@ -792,14 +811,18 @@ func TestCtlRunVersion(t *testing.T) {
 		t.Fatal("Run(--version) returned empty output")
 	}
 
-	// Verify output can be parsed
-	v, err := lima.ParseVersionOutput(out)
+	// Verify output can be parsed and matches expected version.
+	ver, err := lima.ParseVersionOutput(out)
 	if err != nil {
 		t.Fatalf("ParseVersionOutput(%q) error = %v", out, err)
 	}
 
-	if v == nil {
+	if ver == nil {
 		t.Fatal("ParseVersionOutput returned nil version")
+	}
+
+	if ver.Original() != testMinVersion {
+		t.Errorf("ParseVersionOutput() version = %q, want %q", ver.Original(), testMinVersion)
 	}
 }
 
@@ -841,10 +864,25 @@ func TestCtlRunHelp(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
+	// Create a fake that responds to --help with a help message.
+	fakeHelpBin := filepath.Join(tmpDir, "limactl")
+	fakeHelpScript := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+	echo "limactl version 2.2.1"
+elif [ "$1" = "--help" ]; then
+	echo "Usage: limactl [command]"
+else
+	exit 0
+fi
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(fakeHelpBin, []byte(fakeHelpScript), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake help script: %v", writeErr)
+	}
 
 	client := lima.Ctl{
-		Path:           fakeLimactl,
+		Path:           fakeHelpBin,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -853,10 +891,14 @@ func TestCtlRunHelp(t *testing.T) {
 		Environment:    nil,
 	}
 
-	// Test help command (should succeed)
-	_, err := client.Run(t.Context(), "--help")
+	// Test help command (should succeed and return output).
+	out, err := client.Run(t.Context(), "--help")
 	if err != nil {
 		t.Fatalf("Run(--help) error = %v", err)
+	}
+
+	if out == "" {
+		t.Fatal("Run(--help) returned empty output")
 	}
 }
 
@@ -909,6 +951,10 @@ func TestCtlRunBinaryNotFound(t *testing.T) {
 	if err == nil {
 		t.Fatal("Run with nonexistent binary expected error, got nil")
 	}
+
+	if !strings.Contains(err.Error(), "limactl binary not found in PATH") {
+		t.Errorf("Run(nonexistent binary) error = %v, want error containing 'limactl binary not found in PATH'", err)
+	}
 }
 
 func TestCtlRunWithHome(t *testing.T) {
@@ -934,6 +980,9 @@ func TestCtlRunWithHome(t *testing.T) {
 	}
 }
 
+// TestCtlRunRelativePath uses a relative path to trigger exec.LookPath.
+// It does not use t.Parallel() because it modifies PATH which affects
+// exec.LookPath calls in all concurrently running tests.
 func TestCtlRunRelativePath(t *testing.T) {
 	helpers.SkipTestUnit(t)
 
@@ -990,16 +1039,29 @@ fi
 		Environment:    nil,
 	}
 
-	// Cancel context while command is running.
+	// Cancel context once the command starts.
 	ctx, cancel := context.WithCancel(t.Context())
 
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
+	started := make(chan struct{})
 
-	_, err := client.Run(ctx, "info")
-	if err == nil {
+	var runErr error
+
+	var waitGroup sync.WaitGroup
+	waitGroup.Add(1)
+
+	waitGroup.Go(func() {
+		defer waitGroup.Done()
+
+		close(started)
+
+		_, runErr = client.Run(ctx, "info")
+	})
+
+	<-started // wait for command to actually start
+	cancel()
+	waitGroup.Wait() // wait for Run to finish
+
+	if runErr == nil {
 		t.Fatal("Run with cancelled context expected error, got nil")
 	}
 }
@@ -1065,7 +1127,7 @@ func TestCtlCheckVersion(t *testing.T) {
 
 	client := lima.Ctl{
 		Path:           fakeLimactl,
-		Home:           t.TempDir(),
+		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
@@ -1078,8 +1140,9 @@ func TestCtlCheckVersion(t *testing.T) {
 		t.Fatalf("CheckVersion() error = %v", err)
 	}
 
-	// warn can be empty or a warning string
-	_ = warn
+	if warn != "" {
+		t.Errorf("CheckVersion() warning = %q, want empty for version in range", warn)
+	}
 }
 
 func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
@@ -1087,21 +1150,7 @@ func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := filepath.Join(tmpDir, "limactl")
-
-	// Create a fake limactl that outputs a version below minimum
-	fakeScript := `#!/bin/sh
-if [ "$1" = "--version" ]; then
-	echo "Limactl version 2.2.0"
-else
-	echo "fake limactl"
-fi
-`
-	//nolint:gosec // test executable script with execute permissions
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.0\n")
 
 	client := lima.Ctl{
 		Path:           fakeLimactl,
@@ -1128,21 +1177,7 @@ func TestCtlCheckVersion_AboveMaximum(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := filepath.Join(tmpDir, "limactl")
-
-	// Create a fake limactl that outputs a version above maximum
-	fakeScript := `#!/bin/sh
-if [ "$1" = "--version" ]; then
-	echo "Limactl version 3.0.0"
-else
-	echo "fake limactl"
-fi
-`
-	//nolint:gosec // test executable script with execute permissions
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 3.0.0\n")
 
 	client := lima.Ctl{
 		Path:           fakeLimactl,
@@ -1174,7 +1209,7 @@ func TestCtlCheckVersion_VersionError(t *testing.T) {
 	// Create a fake limactl that errors on --version
 	fakeScript := `#!/bin/sh
 if [ "$1" = "--version" ]; then
-	echo "Limactl version error" >&2
+	echo "error" >&2
 	exit 1
 fi
 `
@@ -1227,12 +1262,12 @@ func TestTypeConstants(t *testing.T) {
 		{"NetworkModeCreateShared", string(lima.NetworkModeCreateShared), "shared"},
 	}
 
-	for _, tc := range typeConstants {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range typeConstants {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			if tc.got != tc.want {
-				t.Errorf("%s = %q, want %q", tc.name, tc.got, tc.want)
+			if testCase.got != testCase.want {
+				t.Errorf("%s = %q, want %q", testCase.name, testCase.got, testCase.want)
 			}
 		})
 	}

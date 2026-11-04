@@ -5,7 +5,7 @@ ADDRESS := registry.opentofu.org/$(HOSTNAME)/lima
 TARGET := $(shell go env GOOS)_$(shell go env GOARCH)
 INSTALL_DIR := $(HOME)/.local/share/opentofu/plugins/$(ADDRESS)/$(VERSION)/$(TARGET)
 
-.PHONY: build lint test_unit test cover_view install uninstall clean_lima clean_bin clean inspect_vm inspect_disk inspect_network inspect sweep
+.PHONY: build lint test_unit test cover_view install uninstall clean_lima clean_bin clean inspect_vm inspect_disk inspect_network inspect sweep clean_coverage
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BINARY) .
@@ -19,13 +19,13 @@ fix:
 	gofmt -w .
 	golangci-lint run ./... --fix
 
-test_unit:
+test_unit: clean_coverage
 	TF_TEST_TARGET=unit go test -race -coverprofile .coverage.out ./internal/... -v
 
-test_acc: clean_lima
+test_acc: clean_coverage clean_lima
 	TF_TEST_TARGET=acc go test -race -coverprofile .coverage.out ./internal/... -v -failfast -timeout 10m
 
-test: clean_lima
+test: clean_coverage clean_lima
 	go test -race -coverprofile .coverage.out ./internal/... -v -failfast -timeout 10m
 
 cover_view:
@@ -46,7 +46,10 @@ clean_lima:
 clean_bin: 
 	rm -rf bin
 
-clean: clean_bin clean_lima
+clean_coverage:
+	rm -rf *.out
+
+clean: clean_bin clean_lima clean_coverage
 
 sweep:
 	go run ./cmd/sweep
