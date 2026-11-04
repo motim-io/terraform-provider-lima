@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hashicorp/go-version"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
 const (
@@ -56,6 +56,7 @@ type Controller struct {
 	DefaultTimeout string
 	Lock           *KeyedLock
 	Router         *ConfigRouter
+	VersionParser  interfaces.Version
 	WaitDelay      time.Duration
 	MinVersion     string
 	MaxVersion     string
@@ -84,6 +85,8 @@ type ControllerOptions struct {
 	MaxVersion string
 	// StartTimeout is the timeout for StartInstance operations.
 	StartTimeout time.Duration
+	// Version parses version strings into interfaces.Version.
+	VersionParser interfaces.Version
 }
 
 // NewController creates a Controller from ControllerOptions.
@@ -96,6 +99,7 @@ func NewController(opts ControllerOptions) *Controller {
 		DefaultTimeout: opts.DefaultTimeout,
 		Lock:           nil,
 		Router:         nil,
+		VersionParser:  opts.VersionParser,
 		WaitDelay:      opts.WaitDelay,
 		MinVersion:     opts.MinVersion,
 		MaxVersion:     opts.MaxVersion,
@@ -154,13 +158,13 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 }
 
 // Version returns the installed Limactl version.
-func (l Controller) Version(ctx context.Context) (*version.Version, error) {
+func (l Controller) Version(ctx context.Context) (interfaces.Version, error) {
 	out, err := l.Run(ctx, "--version")
 	if err != nil {
 		return nil, err
 	}
 
-	return ParseVersionOutput(out)
+	return ParseVersionOutput(l.VersionParser, out)
 }
 
 // CheckVersion validates the installed Limactl version against min and max tested constraints.
@@ -171,21 +175,21 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("determine Limactl version: %w", err)
 	}
 
-	minVer, err := version.NewVersion(l.MinVersion)
+	minVer, err := l.VersionParser.Parse(l.MinVersion)
 	if err != nil {
 		// coverage: l.MinVersion is always a valid semver string from ServiceOptions.
-		// version.NewVersion never fails with this input — unreachable branch.
+		// Version.Parse never fails with this input — unreachable branch.
 		return "", fmt.Errorf("parse minimum version %q: %w", l.MinVersion, err)
 	}
 
 	if installedVersion.LessThan(minVer) {
-		return "", UnsupportedLimactlVersionError(installedVersion.String(), l.MinVersion)
+		return "", UnsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion)
 	}
 
-	maxVer, err := version.NewVersion(l.MaxVersion)
+	maxVer, err := l.VersionParser.Parse(l.MaxVersion)
 	if err != nil {
 		// coverage: l.MaxVersion is always a valid semver string from ServiceOptions.
-		// version.NewVersion never fails with this input — unreachable branch.
+		// Version.Parse never fails with this input — unreachable branch.
 		return "", fmt.Errorf("parse max tested version %q: %w", l.MaxVersion, err)
 	}
 
@@ -202,18 +206,13 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 }
 
 // ParseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
-func ParseVersionOutput(out string) (*version.Version, error) {
+func ParseVersionOutput(p interfaces.Version, out string) (interfaces.Version, error) {
 	fields := strings.Fields(strings.TrimSpace(out))
 	if len(fields) < 3 || !strings.EqualFold(fields[0], "limactl") || !strings.EqualFold(fields[1], "version") {
 		return nil, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
 	}
 
-	v, err := version.NewVersion(fields[2])
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrParseVersion, fields[2])
-	}
-
-	return v, nil
+	return p.Parse(fields[2])
 }
 
 // resolveSymlink follows a symlink and returns the absolute path of its target.

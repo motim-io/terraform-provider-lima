@@ -3,7 +3,7 @@ package lima
 import (
 	"context"
 
-	"github.com/hashicorp/go-version"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
 // InstanceCreator defines Lima instance creation operations.
@@ -117,7 +117,7 @@ type NetworkClient interface {
 type InfoClient interface {
 	Info(ctx context.Context) (HostInfo, error)
 	CheckVersion(ctx context.Context) (string, error)
-	Version(ctx context.Context) (*version.Version, error)
+	Version(ctx context.Context) (interfaces.Version, error)
 }
 
 // TemplateClient specifies the interface for template resolution.

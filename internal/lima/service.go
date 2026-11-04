@@ -6,9 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hashicorp/go-version"
-
 	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
 const (
@@ -119,11 +118,12 @@ func NewDefaultService() *Service {
 	poller := NewPoller(optsPoller)
 
 	optsController := ControllerOptions{
-		Path:       DefaultLimactlPath,
-		Home:       DefaultLimaHome,
-		WaitDelay:  LimactlWaitDelay,
-		MinVersion: MinLimactlVersion,
-		MaxVersion: MaxTestedLimactlVersion,
+		Path:          DefaultLimactlPath,
+		Home:          DefaultLimaHome,
+		WaitDelay:     LimactlWaitDelay,
+		MinVersion:    MinLimactlVersion,
+		MaxVersion:    MaxTestedLimactlVersion,
+		VersionParser: abi.GoVersion{},
 	}
 	controller := NewController(optsController)
 
@@ -416,7 +416,7 @@ func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceCo
 }
 
 // Version returns the installed Lima version.
-func (s *Service) Version(ctx context.Context) (*version.Version, error) {
+func (s *Service) Version(ctx context.Context) (interfaces.Version, error) {
 	v, err := s.Controller.Version(ctx)
 
 	return v, s.wrap(err, "get version")

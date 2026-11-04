@@ -9,4 +9,6 @@ type Version interface {
 	GreaterThan(other Version) bool
 	// Original returns the original version string.
 	Original() string
+	// Parse creates a new Version from a semver string.
+	Parse(s string) (Version, error)
 }

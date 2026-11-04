@@ -2,6 +2,8 @@
 package abi
 
 import (
+	"fmt"
+
 	"github.com/hashicorp/go-version"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
@@ -41,6 +43,16 @@ func (g GoVersion) GreaterThan(other interfaces.Version) bool {
 // Original returns the original version string.
 func (g GoVersion) Original() string {
 	return g.v.Original()
+}
+
+// Parse creates a new Version from a semver string.
+func (g GoVersion) Parse(s string) (interfaces.Version, error) {
+	v, err := version.NewVersion(s)
+	if err != nil {
+		return nil, fmt.Errorf("parse version %q: %w", s, err)
+	}
+
+	return NewGoVersion(v), nil
 }
 
 var _ interfaces.Version = GoVersion{}
