@@ -11,12 +11,19 @@ build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BINARY) .
 
 lint:
+	gofmt -d .
+	golangci-lint run ./...
+
+fix:
 	go mod tidy
 	gofmt -w .
 	golangci-lint run ./... --fix
 
 test_unit:
 	TF_TEST_TARGET=unit go test -race -coverprofile .coverage.out ./internal/... -v
+
+test_acc: clean_lima
+	TF_TEST_TARGET=acc go test -race -coverprofile .coverage.out ./internal/... -v -failfast -timeout 10m
 
 test: clean_lima
 	go test -race -coverprofile .coverage.out ./internal/... -v -failfast -timeout 10m

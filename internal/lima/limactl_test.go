@@ -3,11 +3,11 @@ package lima_test
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -23,7 +23,8 @@ const (
 	archX86_64        = "x86_64"
 )
 
-// ---------------------------------------------------------------------------
+// ── ParseVersionOutput ───────────────────────────────────────────────────────
+
 // parseVersionOutputTests defines test cases for ParseVersionOutput.
 func parseVersionOutputTests() []struct {
 	name    string
@@ -99,9 +100,7 @@ func TestParseVersionOutput(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// verifyBinarySafe tests
-// ---------------------------------------------------------------------------
+// ── VerifyBinarySafe ─────────────────────────────────────────────────────────
 
 func TestVerifyBinarySafe(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -110,34 +109,39 @@ func TestVerifyBinarySafe(t *testing.T) {
 	paths := setupVerifyBinarySafe(t)
 
 	tests := []struct {
-		name    string
-		path    string
-		wantErr bool
-		errType string // "not found", "symlink", "world-writable"
+		name       string
+		path       string
+		wantErr    bool
+		errType    string // "not found", "symlink", "world-writable"
+		wantTarget string // expected resolved path (for symlink test)
 	}{
 		{
-			name:    "non-existent file",
-			path:    filepath.Join(paths.tmpDir, "does-not-exist"),
-			wantErr: true,
-			errType: "not found",
+			name:       "non-existent file",
+			path:       filepath.Join(paths.tmpDir, "does-not-exist"),
+			wantErr:    true,
+			errType:    "not found",
+			wantTarget: "",
 		},
 		{
-			name:    "regular file safe",
-			path:    paths.regular,
-			wantErr: false,
-			errType: "",
+			name:       "regular file safe",
+			path:       paths.regular,
+			wantErr:    false,
+			errType:    "",
+			wantTarget: "",
 		},
 		{
-			name:    "world-writable file",
-			path:    paths.worldWritable,
-			wantErr: true,
-			errType: "world-writable",
+			name:       "world-writable file",
+			path:       paths.worldWritable,
+			wantErr:    true,
+			errType:    "world-writable",
+			wantTarget: "",
 		},
 		{
-			name:    "symlink rejected",
-			path:    paths.symlink,
-			wantErr: true,
-			errType: "symlink",
+			name:       "symlink resolved",
+			path:       paths.symlink,
+			wantErr:    false,
+			errType:    "",
+			wantTarget: paths.regular,
 		},
 	}
 
@@ -145,10 +149,14 @@ func TestVerifyBinarySafe(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := lima.VerifyBinarySafe(testCase.path)
+			resolvedPath, err := lima.VerifyBinarySafe(testCase.path)
 			if !testCase.wantErr {
 				if err != nil {
 					t.Errorf("VerifyBinarySafe() unexpected error = %v", err)
+				}
+
+				if testCase.wantTarget != "" && resolvedPath != testCase.wantTarget {
+					t.Errorf("VerifyBinarySafe() resolved path = %q, want %q", resolvedPath, testCase.wantTarget)
 				}
 
 				return
@@ -156,6 +164,74 @@ func TestVerifyBinarySafe(t *testing.T) {
 
 			verifyBinaryError(t, err, testCase.errType)
 		})
+	}
+}
+
+func TestVerifyBinarySafe_WorldWritableSymlink(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	target := filepath.Join(tmpDir, "target")
+
+	writeErr := os.WriteFile(target, []byte(testName), 0o600)
+	if writeErr != nil {
+		t.Fatalf("failed to create target file: %v", writeErr)
+	}
+
+	symlink := filepath.Join(tmpDir, "symlink")
+
+	symErr := os.Symlink(target, symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	// Make the symlink itself world-writable
+	//nolint:gosec // test intentionally creates world-writable symlink to verify error handling
+	chmodErr := os.Chmod(symlink, 0o777)
+	if chmodErr != nil {
+		t.Fatalf("failed to chmod symlink: %v", chmodErr)
+	}
+
+	_, err := lima.VerifyBinarySafe(symlink)
+	if err == nil {
+		t.Fatal("VerifyBinarySafe() expected error for world-writable symlink, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary", err)
+	}
+}
+
+func TestVerifyBinarySafe_SymlinkRelativeTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	target := filepath.Join(tmpDir, "target")
+
+	writeErr := os.WriteFile(target, []byte(testName), 0o600)
+	if writeErr != nil {
+		t.Fatalf("failed to create target file: %v", writeErr)
+	}
+
+	symlink := filepath.Join(tmpDir, "symlink")
+
+	// Create symlink with RELATIVE target to cover the relative branch in resolveSymlink
+	symErr := os.Symlink("target", symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create relative symlink: %v", symErr)
+	}
+
+	resolved, err := lima.VerifyBinarySafe(symlink)
+	if err != nil {
+		t.Fatalf("VerifyBinarySafe() error = %v", err)
+	}
+
+	if resolved != target {
+		t.Errorf("VerifyBinarySafe() resolved path = %q, want %q", resolved, target)
 	}
 }
 
@@ -223,15 +299,9 @@ func verifyBinaryError(t *testing.T, err error, errType string) {
 	if errType == "world-writable" && !errors.Is(err, lima.ErrWorldWritableBinary) {
 		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary", err)
 	}
-
-	if errType == "symlink" && !errors.Is(err, lima.ErrWorldWritableBinary) {
-		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary (symlink uses same error)", err)
-	}
 }
 
-// ---------------------------------------------------------------------------
-// redactArgs tests
-// ---------------------------------------------------------------------------
+// ── RedactArgs ───────────────────────────────────────────────────────────────
 
 func redactArgsTests() []struct {
 	name  string
@@ -351,9 +421,7 @@ func TestRedactArgs(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// validateSocketPath tests
-// ---------------------------------------------------------------------------
+// ── ValidateSocketPath ───────────────────────────────────────────────────────
 
 func TestValidateSocketPath(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -415,9 +483,7 @@ func TestValidateSocketPath(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Consts tests
-// ---------------------------------------------------------------------------
+// ── TypeConstants ────────────────────────────────────────────────────────────
 
 func TestConsts(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -460,9 +526,7 @@ func TestConsts(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Errors tests
-// ---------------------------------------------------------------------------
+// ── Errors ───────────────────────────────────────────────────────────────────
 
 func TestErrors(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -520,9 +584,7 @@ func TestErrors(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// redactEnvValue tests
-// ---------------------------------------------------------------------------
+// ── RedactEnvValue ───────────────────────────────────────────────────────────
 
 func redactEnvValueTests() []struct {
 	name string
@@ -630,17 +692,17 @@ func TestRedactEnvValue(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// sortedMap test (via Ctl.Environment)
-// ---------------------------------------------------------------------------
+// ── SortedEnvironment ────────────────────────────────────────────────────────
 
 func TestCtlSortedEnvironment(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		Environment:    map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
 		NamePrefix:     testName,
@@ -658,74 +720,60 @@ func TestCtlSortedEnvironment(t *testing.T) {
 	// If we got here without panic, sortedMap worked
 }
 
-// ---------------------------------------------------------------------------
-// Run acceptance tests
-// ---------------------------------------------------------------------------
+// ── Run ──────────────────────────────────────────────────────────────────────
 
-// installLimactl copies the limactl binary to a temp dir (resolving symlinks).
-// Returns the temp dir and the path to the copied binary.
-func installLimactl(t *testing.T) (string, string) {
+// createFakeLimactl creates a fake limactl script in tmpDir that outputs the given version string.
+// The script responds to "--version" with the provided output and succeeds for all other commands.
+//
+// but the parameter allows reuse for BelowMinimum/AboveMaximum/VersionError tests
+//
+//nolint:unparam // versionOutput is always "limactl version 2.2.1\n" in current callers,
+func createFakeLimactl(t *testing.T, tmpDir, versionOutput string) string {
 	t.Helper()
 
-	path, err := exec.LookPath("limactl")
-	if err != nil {
-		t.Skipf("limactl not found in PATH: %v", err)
+	binary := filepath.Join(tmpDir, "limactl")
+	script := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+	echo "` + versionOutput + `"
+else
+	exit 0
+fi
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(binary, []byte(script), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake limactl: %v", writeErr)
 	}
 
-	tmpDir := t.TempDir()
-	dst := filepath.Join(tmpDir, "limactl")
+	return binary
+}
 
-	//nolint:gosec // path from which limactl in PATH, safe for test binary copy
-	src, err := os.Open(path)
-	if err != nil {
-		t.Fatalf("failed to open limactl: %v", err)
+// createFailingFakeLimactl creates a fake limactl script that always exits with status 1.
+func createFailingFakeLimactl(t *testing.T, tmpDir string) string {
+	t.Helper()
+
+	binary := filepath.Join(tmpDir, "limactl")
+	script := `#!/bin/sh
+exit 1
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(binary, []byte(script), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake limactl: %v", writeErr)
 	}
 
-	defer func() {
-		closeErr := src.Close()
-		if closeErr != nil {
-			t.Logf("failed to close src: %v", closeErr)
-		}
-	}()
-
-	//nolint:gosec // dst is in t.TempDir(), safe for test binary copy
-	dstFile, err := os.Create(dst)
-	if err != nil {
-		t.Fatalf("failed to create temp binary: %v", err)
-	}
-
-	_, err = io.Copy(dstFile, src)
-	if err != nil {
-		closeErr := dstFile.Close()
-		if closeErr != nil {
-			t.Logf("failed to close dstFile: %v", closeErr)
-		}
-
-		t.Fatalf("failed to copy limactl: %v", err)
-	}
-
-	closeErr := dstFile.Close()
-	if closeErr != nil {
-		t.Fatalf("failed to close temp binary: %v", closeErr)
-	}
-
-	//nolint:gosec // test binary in temp directory, not production code
-	err = os.Chmod(dst, 0o755)
-	if err != nil {
-		t.Fatalf("failed to chmod temp binary: %v", err)
-	}
-
-	return tmpDir, dst
+	return binary
 }
 
 func TestCtlRunVersion(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -759,10 +807,16 @@ func TestCtlRunInfo(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	// Lima resolves templates relative to the binary's location.
+	// A copied binary can't find system templates, so we must use the
+	// original limactl from PATH for this test.
+	path, err := exec.LookPath("limactl")
+	if err != nil {
+		t.Skipf("limactl not found in PATH: %v", err)
+	}
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           path,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -783,13 +837,14 @@ func TestCtlRunInfo(t *testing.T) {
 }
 
 func TestCtlRunHelp(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -806,13 +861,14 @@ func TestCtlRunHelp(t *testing.T) {
 }
 
 func TestCtlRunInvalidCommand(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := createFailingFakeLimactl(t, tmpDir)
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -833,16 +889,14 @@ func TestCtlRunInvalidCommand(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Run error path tests
-// ---------------------------------------------------------------------------
+// ── Run Error ────────────────────────────────────────────────────────────────
 
 func TestCtlRunBinaryNotFound(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	client := lima.Ctl{
-		Path:           "/nonexistent/path/to/limactl",
+		Path:           "nonexistent-limactl-binary",
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -858,15 +912,15 @@ func TestCtlRunBinaryNotFound(t *testing.T) {
 }
 
 func TestCtlRunWithHome(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
 	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Ctl{
-		Path:           binary,
-		Home:           tmpDir,
+		Path:           fakeLimactl,
+		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
@@ -881,9 +935,10 @@ func TestCtlRunWithHome(t *testing.T) {
 }
 
 func TestCtlRunRelativePath(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 
-	tmpDir, _ := installLimactl(t)
+	tmpDir := t.TempDir()
+	_ = createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	t.Setenv("PATH", tmpDir+":"+os.Getenv("PATH"))
 
@@ -905,14 +960,29 @@ func TestCtlRunRelativePath(t *testing.T) {
 }
 
 func TestCtlRunContextCancelled(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := filepath.Join(tmpDir, "limactl")
+
+	// Create a fake limactl that blocks (sleep) so context cancellation is detected.
+	fakeScript := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+	echo "limactl version 2.2.1"
+else
+	exec sleep 3600
+fi
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake limactl: %v", writeErr)
+	}
 
 	client := lima.Ctl{
-		Path:           binary,
-		Home:           t.TempDir(),
+		Path:           fakeLimactl,
+		Home:           tmpDir,
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
@@ -920,22 +990,24 @@ func TestCtlRunContextCancelled(t *testing.T) {
 		Environment:    nil,
 	}
 
-	// Create a cancelled context
+	// Cancel context while command is running.
 	ctx, cancel := context.WithCancel(t.Context())
-	cancel() // Cancel immediately
 
-	_, err := client.Run(ctx, "--version")
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+
+	_, err := client.Run(ctx, "info")
 	if err == nil {
 		t.Fatal("Run with cancelled context expected error, got nil")
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Version error path test
-// ---------------------------------------------------------------------------
+// ── Version Error ────────────────────────────────────────────────────────────
 
 func TestCtlVersionError(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	client := lima.Ctl{
@@ -955,17 +1027,17 @@ func TestCtlVersionError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Version/CheckVersion acceptance tests
-// ---------------------------------------------------------------------------
+// ── Version ──────────────────────────────────────────────────────────────────
 
 func TestCtlVersion(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -985,13 +1057,14 @@ func TestCtlVersion(t *testing.T) {
 }
 
 func TestCtlCheckVersion(t *testing.T) {
-	helpers.SkipTestAcc(t)
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, binary := installLimactl(t)
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
 
 	client := lima.Ctl{
-		Path:           binary,
+		Path:           fakeLimactl,
 		Home:           t.TempDir(),
 		NamePrefix:     testName,
 		DefaultTimeout: "1m",
@@ -1009,9 +1082,125 @@ func TestCtlCheckVersion(t *testing.T) {
 	_ = warn
 }
 
-// ---------------------------------------------------------------------------
-// Type tests
-// ---------------------------------------------------------------------------
+func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := filepath.Join(tmpDir, "limactl")
+
+	// Create a fake limactl that outputs a version below minimum
+	fakeScript := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+	echo "Limactl version 2.2.0"
+else
+	echo "fake limactl"
+fi
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake limactl: %v", writeErr)
+	}
+
+	client := lima.Ctl{
+		Path:           fakeLimactl,
+		Home:           tmpDir,
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
+		Environment:    nil,
+	}
+
+	_, err := client.CheckVersion(t.Context())
+	if err == nil {
+		t.Fatal("CheckVersion() expected error for version below minimum, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrUnsupportedLimactlVersion) {
+		t.Errorf("CheckVersion() error = %v, want ErrUnsupportedLimactlVersion", err)
+	}
+}
+
+func TestCtlCheckVersion_AboveMaximum(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := filepath.Join(tmpDir, "limactl")
+
+	// Create a fake limactl that outputs a version above maximum
+	fakeScript := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+	echo "Limactl version 3.0.0"
+else
+	echo "fake limactl"
+fi
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake limactl: %v", writeErr)
+	}
+
+	client := lima.Ctl{
+		Path:           fakeLimactl,
+		Home:           tmpDir,
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
+		Environment:    nil,
+	}
+
+	warn, err := client.CheckVersion(t.Context())
+	if err != nil {
+		t.Fatalf("CheckVersion() unexpected error = %v", err)
+	}
+
+	if warn == "" {
+		t.Fatal("CheckVersion() expected warning for version above maximum, got empty string")
+	}
+}
+
+func TestCtlCheckVersion_VersionError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := filepath.Join(tmpDir, "limactl")
+
+	// Create a fake limactl that errors on --version
+	fakeScript := `#!/bin/sh
+if [ "$1" = "--version" ]; then
+	echo "Limactl version error" >&2
+	exit 1
+fi
+`
+	//nolint:gosec // test executable script with execute permissions
+	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake limactl: %v", writeErr)
+	}
+
+	client := lima.Ctl{
+		Path:           fakeLimactl,
+		Home:           tmpDir,
+		NamePrefix:     testName,
+		DefaultTimeout: "1m",
+		Mutex:          lima.NewKeyedMutex(),
+		Router:         nil,
+		Environment:    nil,
+	}
+
+	_, err := client.CheckVersion(t.Context())
+	if err == nil {
+		t.Fatal("CheckVersion() expected error when Version() fails, got nil")
+	}
+}
+
+// ── TypeConstants ────────────────────────────────────────────────────────────
 
 func TestTypeConstants(t *testing.T) {
 	helpers.SkipTestUnit(t)

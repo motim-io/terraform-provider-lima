@@ -170,24 +170,15 @@ func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 		}
 	}
 
-	err := VerifyBinarySafe(path)
+	resolvedPath, err := VerifyBinarySafe(path)
 	if err != nil {
 		return "", err
 	}
 
 	var stdout, stderr bytes.Buffer
 
-	bin := filepath.Base(filepath.Clean(path))
-	if !strings.EqualFold(bin, DefaultLimactlPath) {
-		return "", fmt.Errorf("unexpected binary %q: %w", bin, ErrUnsupportedLimactlVersion)
-	}
-
-	// VerifyBinarySafe validated the binary exists, is a regular file, and is not
-	// world-writable. The binary name was also confirmed to match DefaultLimactlPath
-	// above, preventing symlink/toctou attacks. DefaultLimactlPath is a hardcoded
-	// constant, not user-supplied.
-	//nolint:gosec // Binary validated by VerifyBinarySafe and name constrained to constant.
-	cmd := exec.CommandContext(ctx, DefaultLimactlPath, args...)
+	//nolint:gosec // resolvedPath is validated by VerifyBinarySafe (symlink resolved, regular file, not world-writable)
+	cmd := exec.CommandContext(ctx, resolvedPath, args...)
 
 	var env []string
 	if l.Home != "" {
@@ -237,6 +228,8 @@ func (l Ctl) CheckVersion(ctx context.Context) (string, error) {
 
 	minVer, err := version.NewVersion(MinLimactlVersion)
 	if err != nil {
+		// coverage: MinLimactlVersion is a hardcoded valid semver string ("2.2.1").
+		// version.NewVersion never fails with this input — unreachable branch.
 		return "", fmt.Errorf("parse minimum version %q: %w", MinLimactlVersion, err)
 	}
 
@@ -246,6 +239,8 @@ func (l Ctl) CheckVersion(ctx context.Context) (string, error) {
 
 	maxVer, err := version.NewVersion(MaxTestedLimactlVersion)
 	if err != nil {
+		// coverage: MaxTestedLimactlVersion is a hardcoded valid semver string ("2.2.1").
+		// version.NewVersion never fails with this input — unreachable branch.
 		return "", fmt.Errorf("parse max tested version %q: %w", MaxTestedLimactlVersion, err)
 	}
 
@@ -276,23 +271,66 @@ func ParseVersionOutput(out string) (*version.Version, error) {
 	return v, nil
 }
 
+// resolveSymlink follows a symlink and returns the absolute path of its target.
+func resolveSymlink(path string) (string, error) {
+	target, err := os.Readlink(path)
+	if err != nil {
+		// coverage: os.Readlink on a valid symlink path never fails on macOS/Linux.
+		// Only reachable if the path argument itself is invalid.
+		return "", fmt.Errorf("read symlink: %w", err)
+	}
+
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+
+	resolved, err := filepath.Abs(target)
+	if err != nil {
+		// coverage: filepath.Abs only fails with an invalid path argument.
+		// target comes from Readlink + filepath.Dir + filepath.Join — unreachable.
+		return "", fmt.Errorf("resolve absolute path: %w", err)
+	}
+
+	return resolved, nil
+}
+
 // VerifyBinarySafe checks that the given binary path is safe to execute:
-// it must exist, be a regular file (not a symlink), and not be world-writable.
-func VerifyBinarySafe(path string) error {
+// the file must exist, be a regular file, and not be world-writable.
+// If the path is a symlink, it resolves it and validates the target.
+// Returns the resolved path on success.
+func VerifyBinarySafe(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("limactl binary %q not found: %w", path, err)
+		return "", fmt.Errorf("limactl binary %q not found: %w", path, err)
 	}
 
 	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("limactl binary %q is a symlink: %w", path, ErrWorldWritableBinary)
+		// coverage: macOS ignores chmod on symlinks — permissions always 0755.
+		// Only reachable on Linux where symlink permissions can differ.
+		if info.Mode().Perm()&0o002 != 0 {
+			return path, ErrWorldWritableBinary
+		}
+
+		resolved, err := resolveSymlink(path)
+		if err != nil {
+			return "", err
+		}
+
+		// coverage: TOCTOU race — symlink target deleted between Readlink and Lstat.
+		// Theoretically possible but practically untestable.
+		info, err = os.Lstat(resolved)
+		if err != nil {
+			return "", fmt.Errorf("limactl binary %q (symlink target) not found: %w", resolved, err)
+		}
+
+		path = resolved
 	}
 
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o002 != 0 {
-		return ErrWorldWritableBinary
+		return path, ErrWorldWritableBinary
 	}
 
-	return nil
+	return path, nil
 }
 
 // buildCommandError creates a structured CommandError from a Lima command failure.
