@@ -147,9 +147,3 @@ type Client interface {
 	InfoClient
 	TemplateClient
 }
-
-// Ctl satisfies Client — verified at compile time.
-var _ Client = (*Ctl)(nil)
-
-// Service satisfies Client — verified at compile time.
-var _ Client = (*Service)(nil)

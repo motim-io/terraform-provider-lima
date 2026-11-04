@@ -47,7 +47,7 @@ clean_bin:
 	rm -rf bin
 
 clean_coverage:
-	rm -rf *.out
+	rm -rf *.out coverage_* coverage.*
 
 clean: clean_bin clean_lima clean_coverage
 

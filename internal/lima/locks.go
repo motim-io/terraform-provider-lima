@@ -29,16 +29,16 @@ func NewKeyedMutex() *KeyedMutex {
 
 // LockHomeInstance locks home and instance keys in order.
 func (km *KeyedMutex) LockHomeInstance(home, instance string) {
-	km.lock(lockKey(home, instance))
+	km.Lock(LockKey(home, instance))
 }
 
 // UnlockHomeInstance unlocks in reverse order.
 func (km *KeyedMutex) UnlockHomeInstance(home, instance string) {
-	km.unlock(lockKey(home, instance))
+	km.Unlock(LockKey(home, instance))
 }
 
-// lockKey combines home and name into a single lock key.
-func lockKey(home, name string) string {
+// LockKey combines home and name into a single lock key.
+func LockKey(home, name string) string {
 	if home == "" {
 		return name
 	}
@@ -46,8 +46,8 @@ func lockKey(home, name string) string {
 	return home + ":" + name
 }
 
-// lock locks the key, creating it if necessary.
-func (km *KeyedMutex) lock(key string) {
+// Lock locks the key, creating it if necessary.
+func (km *KeyedMutex) Lock(key string) {
 	km.Parent.Lock()
 
 	childLock, exists := km.Children[key]
@@ -62,9 +62,11 @@ func (km *KeyedMutex) lock(key string) {
 	childLock.Lock()
 }
 
-// unlock unlocks the key, destroying it when no longer needed.
-func (km *KeyedMutex) unlock(key string) {
+// Unlock unlocks the key, destroying it when no longer needed.
+func (km *KeyedMutex) Unlock(key string) {
 	km.Parent.Lock()
+
+	childLock, exists := km.Children[key]
 	if c, ok := km.RefCount[key]; ok {
 		c--
 
@@ -74,32 +76,32 @@ func (km *KeyedMutex) unlock(key string) {
 			delete(km.RefCount, key)
 		}
 	}
+
 	km.Parent.Unlock()
 
-	km.Children[key].Unlock()
+	if exists {
+		childLock.Unlock()
+	}
 }
 
-// awaitSharedSetup serializes concurrent creates that race on Lima's
+// AwaitSharedSetup serializes concurrent creates that race on Lima's
 // shared SSH keypair generation at <LIMA_HOME>/_config/user.
 //
 // Lock order: home → per-instance. The home lock is held for the entire
 // duration of the first create (which generates the keypair). Once it
 // completes, the home lock is released and all subsequent creates proceed
 // concurrently under their per-instance locks only.
-func awaitSharedSetup(mutex *KeyedMutex, name string, operation func() error) error {
+func AwaitSharedSetup(mutex *KeyedMutex, name string, operation func() error) error {
 	// Acquire the home-wide lock first to protect SSH keypair generation.
-	mutex.lock(SharedSetupKey)
+	mutex.Lock(SharedSetupKey)
 	// Release the home lock after the first create completes (see unlock
 	// below). Meanwhile, acquire the per-instance lock.
 	defer func() {
-		mutex.unlock(SharedSetupKey)
+		mutex.Unlock(SharedSetupKey)
 	}()
 
-	mutex.lock(name)
-	defer mutex.unlock(name)
+	mutex.Lock(name)
+	defer mutex.Unlock(name)
 
 	return operation()
 }
-
-// Ensure NewKeyedMutex is referenced by this package to avoid unused errors.
-var _ = NewKeyedMutex

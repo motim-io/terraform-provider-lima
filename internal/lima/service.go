@@ -86,7 +86,7 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	}
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			return fmt.Errorf("create instance: %w", s.Client.CreateInstance(ctx, name, cfg))
 		})
 	}
@@ -107,7 +107,7 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	}
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			return fmt.Errorf("clone instance: %w", s.Client.CloneInstance(ctx, from, name, cfg))
 		})
 	}
@@ -121,7 +121,7 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			err := s.Client.DeleteInstance(ctx, name)
 			if err != nil {
 				return fmt.Errorf("delete instance: %w", err)
@@ -172,7 +172,7 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 	defer cancel()
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, newName, func() error {
+		return AwaitSharedSetup(s.Mutex, newName, func() error {
 			return fmt.Errorf("rename instance %q to %q: %w", oldName, newName, s.Client.RenameInstance(ctx, oldName, newName))
 		})
 	}
@@ -186,7 +186,7 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	defer cancel()
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			err := s.Client.CreateDisk(ctx, name, sizeBytes, format)
 			if err != nil {
 				return fmt.Errorf("create disk: %w", err)
@@ -240,7 +240,7 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			err := s.Client.DeleteDisk(ctx, name)
 			if err != nil {
 				return fmt.Errorf("delete disk: %w", err)
@@ -353,7 +353,7 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 	defer cancel()
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			return fmt.Errorf("create network: %w", s.Client.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName))
 		})
 	}
@@ -367,7 +367,7 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.Mutex != nil {
-		return awaitSharedSetup(s.Mutex, name, func() error {
+		return AwaitSharedSetup(s.Mutex, name, func() error {
 			err := s.Client.DeleteNetwork(ctx, name)
 			if err != nil {
 				return fmt.Errorf("delete network: %w", err)
