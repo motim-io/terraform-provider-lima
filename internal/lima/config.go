@@ -13,11 +13,6 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-const (
-	// defaultIndentSize is the number of spaces used for YAML indentation.
-	defaultIndentSize = 2
-)
-
 // YAML is the interface for YAML serialization operations.
 // It abstracts the underlying library so tests can inject mocks.
 type YAML interface {
@@ -598,10 +593,12 @@ func DeepCopy(input any) any {
 
 // MarshalDeterministic serialises a tree with sorted keys at every level.
 func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
+	const indentSize = 2
+
 	ordered := ToOrdered(doc)
 
 	result, err := router.yaml.MarshalWithOptions(ordered,
-		yaml.Indent(defaultIndentSize),
+		yaml.Indent(indentSize),
 		yaml.UseLiteralStyleIfMultiline(true),
 	)
 	if err != nil {

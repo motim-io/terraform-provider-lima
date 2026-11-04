@@ -25,12 +25,17 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const defaultPrefix = "tf-lima-"
+const (
+	defaultPrefix    = "tf-lima-"
+	waitDelaySeconds = 30
+	startTimeoutMin  = 5
+)
 
 // report records what the sweep did.
 type sweepReport struct {
@@ -69,6 +74,22 @@ func (r *sweepReport) summary() string {
 	return strings.TrimSpace(builder.String())
 }
 
+func newLimactlClient() lima.Ctl {
+	return lima.Ctl{
+		Path:           "limactl",
+		Home:           "",
+		Environment:    nil,
+		NamePrefix:     "",
+		DefaultTimeout: "",
+		Mutex:          nil,
+		Router:         nil,
+		WaitDelay:      waitDelaySeconds * time.Second,
+		MinVersion:     "2.2.1",
+		MaxVersion:     "2.2.1",
+		StartTimeout:   startTimeoutMin * time.Minute,
+	}
+}
+
 func main() {
 	ctx := context.Background()
 
@@ -77,16 +98,7 @@ func main() {
 		prefix = defaultPrefix
 	}
 
-	client := lima.Ctl{
-		Path:           lima.DefaultLimactlPath,
-		Home:           "",
-		Environment:    nil,
-		NamePrefix:     "",
-		DefaultTimeout: "",
-		Mutex:          nil,
-		Router:         nil,
-	}
-
+	client := newLimactlClient()
 	report := &sweepReport{
 		instances: make([]string, 0),
 		disks:     make([]string, 0),

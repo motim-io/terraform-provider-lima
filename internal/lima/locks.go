@@ -14,11 +14,6 @@ type KeyedMutex struct {
 	RefCount map[string]int
 }
 
-const (
-	// SharedSetupKey is the home-wide lock key used for one-time SSH keypair setup.
-	SharedSetupKey = "_home"
-)
-
 // NewKeyedMutex creates a new KeyedMutex.
 func NewKeyedMutex() *KeyedMutex {
 	return &KeyedMutex{
@@ -91,13 +86,13 @@ func (km *KeyedMutex) Unlock(key string) {
 // duration of the first create (which generates the keypair). Once it
 // completes, the home lock is released and all subsequent creates proceed
 // concurrently under their per-instance locks only.
-func AwaitSharedSetup(mutex *KeyedMutex, name string, operation func() error) error {
+func AwaitSharedSetup(mutex *KeyedMutex, sharedKey, name string, operation func() error) error {
 	// Acquire the home-wide lock first to protect SSH keypair generation.
-	mutex.Lock(SharedSetupKey)
+	mutex.Lock(sharedKey)
 	// Release the home lock after the first create completes (see unlock
 	// below). Meanwhile, acquire the per-instance lock.
 	defer func() {
-		mutex.Unlock(SharedSetupKey)
+		mutex.Unlock(sharedKey)
 	}()
 
 	mutex.Lock(name)

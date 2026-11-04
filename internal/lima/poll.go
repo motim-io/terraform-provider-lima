@@ -6,14 +6,6 @@ import (
 	"time"
 )
 
-// Default polling constants.
-const (
-	DefaultPollTimeout  = 2 * time.Minute
-	DefaultRetries      = 120
-	DefaultInitialDelay = 1 * time.Second
-	DefaultMaxDelay     = 5 * time.Second
-)
-
 // PollError is returned when a polling operation exceeds its timeout.
 type PollError struct {
 	Operation     string
@@ -63,27 +55,9 @@ func WithInitialDelay(d time.Duration) PollOption {
 
 // Poll repeatedly calls check until it returns true or the deadline expires.
 func Poll(ctx context.Context, check func(ctx context.Context) (bool, string, error),
-	opts ...PollOption,
+	cfg PollConfig,
 ) (string, error) {
-	cfg := DefaultPollConfig(opts)
-
 	return PollLoop(ctx, check, cfg)
-}
-
-// DefaultPollConfig applies defaults and user overrides.
-func DefaultPollConfig(opts []PollOption) PollConfig {
-	cfg := PollConfig{
-		Timeout:      DefaultPollTimeout,
-		MaxRetries:   DefaultRetries,
-		InitialDelay: DefaultInitialDelay,
-		MaxDelay:     DefaultMaxDelay,
-	}
-
-	for _, opt := range opts {
-		opt(&cfg)
-	}
-
-	return cfg
 }
 
 // PollLoop runs the polling loop with exponential backoff.

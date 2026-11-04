@@ -84,7 +84,7 @@ func IsInstanceProtected(err error) bool {
 // StartInstance runs `Limactl start` with a 5-minute timeout to prevent
 // hanging when the VZ driver or guest agent fails to report a running status.
 func (l Ctl) StartInstance(ctx context.Context, name string) error {
-	startCtx, cancel := context.WithTimeout(ctx, DefaultStartInstanceTimeout)
+	startCtx, cancel := context.WithTimeout(ctx, l.StartTimeout)
 	defer cancel()
 
 	_, err := l.Run(startCtx, "start", name)

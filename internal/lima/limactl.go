@@ -20,33 +20,17 @@ import (
 )
 
 const (
-	// MinLimactlVersion is the minimum supported version. Versions below this are rejected.
-	MinLimactlVersion = "2.2.1"
-	// MaxTestedLimactlVersion is the maximum tested version. Versions above this produce a warning.
-	MaxTestedLimactlVersion = "2.2.1"
-	// DefaultLimactlPath is the default Limactl binary name used when no path is configured.
-	DefaultLimactlPath = "limactl"
-
 	// TtyFalseFlag disables TTY in Limactl commands to prevent stderr pollution.
 	TtyFalseFlag = "--tty=false"
 
 	// SubCommandCreate is the Limactl subcommand for creating new resources.
 	SubCommandCreate = "create"
 
-	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
-	LimactlWaitDelay = 30 * time.Second
-
-	// UnixPathMax is the macOS limit for Unix socket paths (from the Lima error
-	// message: "must be less than UNIX_PATH_MAX=104 characters").
+	// UnixPathMax is the macOS limit for Unix socket paths.
 	UnixPathMax = 104
 
-	// SSHSockSuffix is the fixed portion of Lima's SSH socket path after the
-	// instance directory: "/ssh.sock." followed by a 16-digit random suffix.
-	// Lima reports the full path as: <LIMA_HOME>/<name>/ssh.sock.<random>.
+	// SSHSockSuffix is the fixed portion of Lima's SSH socket path.
 	SSHSockSuffix = "/ssh.sock.1234567890123456"
-
-	// DefaultLimaHome is the directory Lima uses when LIMA_HOME is unset.
-	DefaultLimaHome = "~/.lima"
 
 	// SensitiveSplitN is the number of parts to return from SplitN when masking
 	// a sensitive key=value argument.
@@ -61,86 +45,6 @@ func UnsupportedLimactlVersionError(installed, minimum string) error {
 	return fmt.Errorf("%w: %q (need at least %q)", errUnsupportedLimactlVersion, installed, minimum)
 }
 
-// Arch enumerates the supported CPU architectures for `limactl create --arch`.
-type Arch string
-
-// Lima CPU architectures — limactl create --help: (x86_64, aarch64, riscv64, armv7l, s390x, ppc64le).
-const (
-	ArchX86_64  Arch = "x86_64"
-	ArchAARCH64 Arch = "aarch64"
-	ArchRISCV64 Arch = "riscv64"
-	ArchARMV7L  Arch = "armv7l"
-	ArchS390X   Arch = "s390x"
-	ArchPPC64LE Arch = "ppc64le"
-)
-
-// ContainerdMode enumerates the supported containerd modes for `limactl create --containerd`.
-type ContainerdMode string
-
-// Lima ContainerdModes — limactl create --help: (user, system, user+system, none).
-const (
-	ContainerdUser     ContainerdMode = "user"
-	ContainerdSystem   ContainerdMode = "system"
-	ContainerdUserPlus ContainerdMode = "user+system"
-	ContainerdNone     ContainerdMode = "none"
-)
-
-// MountType enumerates the supported mount types for `limactl create --mount-type`.
-type MountType string
-
-// Lima mount types — limatype.MountTypes (reverse-sshfs, 9p, virtiofs, wsl2).
-const (
-	MountTypeReverseSSHFS MountType = "reverse-sshfs"
-	MountType9P           MountType = "9p"
-	MountTypeVirtioFS     MountType = "virtiofs"
-	MountTypeWSL          MountType = "wsl2"
-)
-
-// NetworkMode enumerates network mode strings for `limactl create --network`.
-type NetworkMode string
-
-// Lima network mode strings — Network.Lima, Network.VZNAT (free-form, no validation).
-const (
-	NetworkVZNA    NetworkMode = "vzNAT"
-	NetworkShared  NetworkMode = "lima:shared"
-	NetworkBridged NetworkMode = "lima:bridged"
-	NetworkMACVLAN NetworkMode = "lima:macvlan"
-	NetworkUserV2  NetworkMode = "lima-user-v2"
-	NetworkUser    NetworkMode = "user"
-	NetworkSlirp   NetworkMode = "slirp4netns"
-	NetworkVZ      NetworkMode = "vz"
-)
-
-// InstanceType enumerates the supported virtual machine types for `limactl create --vm-type`.
-type InstanceType string
-
-// Lima instance types — limatype.VMTypes (qemu, vz, wsl2).
-const (
-	InstanceTypeQEMU InstanceType = "qemu"
-	InstanceTypeVZ   InstanceType = "vz"
-	InstanceTypeWSL2 InstanceType = "wsl2"
-)
-
-// DiskFormat enumerates disk formats for `limactl disk create --format`.
-type DiskFormat string
-
-// Lima disk formats — limactl disk create --format: switch validates "qcow2" and "raw".
-const (
-	DiskFormatQcow2 DiskFormat = "qcow2"
-	DiskFormatRaw   DiskFormat = "raw"
-)
-
-// NetworkCreateMode enumerates network modes for `limactl network create --mode`.
-type NetworkCreateMode string
-
-// Lima network create modes — networks.Modes (user-v2, host, shared, bridged).
-const (
-	NetworkModeCreateUserV2  NetworkCreateMode = "user-v2"
-	NetworkModeCreateHost    NetworkCreateMode = "host"
-	NetworkModeCreateShared  NetworkCreateMode = "shared"
-	NetworkModeCreateBridged NetworkCreateMode = "bridged"
-)
-
 // Ctl wraps the Limactl CLI so resources never build exec calls inline.
 type Ctl struct {
 	Path           string
@@ -150,6 +54,10 @@ type Ctl struct {
 	DefaultTimeout string
 	Mutex          *KeyedMutex
 	Router         *ConfigRouter
+	WaitDelay      time.Duration
+	MinVersion     string
+	MaxVersion     string
+	StartTimeout   time.Duration
 }
 
 // Run executes Limactl with the given arguments and returns stdout.
@@ -192,7 +100,7 @@ func (l Ctl) Run(ctx context.Context, args ...string) (string, error) {
 	// Prevent Lima from reading from a terminal, which would hang Terraform.
 	cmd.Stdin = nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.WaitDelay = LimactlWaitDelay
+	cmd.WaitDelay = l.WaitDelay
 
 	runErr := cmd.Run()
 	if runErr != nil {
@@ -220,29 +128,29 @@ func (l Ctl) CheckVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("determine Limactl version: %w", err)
 	}
 
-	minVer, err := version.NewVersion(MinLimactlVersion)
+	minVer, err := version.NewVersion(l.MinVersion)
 	if err != nil {
-		// coverage: MinLimactlVersion is a hardcoded valid semver string ("2.2.1").
+		// coverage: l.MinVersion is always a valid semver string from ServiceOptions.
 		// version.NewVersion never fails with this input — unreachable branch.
-		return "", fmt.Errorf("parse minimum version %q: %w", MinLimactlVersion, err)
+		return "", fmt.Errorf("parse minimum version %q: %w", l.MinVersion, err)
 	}
 
 	if installedVersion.LessThan(minVer) {
-		return "", UnsupportedLimactlVersionError(installedVersion.String(), MinLimactlVersion)
+		return "", UnsupportedLimactlVersionError(installedVersion.String(), l.MinVersion)
 	}
 
-	maxVer, err := version.NewVersion(MaxTestedLimactlVersion)
+	maxVer, err := version.NewVersion(l.MaxVersion)
 	if err != nil {
-		// coverage: MaxTestedLimactlVersion is a hardcoded valid semver string ("2.2.1").
+		// coverage: l.MaxVersion is always a valid semver string from ServiceOptions.
 		// version.NewVersion never fails with this input — unreachable branch.
-		return "", fmt.Errorf("parse max tested version %q: %w", MaxTestedLimactlVersion, err)
+		return "", fmt.Errorf("parse max tested version %q: %w", l.MaxVersion, err)
 	}
 
 	if installedVersion.GreaterThan(maxVer) {
 		warn := fmt.Sprintf(
 			"Limactl version %s exceeds the maximum tested version %s; "+
 				"compatibility is unverified",
-			installedVersion.Original(), MaxTestedLimactlVersion)
+			installedVersion.Original(), l.MaxVersion)
 
 		return warn, nil
 	}
@@ -353,9 +261,6 @@ func BuildCommandError(ctx context.Context, binary string, args []string, stdout
 		Cause:    runErr,
 	}
 }
-
-// MaxLines is the maximum number of stderr lines to include in error details.
-const MaxLines = 20
 
 // Lima logrus stderr format:
 //
@@ -526,10 +431,12 @@ func (e *CommandError) Message() string {
 // Details returns sanitised stderr suitable for embedding in a diagnostic,
 // capped so a runaway log cannot dominate the output.
 func (e *CommandError) Details() string {
+	const maxLines = 20
+
 	lines := SanitizeStderrLines(e.Stderr)
 
-	if len(lines) > MaxLines {
-		lines = lines[len(lines)-MaxLines:]
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
 	}
 
 	out := make([]string, 0, len(lines))
@@ -623,14 +530,7 @@ func SortedMap(entries map[string]string) []string {
 //
 // Lima only discovers this at create time and fails mid-apply; checking it up
 // front turns a confusing failure into an actionable plan-time error.
-//
-// An empty home defaults to Lima's default (~/.lima) rather than skipping the
-// check, so the common case is covered.
 func ValidateSocketPath(name, home string) error {
-	if home == "" {
-		home = DefaultLimaHome
-	}
-
 	// Expand ~ to the real home directory if present.
 	if strings.HasPrefix(home, "~") {
 		expanded, err := os.UserHomeDir()

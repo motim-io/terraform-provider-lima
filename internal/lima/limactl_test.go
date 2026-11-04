@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -501,15 +502,10 @@ func TestConsts(t *testing.T) {
 	}
 
 	for _, testCase := range []constant{
-		{"DefaultLimactlPath", lima.DefaultLimactlPath, limactl},
 		{"TtyFalseFlag", lima.TtyFalseFlag, "--tty=false"},
 		{"SubCommandCreate", lima.SubCommandCreate, cmdCreate},
 		{"UnixPathMax", strconv.Itoa(lima.UnixPathMax), "104"},
-		{"DefaultLimaHome", lima.DefaultLimaHome, "~/.lima"},
 		{"SensitiveSplitN", strconv.Itoa(lima.SensitiveSplitN), "2"},
-		{"LimactlWaitDelay", lima.LimactlWaitDelay.String(), "30s"},
-		{"MinLimactlVersion", lima.MinLimactlVersion, testMinVersion},
-		{"MaxTestedLimactlVersion", lima.MaxTestedLimactlVersion, testMinVersion},
 	} {
 		if testCase.got != testCase.want {
 			t.Errorf("%s = %q, want %q", testCase.name, testCase.got, testCase.want)
@@ -725,6 +721,10 @@ func TestCtlSortedEnvironment(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 	}
 
 	// sortedMap must produce deterministic output regardless of Go map
@@ -800,6 +800,10 @@ func TestCtlRunVersion(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -847,6 +851,10 @@ func TestCtlRunInfo(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -890,6 +898,10 @@ fi
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -918,6 +930,10 @@ func TestCtlRunInvalidCommand(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -946,6 +962,10 @@ func TestCtlRunBinaryNotFound(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -973,6 +993,10 @@ func TestCtlRunWithHome(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1001,6 +1025,10 @@ func TestCtlRunRelativePath(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1038,6 +1066,10 @@ fi
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1081,6 +1113,10 @@ func TestCtlVersionError(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1107,6 +1143,10 @@ func TestCtlVersion(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1134,6 +1174,10 @@ func TestCtlCheckVersion(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1161,6 +1205,10 @@ func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1188,6 +1236,10 @@ func TestCtlCheckVersion_AboveMaximum(t *testing.T) {
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 
@@ -1228,6 +1280,10 @@ fi
 		DefaultTimeout: "1m",
 		Mutex:          lima.NewKeyedMutex(),
 		Router:         nil,
+		WaitDelay:      30 * time.Second,
+		MinVersion:     testMinVersion,
+		MaxVersion:     testMinVersion,
+		StartTimeout:   5 * time.Minute,
 		Environment:    nil,
 	}
 

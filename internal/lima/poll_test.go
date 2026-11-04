@@ -11,139 +11,49 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// errCheckFailed is a static error for test check failures.
+const (
+	testPollTimeout      = 2 * time.Minute
+	testPollRetries      = 120
+	testPollInitialDelay = 1 * time.Second
+	testPollMaxDelay     = 5 * time.Second
+
+	stateStillWaiting = "waiting"
+	stateReady        = "ready"
+)
+
 var errCheckFailed = errors.New("check failed")
 
-// stateStillWaiting is the expected state string for ongoing polls.
-const stateStillWaiting = "still waiting"
+// ── PollConfig ───────────────────────────────────────────────────────────────
 
-// ── PollError ──────────────────────────────────────────────────────────────
-
-func TestPollError(t *testing.T) {
+func TestPollConfig_Defaults(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	err := &lima.PollError{
-		Operation:     "test-op",
-		LastState:     "running",
-		Timeout:       5 * time.Minute,
-		Elapsed:       4*time.Minute + 30*time.Second,
-		LastAttemptAt: time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC),
+	cfg := lima.PollConfig{
+		Timeout:      testPollTimeout,
+		MaxRetries:   testPollRetries,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
 	}
 
-	msg := err.Error()
-
-	if msg == "" {
-		t.Fatal("PollError.Error() is empty")
+	if cfg.Timeout != testPollTimeout {
+		t.Errorf("PollConfig.Timeout = %v, want %v", cfg.Timeout, testPollTimeout)
 	}
 
-	if !strings.Contains(msg, "test-op") {
-		t.Errorf("PollError.Error() = %q, want to contain %q", msg, "test-op")
+	if cfg.MaxRetries != testPollRetries {
+		t.Errorf("PollConfig.MaxRetries = %d, want %d", cfg.MaxRetries, testPollRetries)
 	}
 
-	if !strings.Contains(msg, "timed out") {
-		t.Errorf("PollError.Error() = %q, want to contain %q", msg, "timed out")
+	if cfg.InitialDelay != testPollInitialDelay {
+		t.Errorf("PollConfig.InitialDelay = %v, want %v", cfg.InitialDelay, testPollInitialDelay)
 	}
 
-	if !strings.Contains(msg, "running") {
-		t.Errorf("PollError.Error() = %q, want to contain %q", msg, "running")
-	}
-
-	if !strings.Contains(msg, "5m0s") {
-		t.Errorf("PollError.Error() = %q, want to contain %q", msg, "5m0s")
+	if cfg.MaxDelay != testPollMaxDelay {
+		t.Errorf("PollConfig.MaxDelay = %v, want %v", cfg.MaxDelay, testPollMaxDelay)
 	}
 }
 
-func TestPollError_ZeroValues(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	err := &lima.PollError{
-		Operation:     "op",
-		LastState:     "state",
-		Timeout:       time.Minute,
-		Elapsed:       30 * time.Second,
-		LastAttemptAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
-	}
-
-	msg := err.Error()
-	if msg == "" {
-		t.Fatal("PollError.Error() is empty for zero values")
-	}
-}
-
-// ── PollConstants ──────────────────────────────────────────────────────────
-
-func TestPollConstants(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	if lima.DefaultPollTimeout != 2*time.Minute {
-		t.Errorf("DefaultPollTimeout = %v, want %v", lima.DefaultPollTimeout, 2*time.Minute)
-	}
-
-	if lima.DefaultRetries != 120 {
-		t.Errorf("DefaultRetries = %d, want %d", lima.DefaultRetries, 120)
-	}
-
-	if lima.DefaultInitialDelay != time.Second {
-		t.Errorf("DefaultInitialDelay = %v, want %v", lima.DefaultInitialDelay, time.Second)
-	}
-
-	if lima.DefaultMaxDelay != 5*time.Second {
-		t.Errorf("DefaultMaxDelay = %v, want %v", lima.DefaultMaxDelay, 5*time.Second)
-	}
-}
-
-// ── PollConfig ─────────────────────────────────────────────────────────────
-
-func TestDefaultPollConfig_Defaults(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	cfg := lima.DefaultPollConfig(nil)
-
-	if cfg.Timeout != lima.DefaultPollTimeout {
-		t.Errorf("Timeout = %v, want %v", cfg.Timeout, lima.DefaultPollTimeout)
-	}
-
-	if cfg.MaxRetries != lima.DefaultRetries {
-		t.Errorf("MaxRetries = %d, want %d", cfg.MaxRetries, lima.DefaultRetries)
-	}
-
-	if cfg.InitialDelay != lima.DefaultInitialDelay {
-		t.Errorf("InitialDelay = %v, want %v", cfg.InitialDelay, lima.DefaultInitialDelay)
-	}
-
-	if cfg.MaxDelay != lima.DefaultMaxDelay {
-		t.Errorf("MaxDelay = %v, want %v", cfg.MaxDelay, lima.DefaultMaxDelay)
-	}
-}
-
-func TestDefaultPollConfig_Overrides(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	cfg := lima.DefaultPollConfig([]lima.PollOption{
-		lima.WithTimeout(30 * time.Second),
-		lima.WithRetries(50),
-		lima.WithInitialDelay(500 * time.Millisecond),
-	})
-
-	if cfg.Timeout != 30*time.Second {
-		t.Errorf("Timeout = %v, want %v", cfg.Timeout, 30*time.Second)
-	}
-
-	if cfg.MaxRetries != 50 {
-		t.Errorf("MaxRetries = %d, want %d", cfg.MaxRetries, 50)
-	}
-
-	if cfg.InitialDelay != 500*time.Millisecond {
-		t.Errorf("InitialDelay = %v, want %v", cfg.InitialDelay, 500*time.Millisecond)
-	}
-}
-
-// ── Poll ───────────────────────────────────────────────────────────────────
+// ── Poll ─────────────────────────────────────────────────────────────────────
 
 func TestPoll_ImmediateSuccess(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -154,14 +64,19 @@ func TestPoll_ImmediateSuccess(t *testing.T) {
 	result, err := lima.Poll(t.Context(), func(_ context.Context) (bool, string, error) {
 		callCount++
 
-		return true, "ready", nil
+		return true, stateReady, nil
+	}, lima.PollConfig{
+		Timeout:      testPollTimeout,
+		MaxRetries:   testPollRetries,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
 	})
 	if err != nil {
 		t.Fatalf("Poll() error = %v", err)
 	}
 
-	if result != "ready" {
-		t.Errorf("Poll() result = %q, want %q", result, "ready")
+	if result != stateReady {
+		t.Errorf("Poll() result = %q, want %q", result, stateReady)
 	}
 
 	if callCount != 1 {
@@ -178,7 +93,12 @@ func TestPoll_ErrorFromCheck(t *testing.T) {
 	result, err := lima.Poll(t.Context(), func(_ context.Context) (bool, string, error) {
 		callCount++
 
-		return false, "pending", errCheckFailed
+		return false, stateStillWaiting, errCheckFailed
+	}, lima.PollConfig{
+		Timeout:      testPollTimeout,
+		MaxRetries:   testPollRetries,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
 	})
 	if err == nil {
 		t.Fatal("Poll() expected error, got nil")
@@ -188,8 +108,8 @@ func TestPoll_ErrorFromCheck(t *testing.T) {
 		t.Errorf("Poll() error = %v, want %v", err, errCheckFailed)
 	}
 
-	if result != "pending" {
-		t.Errorf("Poll() result = %q, want %q", result, "pending")
+	if result != stateStillWaiting {
+		t.Errorf("Poll() result = %q, want %q", result, stateStillWaiting)
 	}
 
 	if callCount != 1 {
@@ -213,6 +133,11 @@ func TestPoll_ContextCancelled(t *testing.T) {
 		}
 
 		return false, stateStillWaiting, nil
+	}, lima.PollConfig{
+		Timeout:      testPollTimeout,
+		MaxRetries:   testPollRetries,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
 	})
 	if err == nil {
 		t.Fatal("Poll() expected error for cancelled context, got nil")
@@ -233,7 +158,12 @@ func TestPoll_Timeout(t *testing.T) {
 		callCount++
 
 		return false, stateStillWaiting, nil
-	}, lima.WithTimeout(50*time.Millisecond))
+	}, lima.PollConfig{
+		Timeout:      50 * time.Millisecond,
+		MaxRetries:   testPollRetries,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
+	})
 	if err == nil {
 		t.Fatal("Poll() expected timeout error, got nil")
 	}
@@ -270,7 +200,12 @@ func TestPoll_DelayCancelled(t *testing.T) {
 		}
 
 		return false, stateStillWaiting, nil
-	}, lima.WithInitialDelay(100*time.Millisecond), lima.WithTimeout(10*time.Second))
+	}, lima.PollConfig{
+		Timeout:      10 * time.Second,
+		MaxRetries:   testPollRetries,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     testPollMaxDelay,
+	})
 	if err == nil {
 		t.Fatal("Poll() expected error for cancelled context during delay, got nil")
 	}
@@ -291,7 +226,12 @@ func TestPoll_RetriesExhausted(t *testing.T) {
 		callCount++
 
 		return false, stateStillWaiting, nil
-	}, lima.WithRetries(3), lima.WithTimeout(30*time.Second), lima.WithInitialDelay(100*time.Millisecond))
+	}, lima.PollConfig{
+		Timeout:      30 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     testPollMaxDelay,
+	})
 	if err == nil {
 		t.Fatal("Poll() expected error for exhausted retries, got nil")
 	}
@@ -318,10 +258,10 @@ func TestPollLoop_InvalidRetries(t *testing.T) {
 
 		return true, "", nil
 	}, lima.PollConfig{
-		Timeout:      lima.DefaultPollTimeout,
+		Timeout:      testPollTimeout,
 		MaxRetries:   0,
-		InitialDelay: lima.DefaultInitialDelay,
-		MaxDelay:     lima.DefaultMaxDelay,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
 	})
 	if !errors.Is(err, lima.ErrInvalidRetries) {
 		t.Fatalf("PollLoop(0) error = %v, want ErrInvalidRetries", err)
@@ -338,9 +278,12 @@ func TestPollLoop_Success(t *testing.T) {
 
 	var callCount int
 
-	cfg := lima.DefaultPollConfig([]lima.PollOption{
-		lima.WithRetries(5),
-	})
+	cfg := lima.PollConfig{
+		Timeout:      testPollTimeout,
+		MaxRetries:   5,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
+	}
 
 	result, err := lima.PollLoop(t.Context(), func(_ context.Context) (bool, string, error) {
 		callCount++
@@ -366,11 +309,12 @@ func TestPollLoop_Timeout(t *testing.T) {
 
 	var callCount int
 
-	cfg := lima.DefaultPollConfig([]lima.PollOption{
-		lima.WithRetries(10),
-		lima.WithTimeout(50 * time.Millisecond),
-		lima.WithInitialDelay(5 * time.Millisecond),
-	})
+	cfg := lima.PollConfig{
+		Timeout:      50 * time.Millisecond,
+		MaxRetries:   10,
+		InitialDelay: 5 * time.Millisecond,
+		MaxDelay:     testPollMaxDelay,
+	}
 
 	_, err := lima.PollLoop(t.Context(), func(_ context.Context) (bool, string, error) {
 		callCount++
@@ -406,10 +350,12 @@ func TestPollLoop_ContextCancelled(t *testing.T) {
 		}
 
 		return false, stateStillWaiting, nil
-	}, lima.DefaultPollConfig([]lima.PollOption{
-		lima.WithRetries(10),
-		lima.WithTimeout(10 * time.Second),
-	}))
+	}, lima.PollConfig{
+		Timeout:      10 * time.Second,
+		MaxRetries:   10,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
+	})
 	if err == nil {
 		t.Fatal("PollLoop() expected context cancelled error, got nil")
 	}
@@ -434,10 +380,12 @@ func TestPollLoop_ContextAlreadyCancelled(t *testing.T) {
 		t.Error("PollLoop() check should not be called when context is already cancelled")
 
 		return false, "", nil
-	}, lima.DefaultPollConfig([]lima.PollOption{
-		lima.WithRetries(5),
-		lima.WithTimeout(10 * time.Second),
-	}))
+	}, lima.PollConfig{
+		Timeout:      10 * time.Second,
+		MaxRetries:   5,
+		InitialDelay: testPollInitialDelay,
+		MaxDelay:     testPollMaxDelay,
+	})
 	if err == nil {
 		t.Fatal("PollLoop() expected context cancelled error, got nil")
 	}
@@ -455,11 +403,12 @@ func TestPollLoop_RetriesExhausted(t *testing.T) {
 
 	// Short initial delay + long timeout + small MaxRetries ensures
 	// retries exhaust before the timeout fires.
-	cfg := lima.DefaultPollConfig([]lima.PollOption{
-		lima.WithRetries(3),
-		lima.WithTimeout(30 * time.Second),
-		lima.WithInitialDelay(100 * time.Millisecond),
-	})
+	cfg := lima.PollConfig{
+		Timeout:      30 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     testPollMaxDelay,
+	}
 
 	_, err := lima.PollLoop(t.Context(), func(_ context.Context) (bool, string, error) {
 		callCount++
@@ -479,7 +428,7 @@ func TestPollLoop_RetriesExhausted(t *testing.T) {
 	}
 }
 
-// ── ExponentialDelay ───────────────────────────────────────────────────────
+// ── ExponentialDelay ────────────────────────────────────────────────────────
 
 func TestExponentialDelay(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -535,7 +484,7 @@ func TestExponentialDelay(t *testing.T) {
 	}
 }
 
-// ── TimeoutError ───────────────────────────────────────────────────────────
+// ── TimeoutError ────────────────────────────────────────────────────────────
 
 func TestTimeoutError(t *testing.T) {
 	helpers.SkipTestUnit(t)

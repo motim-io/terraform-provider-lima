@@ -284,7 +284,7 @@ func TestAwaitSharedSetup(t *testing.T) {
 	var lockMux sync.Mutex
 
 	// Run two AwaitSharedSetup calls sequentially.
-	err := lima.AwaitSharedSetup(mutex, "inst1", func() error {
+	err := lima.AwaitSharedSetup(mutex, "_home", "inst1", func() error {
 		lockMux.Lock()
 
 		order = append(order, "inst1-start")
@@ -305,7 +305,7 @@ func TestAwaitSharedSetup(t *testing.T) {
 		t.Fatalf("AwaitSharedSetup() error = %v", err)
 	}
 
-	err = lima.AwaitSharedSetup(mutex, "inst2", func() error {
+	err = lima.AwaitSharedSetup(mutex, "_home", "inst2", func() error {
 		lockMux.Lock()
 
 		order = append(order, "inst2-start")
@@ -335,7 +335,7 @@ func TestAwaitSharedSetup_Error(t *testing.T) {
 
 	mutex := lima.NewKeyedMutex()
 
-	err := lima.AwaitSharedSetup(mutex, "inst1", func() error {
+	err := lima.AwaitSharedSetup(mutex, "_home", "inst1", func() error {
 		return errTestFail
 	})
 	if !errors.Is(err, errTestFail) {
