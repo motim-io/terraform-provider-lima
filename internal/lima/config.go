@@ -11,77 +11,10 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
-
-// YAML is the interface for YAML serialization operations.
-// It abstracts the underlying library so tests can inject mocks.
-type YAML interface {
-	Marshal(v any) ([]byte, error)
-	Unmarshal(data []byte, v any) error
-	MarshalWithOptions(v any, opts ...any) ([]byte, error)
-}
-
-// GoYAML wraps goccy/go-yaml for dependency injection.
-type GoYAML struct{}
-
-// Marshal serializes a value to YAML bytes.
-func (g GoYAML) Marshal(value any) ([]byte, error) {
-	data, err := yaml.Marshal(value)
-	if err != nil {
-		// coverage: yaml.Marshal never fails with valid Go structs —
-		// unreachable branch.
-		return nil, fmt.Errorf("marshal to YAML: %w", err)
-	}
-
-	return data, nil
-}
-
-// Unmarshal decodes YAML bytes into a value.
-func (g GoYAML) Unmarshal(data []byte, v any) error {
-	err := yaml.Unmarshal(data, v)
-	if err != nil {
-		return fmt.Errorf("unmarshal YAML: %w", err)
-	}
-
-	return nil
-}
-
-// MarshalWithOptions serializes a value to YAML bytes with options.
-func (g GoYAML) MarshalWithOptions(value any, opts ...any) ([]byte, error) {
-	yamlOpts := make([]yaml.EncodeOption, len(opts))
-	for idx, opt := range opts {
-		// coverage: opt.(yaml.EncodeOption) fails only with invalid caller args —
-		// all real callers pass valid yaml.EncodeOption values.
-		yamlOpts[idx], _ = opt.(yaml.EncodeOption)
-	}
-
-	data, err := yaml.MarshalWithOptions(value, yamlOpts...)
-	if err != nil {
-		// coverage: yaml.MarshalWithOptions never fails with valid Go structs —
-		// unreachable branch.
-		return nil, fmt.Errorf("marshal YAML with options: %w", err)
-	}
-
-	return data, nil
-}
-
-// ConfigRouterOption configures a ConfigRouter.
-type ConfigRouterOption interface {
-	apply(router *ConfigRouter)
-}
-
-// yamlOption is a ConfigRouterOption that sets the YAML implementation.
-type yamlOption struct{ y YAML }
-
-func (o yamlOption) apply(configRouter *ConfigRouter) {
-	configRouter.yaml = o.y
-}
-
-// WithYAML sets the YAML implementation on a ConfigRouter.
-// Use in tests to inject mocks: NewConfigRouter(nil, WithYAML(&mockYAML{})).
-func WithYAML(y YAML) yamlOption {
-	return yamlOption{y: y}
-}
 
 // ConfigRouter is the single public entry point for Lima configuration generation.
 //
@@ -89,15 +22,16 @@ func WithYAML(y YAML) yamlOption {
 // validates the result, and returns the final YAML with any CLI flags needed.
 type ConfigRouter struct {
 	client TemplateClient
-	yaml   YAML
+	yaml   interfaces.YAML
+	indent int
 }
 
 // ConfigOptions holds configuration for the ConfigRouter.
 type ConfigOptions struct {
 	// Client resolves Lima templates. Pass nil for raw config only.
 	Client TemplateClient
-	// YAML serializes/deserializes YAML. Defaults to GoYAML{}.
-	YAML YAML
+	// YAML serializes/deserializes YAML. Defaults to abi.GoYAML{}.
+	YAML interfaces.YAML
 	// Indent is the number of spaces for YAML indentation.
 	Indent int
 }
@@ -163,20 +97,25 @@ type InstanceConfig struct {
 	Plain bool
 }
 
-// NewConfigRouter creates a ConfigRouter that uses the given client for
-// template resolution. Pass nil to skip template resolution (raw config only).
-// Optional ConfigRouterOptions can be passed to customize behavior (e.g. WithYAML for testing).
-func NewConfigRouter(client TemplateClient, opts ...ConfigRouterOption) *ConfigRouter {
-	configRouter := &ConfigRouter{
-		client: client,
-		yaml:   GoYAML{}, // production default
+// NewConfigRouter creates a ConfigRouter from ConfigOptions.
+// Pass nil Client to skip template resolution (raw config only).
+// Defaults: abi.GoYAML{} for YAML, indent 2.
+func NewConfigRouter(opts ConfigOptions) *ConfigRouter {
+	yaml := opts.YAML
+	if yaml == nil {
+		yaml = abi.GoYAML{}
 	}
 
-	for _, opt := range opts {
-		opt.apply(configRouter)
+	indent := opts.Indent
+	if indent == 0 {
+		indent = 2
 	}
 
-	return configRouter
+	return &ConfigRouter{
+		client: opts.Client,
+		yaml:   yaml,
+		indent: indent,
+	}
 }
 
 // Resolve produces the final Lima configuration from typed input.
@@ -603,12 +542,10 @@ func DeepCopy(input any) any {
 
 // MarshalDeterministic serialises a tree with sorted keys at every level.
 func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
-	const indentSize = 2
-
 	ordered := ToOrdered(doc)
 
 	result, err := router.yaml.MarshalWithOptions(ordered,
-		yaml.Indent(indentSize),
+		yaml.Indent(router.indent),
 		yaml.UseLiteralStyleIfMultiline(true),
 	)
 	if err != nil {

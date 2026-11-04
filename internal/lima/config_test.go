@@ -68,7 +68,7 @@ func TestResolve_TemplateOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(&mockTemplateClient{})
+	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.CPUs = 4
@@ -92,7 +92,7 @@ func TestResolve_ConfigOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Config = "cpus: 8\nmemory: 8GiB"
 
@@ -110,7 +110,7 @@ func TestResolve_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(&mockTemplateClient{})
+	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -130,7 +130,7 @@ func TestResolve_TypedOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.CPUs = 8
 	cfg.Memory = "8GiB"
@@ -161,7 +161,7 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(&mockTemplateClient{})
+	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.AdditionalDisks = []lima.AdditionalDisk{
@@ -183,7 +183,7 @@ func TestResolve_BuildFlags(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 	cfg.Protected = true
@@ -204,7 +204,7 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -222,7 +222,7 @@ func TestResolve_EmptyConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 
 	_, err := router.Resolve(context.Background(), cfg)
@@ -239,7 +239,7 @@ func TestResolve_InvalidConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Config = "invalid: [yaml: {{"
 
@@ -261,7 +261,7 @@ func TestResolve_LocalTemplate(t *testing.T) {
 		t.Fatalf("failed to write template: %v", err)
 	}
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Template = templatePath
 
@@ -293,7 +293,7 @@ func TestResolve_LocalTemplate_NoReadPermission(t *testing.T) {
 		t.Fatalf("failed to chmod: %v", err)
 	}
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Template = templatePath
 
@@ -307,7 +307,7 @@ func TestResolve_LocalTemplateNotFound(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Template = "/nonexistent/path/to/template.yaml"
 
@@ -570,7 +570,7 @@ func TestResolveBase_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 
 	doc, err := router.ResolveBase(context.Background(), cfg)
@@ -587,7 +587,7 @@ func TestResolveBase_Template(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(&mockTemplateClient{})
+	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -605,7 +605,7 @@ func TestResolveBase_Config(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Config = "cpus: 4\nmemory: 8GiB"
 
@@ -623,7 +623,7 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(&mockTemplateClient{})
+	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -1288,7 +1288,7 @@ func TestValidateInput_LocalTemplateNoClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Template = "/local/path/template.yaml"
 
@@ -1302,7 +1302,7 @@ func TestValidateInput_LimaTemplateNoClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 	cfg.Template = "template:ubuntu"
 
@@ -1320,7 +1320,7 @@ func TestValidateInput_NoTemplate(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 
 	err := router.ValidateInput(cfg)
@@ -1397,7 +1397,7 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 	t.Parallel()
 
 	client := &mockTemplateClientNoImages{}
-	router := lima.NewConfigRouter(client)
+	router := lima.NewConfigRouter(lima.ConfigOptions{Client: client}
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -1615,7 +1615,7 @@ func TestFilterZeroValues(t *testing.T) {
 
 // testRouter returns a ConfigRouter with the default YAML implementation.
 func testRouter() *lima.ConfigRouter {
-	return lima.NewConfigRouter(nil)
+	return lima.NewConfigRouter(lima.ConfigOptions{})
 }
 
 // ── mockYAML ─────────────────────────────────────────────────────────
@@ -1799,7 +1799,7 @@ func TestResolve_ErrEmptyConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil)
+	router := lima.NewConfigRouter(lima.ConfigOptions{})
 	cfg := makeTestConfig()
 
 	_, err := router.Resolve(context.Background(), cfg)
