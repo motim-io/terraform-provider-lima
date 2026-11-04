@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
@@ -41,6 +42,11 @@ const (
 	testWritableKey    = "writable"
 )
 
+// defaultRouterOptions returns ConfigRouterOptions with default YAML implementation.
+func defaultRouterOptions() lima.ConfigRouterOptions {
+	return lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2}
+}
+
 // makeTestConfig returns a fully initialized InstanceConfig for tests.
 // Override specific fields as needed: makeTestConfig().CPUs = 8.
 func makeTestConfig() lima.InstanceConfig {
@@ -68,7 +74,7 @@ func TestResolve_TemplateOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.CPUs = 4
@@ -92,7 +98,7 @@ func TestResolve_ConfigOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Config = "cpus: 8\nmemory: 8GiB"
 
@@ -110,7 +116,7 @@ func TestResolve_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -130,7 +136,7 @@ func TestResolve_TypedOnly(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.CPUs = 8
 	cfg.Memory = "8GiB"
@@ -161,7 +167,7 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.AdditionalDisks = []lima.AdditionalDisk{
@@ -183,7 +189,7 @@ func TestResolve_BuildFlags(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 	cfg.Protected = true
@@ -204,7 +210,7 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -222,7 +228,7 @@ func TestResolve_EmptyConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 
 	_, err := router.Resolve(context.Background(), cfg)
@@ -239,7 +245,7 @@ func TestResolve_InvalidConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Config = "invalid: [yaml: {{"
 
@@ -261,7 +267,7 @@ func TestResolve_LocalTemplate(t *testing.T) {
 		t.Fatalf("failed to write template: %v", err)
 	}
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Template = templatePath
 
@@ -293,7 +299,7 @@ func TestResolve_LocalTemplate_NoReadPermission(t *testing.T) {
 		t.Fatalf("failed to chmod: %v", err)
 	}
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Template = templatePath
 
@@ -307,7 +313,7 @@ func TestResolve_LocalTemplateNotFound(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Template = "/nonexistent/path/to/template.yaml"
 
@@ -570,7 +576,7 @@ func TestResolveBase_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 
 	doc, err := router.ResolveBase(context.Background(), cfg)
@@ -587,7 +593,7 @@ func TestResolveBase_Template(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -605,7 +611,7 @@ func TestResolveBase_Config(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Config = "cpus: 4\nmemory: 8GiB"
 
@@ -623,7 +629,7 @@ func TestResolveBase_TemplateAndConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{Client: &mockTemplateClient{}}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.Config = "cpus: 16"
@@ -1288,7 +1294,7 @@ func TestValidateInput_LocalTemplateNoClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Template = "/local/path/template.yaml"
 
@@ -1302,7 +1308,7 @@ func TestValidateInput_LimaTemplateNoClient(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Template = "template:ubuntu"
 
@@ -1320,7 +1326,7 @@ func TestValidateInput_NoTemplate(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 
 	err := router.ValidateInput(cfg)
@@ -1397,7 +1403,7 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 	t.Parallel()
 
 	client := &mockTemplateClientNoImages{}
-	router := lima.NewConfigRouter(lima.ConfigOptions{Client: client}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2, Client: client})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -1449,7 +1455,11 @@ func TestResolveLimaTemplate_ClientError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(&mockTemplateClientError{})
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:   &abi.GoYAML{},
+		Indent: 2,
+		Client: &mockTemplateClientError{},
+	})
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 
@@ -1615,7 +1625,7 @@ func TestFilterZeroValues(t *testing.T) {
 
 // testRouter returns a ConfigRouter with the default YAML implementation.
 func testRouter() *lima.ConfigRouter {
-	return lima.NewConfigRouter(lima.ConfigOptions{})
+	return lima.NewConfigRouter(defaultRouterOptions())
 }
 
 // ── mockYAML ─────────────────────────────────────────────────────────
@@ -1631,7 +1641,7 @@ func (m *mockYAML) Marshal(v any) ([]byte, error) {
 		return nil, m.marshalErr
 	}
 
-	data, err := lima.GoYAML{}.Marshal(v)
+	data, err := abi.GoYAML{}.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("marshal delegate: %w", err)
 	}
@@ -1644,7 +1654,7 @@ func (m *mockYAML) Unmarshal(data []byte, v any) error {
 		return m.unmarshalErr
 	}
 
-	err := lima.GoYAML{}.Unmarshal(data, v)
+	err := abi.GoYAML{}.Unmarshal(data, v)
 	if err != nil {
 		return fmt.Errorf("unmarshal delegate: %w", err)
 	}
@@ -1657,7 +1667,7 @@ func (m *mockYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
 		return nil, m.marshalWithOptionsErr
 	}
 
-	result, err := lima.GoYAML{}.MarshalWithOptions(v, opts...)
+	result, err := abi.GoYAML{}.MarshalWithOptions(v, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("marshal options delegate: %w", err)
 	}
@@ -1665,15 +1675,21 @@ func (m *mockYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
 	return result, nil
 }
 
+func (m *mockYAML) Indent(n int) any { return abi.GoYAML{}.Indent(n) }
+func (m *mockYAML) UseLiteralStyleIfMultiline(v bool) any {
+	return abi.GoYAML{}.UseLiteralStyleIfMultiline(v)
+}
+func (m *mockYAML) ToMapSlice(m2 map[string]any) any { return abi.GoYAML{}.ToMapSlice(m2) }
+
 func TestToTypedTree_MarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            errMockMarshal,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: nil,
-	}))
+	}})
 
 	cfg := makeTestConfig()
 	cfg.CPUs = 4
@@ -1692,11 +1708,11 @@ func TestToTypedTree_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            nil,
 		unmarshalErr:          errMockUnmarshal,
 		marshalWithOptionsErr: nil,
-	}))
+	}})
 
 	cfg := makeTestConfig()
 	cfg.CPUs = 4
@@ -1715,11 +1731,11 @@ func TestApplyOverrides_MarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            errMockMarshal,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: nil,
-	}))
+	}})
 	doc := map[string]any{testCPUsKey: 4}
 
 	cfg := makeTestConfig()
@@ -1739,11 +1755,11 @@ func TestMarshalDeterministic_Error(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            nil,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: errMockMarshalOpts,
-	}))
+	}})
 
 	_, err := router.MarshalDeterministic(map[string]any{testCPUsKey: 4})
 	if err == nil {
@@ -1759,11 +1775,11 @@ func TestParseMapping_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            nil,
 		unmarshalErr:          errMockUnmarshal,
 		marshalWithOptionsErr: nil,
-	}))
+	}})
 
 	_, err := router.ParseMapping(testConfigCPUs, "config")
 	if err == nil {
@@ -1779,11 +1795,11 @@ func TestValidateYAML_UnmarshalError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            nil,
 		unmarshalErr:          errMockUnmarshal,
 		marshalWithOptionsErr: nil,
-	}))
+	}})
 
 	err := router.ValidateYAML([]byte(testConfigCPUs))
 	if err == nil {
@@ -1799,7 +1815,7 @@ func TestResolve_ErrEmptyConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigOptions{})
+	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 
 	_, err := router.Resolve(context.Background(), cfg)
@@ -1816,11 +1832,11 @@ func TestResolve_ApplyOverridesError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            errMockMarshal,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: nil,
-	}))
+	}})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
@@ -1838,11 +1854,11 @@ func TestResolve_MarshalDeterministicError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(&mockYAML{
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
 		marshalErr:            nil,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: errMockMarshalOpts,
-	}))
+	}})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
@@ -1874,11 +1890,11 @@ func TestResolve_ValidateYAMLError(t *testing.T) {
 				return errMockValidate
 			}
 
-			return lima.GoYAML{}.Unmarshal(data, output)
+			return abi.GoYAML{}.Unmarshal(data, output)
 		},
 	}
 
-	router := lima.NewConfigRouter(nil, lima.WithYAML(failingUnmarshal))
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingUnmarshal})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
@@ -1898,7 +1914,7 @@ type statefulYAML struct {
 }
 
 func (s *statefulYAML) Marshal(v any) ([]byte, error) {
-	data, err := lima.GoYAML{}.Marshal(v)
+	data, err := abi.GoYAML{}.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("marshal delegate: %w", err)
 	}
@@ -1911,7 +1927,7 @@ func (s *statefulYAML) Unmarshal(data []byte, v any) error {
 		return s.unmarshalFn(data, v)
 	}
 
-	err := lima.GoYAML{}.Unmarshal(data, v)
+	err := abi.GoYAML{}.Unmarshal(data, v)
 	if err != nil {
 		return fmt.Errorf("unmarshal delegate: %w", err)
 	}
@@ -1920,13 +1936,19 @@ func (s *statefulYAML) Unmarshal(data []byte, v any) error {
 }
 
 func (s *statefulYAML) MarshalWithOptions(v any, opts ...any) ([]byte, error) {
-	result, err := lima.GoYAML{}.MarshalWithOptions(v, opts...)
+	result, err := abi.GoYAML{}.MarshalWithOptions(v, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("marshal options delegate: %w", err)
 	}
 
 	return result, nil
 }
+
+func (s *statefulYAML) Indent(n int) any { return abi.GoYAML{}.Indent(n) }
+func (s *statefulYAML) UseLiteralStyleIfMultiline(v bool) any {
+	return abi.GoYAML{}.UseLiteralStyleIfMultiline(v)
+}
+func (s *statefulYAML) ToMapSlice(m2 map[string]any) any { return abi.GoYAML{}.ToMapSlice(m2) }
 
 func equalAny(actual, expected any) bool {
 	if isMap(actual) && isMap(expected) {

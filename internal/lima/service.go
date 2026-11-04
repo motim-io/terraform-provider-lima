@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-version"
+
+	"github.com/motim/terraform-provider-lima/internal/abi"
 )
 
 const (
@@ -35,6 +37,9 @@ const (
 
 	// DefaultMaxPollOptions is the maximum number of poll options the Service can set.
 	DefaultMaxPollOptions = 3
+
+	// DefaultYAMLIndent is the default indentation for YAML output.
+	DefaultYAMLIndent = 2
 
 	// DefaultLimactlPath is the default Lima binary name.
 	DefaultLimactlPath = "limactl"
@@ -140,6 +145,12 @@ func NewDefaultService() *Service {
 		SharedSetupKey:          SharedSetupKey,
 	}
 
+	router := NewConfigRouter(ConfigRouterOptions{
+		Client: nil,
+		YAML:   abi.GoYAML{},
+		Indent: DefaultYAMLIndent,
+	})
+
 	return NewService(
 		&Ctl{
 			Path:           opts.LimactlPath,
@@ -154,7 +165,7 @@ func NewDefaultService() *Service {
 			MaxVersion:     opts.MaxTestedLimactlVersion,
 			StartTimeout:   opts.StartTimeout,
 		},
-		nil,
+		router,
 		NewKeyedMutex(),
 		nil,
 		opts,

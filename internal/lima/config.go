@@ -7,12 +7,8 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"sort"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
-	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
@@ -21,13 +17,13 @@ import (
 // It resolves a template (or raw config), merges typed fields, applies overrides,
 // validates the result, and returns the final YAML with any CLI flags needed.
 type ConfigRouter struct {
-	client TemplateClient
-	yaml   interfaces.YAML
-	indent int
+	Opts ConfigRouterOptions
 }
 
-// ConfigOptions holds configuration for the ConfigRouter.
-type ConfigOptions struct {
+// ConfigRouterOptions holds configuration for the ConfigRouter.
+//
+//exhaustruct:optional
+type ConfigRouterOptions struct {
 	// Client resolves Lima templates. Pass nil for raw config only.
 	Client TemplateClient
 	// YAML serializes/deserializes YAML. Defaults to abi.GoYAML{}.
@@ -97,24 +93,11 @@ type InstanceConfig struct {
 	Plain bool
 }
 
-// NewConfigRouter creates a ConfigRouter from ConfigOptions.
+// NewConfigRouter creates a ConfigRouter from ConfigRouterOptions.
 // Pass nil Client to skip template resolution (raw config only).
-// Defaults: abi.GoYAML{} for YAML, indent 2.
-func NewConfigRouter(opts ConfigOptions) *ConfigRouter {
-	yaml := opts.YAML
-	if yaml == nil {
-		yaml = abi.GoYAML{}
-	}
-
-	indent := opts.Indent
-	if indent == 0 {
-		indent = 2
-	}
-
+func NewConfigRouter(opts ConfigRouterOptions) *ConfigRouter {
 	return &ConfigRouter{
-		client: opts.Client,
-		yaml:   yaml,
-		indent: indent,
+		Opts: opts,
 	}
 }
 
@@ -171,7 +154,7 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 // ValidateInput checks for configuration errors.
 func (router *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
-	if strings.HasPrefix(cfg.Template, "template:") && router.client == nil {
+	if strings.HasPrefix(cfg.Template, "template:") && router.Opts.Client == nil {
 		return ErrNoTemplateClient
 	}
 
@@ -240,7 +223,7 @@ func BuildFlags(cfg InstanceConfig) []string {
 func (router *ConfigRouter) ParseMapping(src, field string) (map[string]any, error) {
 	var parsed any
 
-	err := router.yaml.Unmarshal([]byte(src), &parsed)
+	err := router.Opts.YAML.Unmarshal([]byte(src), &parsed)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", field, ErrYAMLInvalid)
 	}
@@ -265,14 +248,14 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 		return nil, ErrNilInput
 	}
 
-	marshalled, err := router.yaml.Marshal(input)
+	marshalled, err := router.Opts.YAML.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("marshal typed config: %w", err)
 	}
 
 	var decoded any
 
-	err = router.yaml.Unmarshal(marshalled, &decoded)
+	err = router.Opts.YAML.Unmarshal(marshalled, &decoded)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshal typed config: %w", err)
 	}
@@ -542,11 +525,11 @@ func DeepCopy(input any) any {
 
 // MarshalDeterministic serialises a tree with sorted keys at every level.
 func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
-	ordered := ToOrdered(doc)
+	ordered := router.ToOrdered(doc)
 
-	result, err := router.yaml.MarshalWithOptions(ordered,
-		yaml.Indent(router.indent),
-		yaml.UseLiteralStyleIfMultiline(true),
+	result, err := router.Opts.YAML.MarshalWithOptions(ordered,
+		router.Opts.YAML.Indent(router.Opts.Indent),
+		router.Opts.YAML.UseLiteralStyleIfMultiline(true),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("serialising Lima configuration: %w", err)
@@ -555,27 +538,15 @@ func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, er
 	return result, nil
 }
 
-// ToOrdered converts maps into yaml.MapSlice with sorted keys, recursively.
-func ToOrdered(value any) any {
+// ToOrdered converts maps into a sorted key-value collection, recursively.
+func (router *ConfigRouter) ToOrdered(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
-		keys := make([]string, 0, len(typed))
-		for key := range typed {
-			keys = append(keys, key)
-		}
-
-		sort.Strings(keys)
-
-		ms := make(yaml.MapSlice, 0, len(keys))
-		for _, key := range keys {
-			ms = append(ms, yaml.MapItem{Key: key, Value: ToOrdered(typed[key])})
-		}
-
-		return ms
+		return router.Opts.YAML.ToMapSlice(typed)
 	case []any:
 		out := make([]any, len(typed))
 		for idx, val := range typed {
-			out[idx] = ToOrdered(val)
+			out[idx] = router.ToOrdered(val)
 		}
 
 		return out
@@ -606,7 +577,7 @@ func HashDocument(doc []byte) string {
 func (router *ConfigRouter) ValidateYAML(doc []byte) error {
 	var data any
 
-	err := router.yaml.Unmarshal(doc, &data)
+	err := router.Opts.YAML.Unmarshal(doc, &data)
 	if err != nil {
 		return fmt.Errorf("invalid YAML: %w", err)
 	}
@@ -644,7 +615,7 @@ func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, e
 
 // resolveLimaTemplate resolves a Lima template reference via the client.
 func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string) (map[string]any, error) {
-	tmpl, err := router.client.ResolveTemplate(ctx, ref)
+	tmpl, err := router.Opts.Client.ResolveTemplate(ctx, ref)
 	if err != nil {
 		return nil, fmt.Errorf("resolve template %q: %w", ref, err)
 	}
