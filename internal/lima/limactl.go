@@ -46,6 +46,8 @@ func UnsupportedLimactlVersionError(installed, minimum string) error {
 }
 
 // Ctl wraps the Limactl CLI so resources never build exec calls inline.
+//
+//exhaustruct:optional
 type Ctl struct {
 	Path           string
 	Home           string
@@ -61,6 +63,8 @@ type Ctl struct {
 }
 
 // CtlOptions holds configuration for the Ctl CLI wrapper.
+//
+//exhaustruct:optional
 type CtlOptions struct {
 	// Path is the limactl binary path or name.
 	Path string

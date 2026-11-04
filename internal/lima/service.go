@@ -60,26 +60,27 @@ const (
 	SharedSetupKey = "_home"
 )
 
-// ServiceOptions holds all configurable values for the Service.
+// ServiceOptions holds sub-module configuration for the Service.
+//
+// Timeout-related values live in TimeoutConfig — this struct owns
+// only the dependency configuration (Ctl, Lock, Config).
+//
+//exhaustruct:optional
 type ServiceOptions struct {
-	Timeout                 time.Duration
-	StartTimeout            time.Duration
-	Poll                    PollConfig
-	LimactlPath             string
-	MinLimactlVersion       string
-	MaxTestedLimactlVersion string
-	LimaHome                string
-	LimactlWaitDelay        time.Duration
-	SharedSetupKey          string
+	Ctl    CtlOptions
+	Lock   LockOptions
+	Config ConfigRouterOptions
 }
 
 // TimeoutConfig holds timeout values as strings for parsing.
+// All timing configuration flows through this struct.
 type TimeoutConfig struct {
 	Service          string
 	Start            string
 	Poll             string
 	PollRetries      int
 	PollInitialDelay string
+	PollMaxDelay     string
 }
 
 // parseTimeout parses a timeout string, returning the provided default if empty or invalid.
@@ -106,6 +107,7 @@ type Service struct {
 	Client   Client
 	Router   *ConfigRouter
 	Mutex    *KeyedMutex
+	Poll     PollConfig
 	Timeouts *TimeoutConfig
 	Options  ServiceOptions
 }
@@ -114,11 +116,12 @@ type Service struct {
 // Pass a ConfigRouter (or nil for operations that don't need config resolution)
 // to enable InstanceConfig-based create/clone operations.
 func NewService(client Client, router *ConfigRouter,
-	mutex *KeyedMutex, timeouts *TimeoutConfig, opts ServiceOptions) *Service {
+	mutex *KeyedMutex, poll PollConfig, timeouts *TimeoutConfig, opts ServiceOptions) *Service {
 	return &Service{
 		Client:   client,
 		Router:   router,
 		Mutex:    mutex,
+		Poll:     poll,
 		Timeouts: timeouts,
 		Options:  opts,
 	}
@@ -128,38 +131,53 @@ func NewService(client Client, router *ConfigRouter,
 // Use for CLI tools and utilities that need a fully configured Service
 // without exposing Ctl to external packages.
 func NewDefaultService() *Service {
-	opts := ServiceOptions{
-		Timeout:      DefaultServiceTimeout,
-		StartTimeout: DefaultStartInstanceTimeout,
-		Poll: PollConfig{
-			Timeout:      DefaultPollTimeout,
-			MaxRetries:   DefaultRetries,
-			InitialDelay: DefaultInitialDelay,
-			MaxDelay:     DefaultMaxDelay,
-		},
-		LimactlPath:             DefaultLimactlPath,
-		MinLimactlVersion:       MinLimactlVersion,
-		MaxTestedLimactlVersion: MaxTestedLimactlVersion,
-		LimaHome:                DefaultLimaHome,
-		LimactlWaitDelay:        LimactlWaitDelay,
-		SharedSetupKey:          SharedSetupKey,
+	poll := PollConfig{
+		Timeout:      DefaultPollTimeout,
+		MaxRetries:   DefaultRetries,
+		InitialDelay: DefaultInitialDelay,
+		MaxDelay:     DefaultMaxDelay,
+	}
+
+	timeouts := &TimeoutConfig{
+		Service:          DefaultServiceTimeout.String(),
+		Start:            DefaultStartInstanceTimeout.String(),
+		Poll:             DefaultPollTimeout.String(),
+		PollRetries:      DefaultRetries,
+		PollInitialDelay: DefaultInitialDelay.String(),
+		PollMaxDelay:     DefaultMaxDelay.String(),
 	}
 
 	controller := &Ctl{
-		Path:           opts.LimactlPath,
-		Home:           opts.LimaHome,
+		Path:           DefaultLimactlPath,
+		Home:           DefaultLimaHome,
 		Environment:    nil,
 		NamePrefix:     "",
 		DefaultTimeout: "",
 		Mutex:          nil,
 		Router:         nil,
-		WaitDelay:      opts.LimactlWaitDelay,
-		MinVersion:     opts.MinLimactlVersion,
-		MaxVersion:     opts.MaxTestedLimactlVersion,
-		StartTimeout:   opts.StartTimeout,
+		WaitDelay:      LimactlWaitDelay,
+		MinVersion:     MinLimactlVersion,
+		MaxVersion:     MaxTestedLimactlVersion,
 	}
 
-	router := NewConfigRouter(ConfigRouterOptions{
+	opts := ServiceOptions{
+		Ctl: CtlOptions{
+			Path:       DefaultLimactlPath,
+			Home:       DefaultLimaHome,
+			WaitDelay:  LimactlWaitDelay,
+			MinVersion: MinLimactlVersion,
+			MaxVersion: MaxTestedLimactlVersion,
+		},
+		Lock: LockOptions{
+			SharedSetupKey: SharedSetupKey,
+		},
+		Config: ConfigRouterOptions{
+			YAML:   abi.GoYAML{},
+			Indent: DefaultYAMLIndent,
+		},
+	}
+
+	controller.Router = NewConfigRouter(ConfigRouterOptions{
 		Client: controller,
 		YAML:   abi.GoYAML{},
 		Indent: DefaultYAMLIndent,
@@ -167,9 +185,10 @@ func NewDefaultService() *Service {
 
 	return NewService(
 		controller,
-		router,
+		controller.Router,
 		NewKeyedMutex(),
-		nil,
+		poll,
+		timeouts,
 		opts,
 	)
 }
@@ -187,7 +206,7 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	}
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Client.CreateInstance(ctx, name, cfg), "create instance")
 		})
 	}
@@ -208,7 +227,7 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	}
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Client.CloneInstance(ctx, from, name, cfg), "clone instance")
 		})
 	}
@@ -222,7 +241,7 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Client.DeleteInstance(ctx, name), "delete instance")
 			if err != nil {
 				return err
@@ -273,7 +292,7 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 	defer cancel()
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, newName, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, newName, func() error {
 			return fmt.Errorf("rename instance %q to %q: %w", oldName, newName, s.Client.RenameInstance(ctx, oldName, newName))
 		})
 	}
@@ -287,7 +306,7 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	defer cancel()
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Client.CreateDisk(ctx, name, sizeBytes, format), "create disk")
 			if err != nil {
 				return err
@@ -341,7 +360,7 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Client.DeleteDisk(ctx, name), "delete disk")
 			if err != nil {
 				return err
@@ -454,7 +473,7 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 	defer cancel()
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			return s.wrap(s.Client.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
 		})
 	}
@@ -468,7 +487,7 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 	defer cancel()
 
 	if s.Mutex != nil {
-		return AwaitSharedSetup(s.Mutex, s.Options.SharedSetupKey, name, func() error {
+		return AwaitSharedSetup(s.Mutex, s.Options.Lock.SharedSetupKey, name, func() error {
 			err := s.wrap(s.Client.DeleteNetwork(ctx, name), "delete network")
 			if err != nil {
 				return err
@@ -502,7 +521,7 @@ func (s *Service) ListAllNetworks(ctx context.Context) ([]Network, error) {
 
 // withTimeout creates a context with the configured service timeout.
 func (s *Service) withTimeout(parent context.Context) (context.Context, context.CancelFunc) {
-	timeout := parseTimeout(s.Timeouts.Service, s.Options.Timeout)
+	timeout := parseTimeout(s.Timeouts.Service, DefaultServiceTimeout)
 	ctx, cancel := context.WithTimeout(parent, timeout)
 
 	return ctx, cancel
@@ -510,7 +529,7 @@ func (s *Service) withTimeout(parent context.Context) (context.Context, context.
 
 // withStartTimeout creates a context with the configured start timeout.
 func (s *Service) withStartTimeout(parent context.Context) (context.Context, context.CancelFunc) {
-	timeout := parseTimeout(s.Timeouts.Start, s.Options.StartTimeout)
+	timeout := parseTimeout(s.Timeouts.Start, DefaultStartInstanceTimeout)
 	ctx, cancel := context.WithTimeout(parent, timeout)
 
 	return ctx, cancel
@@ -529,7 +548,7 @@ func (s *Service) waitForAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, StatusPresent, nil
-	}, s.Options.Poll)
+	}, s.Poll)
 
 	return err
 }
@@ -547,7 +566,7 @@ func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, StatusPresent, nil
-	}, s.Options.Poll)
+	}, s.Poll)
 
 	return err
 }
@@ -565,7 +584,7 @@ func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error 
 		}
 
 		return false, StatusPresent, nil
-	}, s.Options.Poll)
+	}, s.Poll)
 
 	return err
 }
