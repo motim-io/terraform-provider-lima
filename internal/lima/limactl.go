@@ -86,6 +86,23 @@ type ControllerOptions struct {
 	StartTimeout time.Duration
 }
 
+// NewController creates a Controller from ControllerOptions.
+func NewController(opts ControllerOptions) *Controller {
+	return &Controller{
+		Path:           opts.Path,
+		Home:           opts.Home,
+		Environment:    opts.Environment,
+		NamePrefix:     opts.NamePrefix,
+		DefaultTimeout: opts.DefaultTimeout,
+		Lock:           nil,
+		Router:         nil,
+		WaitDelay:      opts.WaitDelay,
+		MinVersion:     opts.MinVersion,
+		MaxVersion:     opts.MaxVersion,
+		StartTimeout:   opts.StartTimeout,
+	}
+}
+
 // Run executes Limactl with the given arguments and returns stdout.
 func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 	path := l.Path

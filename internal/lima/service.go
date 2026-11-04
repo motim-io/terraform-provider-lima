@@ -92,12 +92,13 @@ type Service struct {
 // NewService creates a Service wrapping a Lima client.
 // Pass a ConfigRouter (or nil for operations that don't need config resolution)
 // to enable InstanceConfig-based create/clone operations.
-func NewService(controller Client, config_router *ConfigRouter,
-	keyed_lock *KeyedLock, poller *Poller, timeout time.Duration, startTimeout time.Duration, opts ServiceOptions) *Service {
+func NewService(controller Client, configRouter *ConfigRouter,
+	keyedLock *KeyedLock, poller *Poller,
+	timeout, startTimeout time.Duration, opts ServiceOptions) *Service {
 	return &Service{
 		Controller:   controller,
-		ConfigRouter: config_router,
-		KeyedLock:    keyed_lock,
+		ConfigRouter: configRouter,
+		KeyedLock:    keyedLock,
 		Poller:       poller,
 		Timeout:      timeout,
 		StartTimeout: startTimeout,
@@ -109,61 +110,50 @@ func NewService(controller Client, config_router *ConfigRouter,
 // Use for CLI tools and utilities that need a fully configured Service
 // without exposing Controller to external packages.
 func NewDefaultService() *Service {
-	opts_poller := PollerOptions{
+	optsPoller := PollerOptions{
 		Timeout:      DefaultPollTimeout,
 		MaxRetries:   DefaultRetries,
 		InitialDelay: DefaultInitialDelay,
 		MaxDelay:     DefaultMaxDelay,
 	}
-	poller := NewPoller(opts_poller)
+	poller := NewPoller(optsPoller)
 
-	opts_controller := ControllerOptions{
+	optsController := ControllerOptions{
 		Path:       DefaultLimactlPath,
 		Home:       DefaultLimaHome,
 		WaitDelay:  LimactlWaitDelay,
 		MinVersion: MinLimactlVersion,
 		MaxVersion: MaxTestedLimactlVersion,
 	}
-	controller := &Controller{ //TODO: Controller Should Have NewController
-		Path:           DefaultLimactlPath,
-		Home:           DefaultLimaHome,
-		Environment:    nil,
-		NamePrefix:     "",
-		DefaultTimeout: "",
-		Lock:           nil,
-		Router:         nil,
-		WaitDelay:      LimactlWaitDelay,
-		MinVersion:     MinLimactlVersion,
-		MaxVersion:     MaxTestedLimactlVersion,
-	}
+	controller := NewController(optsController)
 
-	opts_config_router := ConfigRouterOptions{
+	optsConfigRouter := ConfigRouterOptions{
 		Controller: controller,
 		YAML:       abi.GoYAML{},
 		Indent:     DefaultYAMLIndent,
 	}
 
-	config_router := NewConfigRouter(opts_config_router)
+	configRouter := NewConfigRouter(optsConfigRouter)
 
-	controller.Router = config_router
+	controller.Router = configRouter
 
-	opts_keyed_lock := KeyedLockOptions{
+	optsKeyedLock := KeyedLockOptions{
 		SharedSetupKey: SharedSetupKey,
 	}
 
-	keyed_lock := NewKeyedLock()
+	keyedLock := NewKeyedLock()
 
 	opts := ServiceOptions{
-		Controller:   opts_controller,
-		KeyedLock:    opts_keyed_lock,
-		ConfigRouter: opts_config_router,
-		Poller:       opts_poller,
+		Controller:   optsController,
+		KeyedLock:    optsKeyedLock,
+		ConfigRouter: optsConfigRouter,
+		Poller:       optsPoller,
 	}
 
 	return NewService(
 		controller,
-		config_router,
-		keyed_lock,
+		configRouter,
+		keyedLock,
 		poller,
 		DefaultServiceTimeout,
 		DefaultStartInstanceTimeout,
