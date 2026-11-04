@@ -25,17 +25,12 @@ import (
 	"log"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const (
-	defaultPrefix    = "tf-lima-"
-	waitDelaySeconds = 30
-	startTimeoutMin  = 5
-)
+const defaultPrefix = "tf-lima-"
 
 // report records what the sweep did.
 type sweepReport struct {
@@ -74,20 +69,8 @@ func (r *sweepReport) summary() string {
 	return strings.TrimSpace(builder.String())
 }
 
-func newLimactlClient() lima.Ctl {
-	return lima.Ctl{
-		Path:           "limactl",
-		Home:           "",
-		Environment:    nil,
-		NamePrefix:     "",
-		DefaultTimeout: "",
-		Mutex:          nil,
-		Router:         nil,
-		WaitDelay:      waitDelaySeconds * time.Second,
-		MinVersion:     "2.2.1",
-		MaxVersion:     "2.2.1",
-		StartTimeout:   startTimeoutMin * time.Minute,
-	}
+func newService() *lima.Service {
+	return lima.NewDefaultService()
 }
 
 func main() {
@@ -98,7 +81,7 @@ func main() {
 		prefix = defaultPrefix
 	}
 
-	client := newLimactlClient()
+	svc := newService()
 	report := &sweepReport{
 		instances: make([]string, 0),
 		disks:     make([]string, 0),
@@ -122,17 +105,17 @@ func main() {
 
 	log.Println()
 
-	err := sweepInstances(ctx, prefix, client, report)
+	err := sweepInstances(ctx, prefix, svc, report)
 	if err != nil {
 		log.Printf("Instance sweep error: %v\n", err)
 	}
 
-	err = sweepDisks(ctx, prefix, client, report)
+	err = sweepDisks(ctx, prefix, svc, report)
 	if err != nil {
 		log.Printf("Disk sweep error: %v\n", err)
 	}
 
-	err = sweepNetworks(ctx, prefix, client, report)
+	err = sweepNetworks(ctx, prefix, svc, report)
 	if err != nil {
 		log.Printf("Network sweep error: %v\n", err)
 	}

@@ -10,6 +10,24 @@ import (
 )
 
 const (
+	// DefaultServiceTimeout is the default timeout for service operations.
+	DefaultServiceTimeout = 20 * time.Minute
+
+	// DefaultStartInstanceTimeout is the default timeout for StartInstance operations.
+	DefaultStartInstanceTimeout = 5 * time.Minute
+
+	// DefaultPollTimeout is the default polling timeout.
+	DefaultPollTimeout = 2 * time.Minute
+
+	// DefaultRetries is the default number of polling retries.
+	DefaultRetries = 120
+
+	// DefaultInitialDelay is the default initial polling delay.
+	DefaultInitialDelay = 1 * time.Second
+
+	// DefaultMaxDelay is the default maximum polling delay.
+	DefaultMaxDelay = 5 * time.Second
+
 	// StatusAbsent indicates a resource does not exist.
 	StatusAbsent = "absent"
 	// StatusPresent indicates a resource exists.
@@ -17,6 +35,24 @@ const (
 
 	// DefaultMaxPollOptions is the maximum number of poll options the Service can set.
 	DefaultMaxPollOptions = 3
+
+	// DefaultLimactlPath is the default Lima binary name.
+	DefaultLimactlPath = "limactl"
+
+	// MinLimactlVersion is the minimum supported Lima version.
+	MinLimactlVersion = "2.2.1"
+
+	// MaxTestedLimactlVersion is the maximum tested Lima version.
+	MaxTestedLimactlVersion = "2.2.1"
+
+	// DefaultLimaHome is Lima's default home directory.
+	DefaultLimaHome = "~/.lima"
+
+	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
+	LimactlWaitDelay = 30 * time.Second
+
+	// SharedSetupKey is the home-wide lock key for SSH keypair setup.
+	SharedSetupKey = "_home"
 )
 
 // ServiceOptions holds all configurable values for the Service.
@@ -81,6 +117,48 @@ func NewService(client Client, router *ConfigRouter,
 		Timeouts: timeouts,
 		Options:  opts,
 	}
+}
+
+// NewDefaultService creates a Service with default Lima configuration.
+// Use for CLI tools and utilities that need a fully configured Service
+// without exposing Ctl to external packages.
+func NewDefaultService() *Service {
+	opts := ServiceOptions{
+		Timeout:      DefaultServiceTimeout,
+		StartTimeout: DefaultStartInstanceTimeout,
+		Poll: PollConfig{
+			Timeout:      DefaultPollTimeout,
+			MaxRetries:   DefaultRetries,
+			InitialDelay: DefaultInitialDelay,
+			MaxDelay:     DefaultMaxDelay,
+		},
+		LimactlPath:             DefaultLimactlPath,
+		MinLimactlVersion:       MinLimactlVersion,
+		MaxTestedLimactlVersion: MaxTestedLimactlVersion,
+		LimaHome:                DefaultLimaHome,
+		LimactlWaitDelay:        LimactlWaitDelay,
+		SharedSetupKey:          SharedSetupKey,
+	}
+
+	return NewService(
+		&Ctl{
+			Path:           opts.LimactlPath,
+			Home:           opts.LimaHome,
+			Environment:    nil,
+			NamePrefix:     "",
+			DefaultTimeout: "",
+			Mutex:          nil,
+			Router:         nil,
+			WaitDelay:      opts.LimactlWaitDelay,
+			MinVersion:     opts.MinLimactlVersion,
+			MaxVersion:     opts.MaxTestedLimactlVersion,
+			StartTimeout:   opts.StartTimeout,
+		},
+		nil,
+		NewKeyedMutex(),
+		nil,
+		opts,
+	)
 }
 
 // CreateInstance creates a new Lima instance with concurrency, timeout, and config resolution.
