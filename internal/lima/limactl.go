@@ -9,28 +9,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/hashicorp/go-version"
-)
-
-var (
-	// ErrUnsupportedLimactlVersion is returned when the installed limactl version is below the minimum.
-	ErrUnsupportedLimactlVersion = fmt.Errorf(
-		"unsupported Limactl version: must be at least %s", MinLimactlVersion)
-	// ErrUnrecognizedVersionOutput is returned when limactl --version output cannot be parsed.
-	ErrUnrecognizedVersionOutput = errors.New("unrecognized Limactl version output")
-	// ErrParseVersion is returned when a version string cannot be parsed.
-	ErrParseVersion = errors.New("parse Limactl version")
-	// ErrWorldWritableBinary is returned when the limactl binary is world-writable.
-	// This is a security check to prevent accidentally executing a modified binary.
-	ErrWorldWritableBinary = errors.New("limactl binary is world-writable, refusing to execute")
-	// ErrSocketPathTooLong is returned when an instance name's SSH socket path
-	// exceeds macOS's UNIX_PATH_MAX limit.
-	ErrSocketPathTooLong = errors.New("socket path too long for LIMA_HOME")
 )
 
 const (
@@ -66,6 +52,14 @@ const (
 	// a sensitive key=value argument.
 	SensitiveSplitN = 2
 )
+
+// errUnsupportedLimactlVersion is the static sentinel for version mismatch.
+var errUnsupportedLimactlVersion = errors.New("unsupported Limactl version")
+
+// UnsupportedLimactlVersionError returns a version mismatch error.
+func UnsupportedLimactlVersionError(installed, minimum string) error {
+	return fmt.Errorf("%w: %q (need at least %q)", errUnsupportedLimactlVersion, installed, minimum)
+}
 
 // Arch enumerates the supported CPU architectures for `limactl create --arch`.
 type Arch string
@@ -234,7 +228,7 @@ func (l Ctl) CheckVersion(ctx context.Context) (string, error) {
 	}
 
 	if installedVersion.LessThan(minVer) {
-		return "", ErrUnsupportedLimactlVersion
+		return "", UnsupportedLimactlVersionError(installedVersion.String(), MinLimactlVersion)
 	}
 
 	maxVer, err := version.NewVersion(MaxTestedLimactlVersion)
@@ -265,7 +259,7 @@ func ParseVersionOutput(out string) (*version.Version, error) {
 
 	v, err := version.NewVersion(fields[2])
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrParseVersion, fields[2], err)
+		return nil, fmt.Errorf("%w: %s", ErrParseVersion, fields[2])
 	}
 
 	return v, nil
@@ -358,6 +352,208 @@ func buildCommandError(ctx context.Context, binary string, args []string, stdout
 		Stderr:   stderr,
 		Cause:    runErr,
 	}
+}
+
+// MaxLines is the maximum number of stderr lines to include in error details.
+const MaxLines = 20
+
+// Lima logrus stderr format:
+//
+//	time="2026-07-27T07:54:14+02:00" level=error msg="Download failed"
+//
+// The msg value is a Go-quoted string, so escaped quotes and newlines inside
+// it must survive extraction intact.
+var logrusLine = regexp.MustCompile(`^time="[^"]*"\s+level=(\w+)\s+msg=(.*)$`)
+
+// LogLine is one parsed line of Lima's stderr output.
+type LogLine struct {
+	Level   string
+	Message string
+}
+
+func (l LogLine) String() string {
+	if l.Level == "" || l.Level == "info" {
+		return l.Message
+	}
+
+	return l.Level + ": " + l.Message
+}
+
+// sanitizeStderrLines parses Lima stderr into structured lines, dropping
+// progress noise and decoding quoted messages. Lines that do not match Lima's
+// log format are passed through verbatim.
+func sanitizeStderrLines(stderr string) []LogLine {
+	var out []LogLine
+
+	for raw := range strings.SplitSeq(stderr, "\n") {
+		line := strings.TrimRight(raw, "\r \t")
+		if line == "" {
+			continue
+		}
+
+		match := logrusLine.FindStringSubmatch(line)
+		if match == nil {
+			// Progress bars and carriage-return redraws are not useful.
+			if strings.Contains(raw, "\r") || isProgressNoise(line) {
+				continue
+			}
+
+			out = append(out, LogLine{Level: "", Message: line})
+
+			continue
+		}
+
+		level := match[1]
+		msg := unquoteMessage(match[2])
+
+		if level == "debug" || level == "trace" {
+			continue
+		}
+
+		out = append(out, LogLine{Level: level, Message: msg})
+	}
+
+	return out
+}
+
+// unquoteMessage decodes the Go-quoted msg= value. Lima escapes embedded
+// quotes, backticks are left as-is, and \n becomes a real newline.
+func unquoteMessage(raw string) string {
+	input := strings.TrimSpace(raw)
+	if len(input) < 2 || input[0] != '"' {
+		return input
+	}
+
+	decoded, decodeErr := strconv.Unquote(input)
+	if decodeErr == nil {
+		// Unquote keeps a carriage return; the manual scan below drops it.
+		return strings.ReplaceAll(decoded, "\r", "")
+	}
+
+	return decodeFallback(input)
+}
+
+// decodeFallback manually decodes a Go-quoted string up to the closing quote.
+// Used when strconv.Unquote fails (e.g., truncated log lines).
+func decodeFallback(input string) string {
+	var builder strings.Builder
+
+	for idx := 1; idx < len(input); idx++ {
+		char := input[idx]
+		if char == '"' {
+			break
+		}
+
+		if char == '\\' && idx+1 < len(input) {
+			idx++
+
+			switch input[idx] {
+			case 'n':
+				builder.WriteByte('\n')
+			case 't':
+				builder.WriteByte('\t')
+			case 'r':
+				// drop
+			default:
+				builder.WriteByte(input[idx])
+			}
+
+			continue
+		}
+
+		builder.WriteByte(char)
+	}
+
+	return builder.String()
+}
+
+func isProgressNoise(line string) bool {
+	// e.g. "1.23 GiB / 4.00 GiB [====>-----] 30.00%"
+	return strings.Contains(line, "] ") && strings.Contains(line, "%") &&
+		strings.Contains(line, "[")
+}
+
+// CommandError describes a failed limactl invocation. It carries enough
+// context to build an actionable diagnostic without leaking secrets: Args are
+// redacted at construction time and Stderr is sanitised of Lima's logrus
+// decoration.
+type CommandError struct {
+	Binary   string
+	Args     []string
+	ExitCode int
+	Stdout   string
+	Stderr   string
+	Cause    error
+}
+
+func (e *CommandError) Error() string {
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "%s %s", e.Binary, strings.Join(e.Args, " "))
+
+	if e.ExitCode != 0 {
+		fmt.Fprintf(&builder, ": exit status %d", e.ExitCode)
+	}
+
+	if msg := e.Message(); msg != "" {
+		fmt.Fprintf(&builder, ": %s", msg)
+	}
+
+	if e.Cause != nil && e.ExitCode == 0 {
+		fmt.Fprintf(&builder, ": %v", e.Cause)
+	}
+
+	return builder.String()
+}
+
+// Message returns the most useful single line Lima produced, with logrus
+// timestamps and level prefixes removed. Lima writes its fatal reason last, so
+// the final fatal/error line is preferred when present.
+func (e *CommandError) Message() string {
+	lines := sanitizeStderrLines(e.Stderr)
+	if len(lines) == 0 {
+		return ""
+	}
+
+	for _, line := range slices.Backward(lines) {
+		if line.Level == "fatal" || line.Level == "error" {
+			return line.Message
+		}
+	}
+
+	return lines[len(lines)-1].Message
+}
+
+// Details returns sanitised stderr suitable for embedding in a diagnostic,
+// capped so a runaway log cannot dominate the output.
+func (e *CommandError) Details() string {
+	lines := sanitizeStderrLines(e.Stderr)
+
+	if len(lines) > MaxLines {
+		lines = lines[len(lines)-MaxLines:]
+	}
+
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, l.String())
+	}
+
+	return strings.Join(out, "\n")
+}
+
+// Unwrap implements the error interface for CommandError.
+func (e *CommandError) Unwrap() error { return e.Cause }
+
+// hasCommandErrorReason extracts the reason from a CommandError and checks
+// whether it contains the given substring (case-insensitive).
+func hasCommandErrorReason(err error, reason string) bool {
+	var cmdErr *CommandError
+	if !errors.As(err, &cmdErr) {
+		return false
+	}
+
+	msg := strings.ToLower(cmdErr.Message())
+
+	return strings.Contains(msg, reason)
 }
 
 // sensitiveKeyPatterns are never written to logs or diagnostics. Matching is on

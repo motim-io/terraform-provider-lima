@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -17,26 +16,6 @@ import (
 const (
 	// defaultIndentSize is the number of spaces used for YAML indentation.
 	defaultIndentSize = 2
-)
-
-// ErrNilInput is returned when a nil value is passed to a function that requires a non-nil input.
-var ErrNilInput = errors.New("nil input")
-
-// ErrInvalidOption is returned when a YAML option has an invalid type.
-var ErrInvalidOption = errors.New("invalid YAML option type")
-
-// Config render errors.
-var (
-	// ErrNoTemplateClient is returned when template resolution is requested without a client.
-	ErrNoTemplateClient = errors.New("template specified but no template client available")
-	// ErrEmptyConfig is returned when the rendered configuration contains no meaningful settings.
-	ErrEmptyConfig = errors.New("rendered an empty Lima configuration: set template, config, or at least one VM attribute")
-	// ErrYAMLInvalid is returned when YAML cannot be parsed.
-	ErrYAMLInvalid = errors.New("invalid YAML")
-	// ErrYAMLNotMapping is returned when YAML is not a mapping.
-	ErrYAMLNotMapping = errors.New("YAML must be a mapping (key: value pairs)")
-	// ErrTemplateNotFound is returned when a template file does not exist.
-	ErrTemplateNotFound = errors.New("template does not exist")
 )
 
 // YAML is the interface for YAML serialization operations.

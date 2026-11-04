@@ -2,6 +2,9 @@ package lima
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"strings"
 )
 
@@ -56,4 +59,20 @@ func (l Ctl) Info(ctx context.Context) (HostInfo, error) {
 	}
 
 	return ParseHostInfo(strings.NewReader(stdout))
+}
+
+// ParseHostInfo decodes `limactl info --json` output.
+func ParseHostInfo(r io.Reader) (HostInfo, error) {
+	var info HostInfo
+
+	err := json.NewDecoder(r).Decode(&info)
+	if err != nil {
+		return HostInfo{}, fmt.Errorf("parsing limactl info output: %w", err)
+	}
+
+	if info.Version == "" {
+		return HostInfo{}, ErrMissingVersionField
+	}
+
+	return info, nil
 }

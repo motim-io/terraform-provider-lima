@@ -531,7 +531,7 @@ func errorTests() []struct {
 	}{
 		{
 			name: "ErrUnsupportedLimactlVersion",
-			err:  lima.ErrUnsupportedLimactlVersion,
+			err:  lima.UnsupportedLimactlVersionError("1.0.0", "2.2.1"),
 			want: "unsupported Limactl version",
 		},
 		{
@@ -1167,8 +1167,8 @@ func TestCtlCheckVersion_BelowMinimum(t *testing.T) {
 		t.Fatal("CheckVersion() expected error for version below minimum, got nil")
 	}
 
-	if !errors.Is(err, lima.ErrUnsupportedLimactlVersion) {
-		t.Errorf("CheckVersion() error = %v, want ErrUnsupportedLimactlVersion", err)
+	if !strings.Contains(err.Error(), "unsupported Limactl version") {
+		t.Errorf("CheckVersion() error = %v, want unsupported Limactl version", err)
 	}
 }
 

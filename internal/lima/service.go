@@ -87,11 +87,11 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			return fmt.Errorf("create instance: %w", s.Client.CreateInstance(ctx, name, cfg))
+			return s.wrap(s.Client.CreateInstance(ctx, name, cfg), "create instance")
 		})
 	}
 
-	return fmt.Errorf("create instance: %w", s.Client.CreateInstance(ctx, name, cfg))
+	return s.wrap(s.Client.CreateInstance(ctx, name, cfg), "create instance")
 }
 
 // CloneInstance clones an existing instance with concurrency, timeout, and config resolution.
@@ -108,11 +108,11 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			return fmt.Errorf("clone instance: %w", s.Client.CloneInstance(ctx, from, name, cfg))
+			return s.wrap(s.Client.CloneInstance(ctx, from, name, cfg), "clone instance")
 		})
 	}
 
-	return fmt.Errorf("clone instance: %w", s.Client.CloneInstance(ctx, from, name, cfg))
+	return s.wrap(s.Client.CloneInstance(ctx, from, name, cfg), "clone instance")
 }
 
 // DeleteInstance deletes a Lima instance and waits for it to disappear.
@@ -122,18 +122,18 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			err := s.Client.DeleteInstance(ctx, name)
+			err := s.wrap(s.Client.DeleteInstance(ctx, name), "delete instance")
 			if err != nil {
-				return fmt.Errorf("delete instance: %w", err)
+				return err
 			}
 
 			return s.waitForAbsence(ctx, name)
 		})
 	}
 
-	err := s.Client.DeleteInstance(ctx, name)
+	err := s.wrap(s.Client.DeleteInstance(ctx, name), "delete instance")
 	if err != nil {
-		return fmt.Errorf("delete instance: %w", err)
+		return err
 	}
 
 	return s.waitForAbsence(ctx, name)
@@ -187,18 +187,18 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			err := s.Client.CreateDisk(ctx, name, sizeBytes, format)
+			err := s.wrap(s.Client.CreateDisk(ctx, name, sizeBytes, format), "create disk")
 			if err != nil {
-				return fmt.Errorf("create disk: %w", err)
+				return err
 			}
 
 			return s.waitForDiskAbsence(ctx, name)
 		})
 	}
 
-	err := s.Client.CreateDisk(ctx, name, sizeBytes, format)
+	err := s.wrap(s.Client.CreateDisk(ctx, name, sizeBytes, format), "create disk")
 	if err != nil {
-		return fmt.Errorf("create disk: %w", err)
+		return err
 	}
 
 	return s.waitForDiskAbsence(ctx, name)
@@ -241,18 +241,18 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			err := s.Client.DeleteDisk(ctx, name)
+			err := s.wrap(s.Client.DeleteDisk(ctx, name), "delete disk")
 			if err != nil {
-				return fmt.Errorf("delete disk: %w", err)
+				return err
 			}
 
 			return s.waitForDiskAbsence(ctx, name)
 		})
 	}
 
-	err := s.Client.DeleteDisk(ctx, name)
+	err := s.wrap(s.Client.DeleteDisk(ctx, name), "delete disk")
 	if err != nil {
-		return fmt.Errorf("delete disk: %w", err)
+		return err
 	}
 
 	return s.waitForDiskAbsence(ctx, name)
@@ -354,11 +354,11 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			return fmt.Errorf("create network: %w", s.Client.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName))
+			return s.wrap(s.Client.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
 		})
 	}
 
-	return fmt.Errorf("create network: %w", s.Client.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName))
+	return s.wrap(s.Client.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
 }
 
 // DeleteNetwork deletes a Lima network and waits for it to disappear.
@@ -368,18 +368,18 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 
 	if s.Mutex != nil {
 		return AwaitSharedSetup(s.Mutex, name, func() error {
-			err := s.Client.DeleteNetwork(ctx, name)
+			err := s.wrap(s.Client.DeleteNetwork(ctx, name), "delete network")
 			if err != nil {
-				return fmt.Errorf("delete network: %w", err)
+				return err
 			}
 
 			return s.waitForNetworkAbsence(ctx, name)
 		})
 	}
 
-	err := s.Client.DeleteNetwork(ctx, name)
+	err := s.wrap(s.Client.DeleteNetwork(ctx, name), "delete network")
 	if err != nil {
-		return fmt.Errorf("delete network: %w", err)
+		return err
 	}
 
 	return s.waitForNetworkAbsence(ctx, name)

@@ -118,19 +118,6 @@ func IsDiskShrink(err error) bool {
 	return hasCommandErrorReason(err, "shrinking")
 }
 
-// hasCommandErrorReason extracts the reason from a CommandError and checks
-// whether it contains the given substring (case-insensitive).
-func hasCommandErrorReason(err error, reason string) bool {
-	var cmdErr *CommandError
-	if !errors.As(err, &cmdErr) {
-		return false
-	}
-
-	msg := strings.ToLower(cmdErr.Message())
-
-	return strings.Contains(msg, reason)
-}
-
 // InUse reports whether a running instance currently holds the disk.
 func (d Disk) InUse() bool { return d.Instance != "" }
 

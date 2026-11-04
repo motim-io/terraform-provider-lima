@@ -3,6 +3,7 @@ package lima
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -69,6 +70,15 @@ func (l Ctl) CreateInstance(ctx context.Context, name string, cfg *InstanceConfi
 	}
 
 	return ErrCreateInstanceRequiresConfig
+}
+
+// IsInstanceProtected reports whether err indicates a protected instance.
+func IsInstanceProtected(err error) bool {
+	if errors.Is(err, ErrInstanceProtected) {
+		return true
+	}
+
+	return hasCommandErrorReason(err, "protected")
 }
 
 // StartInstance runs `Limactl start` with a 5-minute timeout to prevent

@@ -3,6 +3,7 @@ package lima
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -91,4 +92,13 @@ type Network struct {
 	Gateway   string            `json:"gateway"`
 	Netmask   string            `json:"netmask"`
 	Interface string            `json:"interface"`
+}
+
+// IsNetworkReserved reports whether err indicates a reserved network name.
+func IsNetworkReserved(err error) bool {
+	if errors.Is(err, ErrNetworkReserved) {
+		return true
+	}
+
+	return hasCommandErrorReason(err, "conflicts with a Lima default network")
 }

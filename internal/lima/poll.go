@@ -2,7 +2,6 @@ package lima
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 )
@@ -14,9 +13,6 @@ const (
 	DefaultInitialDelay = 1 * time.Second
 	DefaultMaxDelay     = 5 * time.Second
 )
-
-// ErrInvalidRetries is returned when MaxRetries is zero or negative.
-var ErrInvalidRetries = errors.New("MaxRetries must be positive")
 
 // PollError is returned when a polling operation exceeds its timeout.
 type PollError struct {
