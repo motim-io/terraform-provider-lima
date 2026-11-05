@@ -30,7 +30,7 @@ type ServiceOptions struct {
 // either a bare Controller or a Service — the latter adds timeouts, keyed
 // locking, existence polling, and config rendering without changing the API surface.
 type Service struct {
-	Controller   *Controller
+	Controller   ControllerClient
 	ConfigRouter *ConfigRouter
 	KeyedLock    *KeyedLock
 	Poller       *Poller
@@ -42,7 +42,7 @@ type Service struct {
 // NewService creates a Service wrapping a Lima client.
 // Pass a ConfigRouter (or nil for operations that don't need config resolution)
 // to enable InstanceConfig-based create/clone operations.
-func NewService(controller *Controller, configRouter *ConfigRouter,
+func NewService(controller ControllerClient, configRouter *ConfigRouter,
 	keyedLock *KeyedLock, poller *Poller,
 	timeout, startTimeout time.Duration, opts ServiceOptions) *Service {
 	return &Service{
