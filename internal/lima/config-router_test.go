@@ -1266,7 +1266,7 @@ func TestDocImages_WithImages(t *testing.T) {
 
 	doc := map[string]any{
 		"images": []any{
-			map[string]any{"location": "https://example.com/img.qcow2", "arch": "x86_64"},
+			map[string]any{"location": "https://example.com/img.qcow2", "Arch": testArchX86_64},
 		},
 	}
 

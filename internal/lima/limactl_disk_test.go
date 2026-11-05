@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	testDiskSubcommand = "disk"
-	testDiskListKey    = "disk list --json"
-	testUnrelatedErr   = "unrelated error"
-	testNilErr         = "nil error"
+	testDiskSubcommand  = "disk"
+	testDiskListKey     = "disk list --json"
+	testUnrelatedErr    = "unrelated error"
+	testNilErr          = "nil error"
+	testDiskInvalidJSON = "not valid json {"
 )
 
 var (
@@ -287,7 +288,7 @@ func TestListAllDisks_InvalidJSON(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		testDiskListKey: `not valid json {`,
+		testDiskListKey: testDiskInvalidJSON,
 	})
 
 	client := lima.Controller{

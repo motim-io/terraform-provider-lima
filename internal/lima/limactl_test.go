@@ -1228,7 +1228,7 @@ func TestTypeConstants(t *testing.T) {
 		want string
 	}{
 		{"ArchX86_64", string(lima.ArchX86_64), archX86_64},
-		{"ArchAARCH64", string(lima.ArchAARCH64), "aarch64"},
+		{"ArchAARCH64", string(lima.ArchAARCH64), testHostArch},
 		{"InstanceTypeQEMU", string(lima.InstanceTypeQEMU), "qemu"},
 		{"InstanceTypeVZ", string(lima.InstanceTypeVZ), "vz"},
 		{"DiskFormatQcow2", string(lima.DiskFormatQcow2), "qcow2"},

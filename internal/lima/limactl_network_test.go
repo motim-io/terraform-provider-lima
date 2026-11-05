@@ -17,6 +17,7 @@ const (
 
 const (
 	testNetOutputCreated = "network created"
+	testNetInvalidJSON   = "not valid json {"
 )
 
 var (
@@ -223,7 +224,7 @@ func TestListAllNetworks_InvalidJSON(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		testNetListJSONKey: `not valid json {`,
+		testNetListJSONKey: testNetInvalidJSON,
 	})
 
 	client := lima.Controller{

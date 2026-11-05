@@ -12,6 +12,11 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+const (
+	testConfigHash = "abc123"
+	testListJSON   = "list --json"
+)
+
 // ── CreateInstance ───────────────────────────────────────────────────────────
 
 func TestCreateInstance(t *testing.T) {
@@ -34,7 +39,7 @@ func TestCreateInstance(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		Flags: []string{"--cpus=2", "--memory=4"},
-		YAML:  []byte("test config"), Hash: "abc123",
+		YAML:  []byte("test config"), Hash: testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -89,7 +94,7 @@ func TestCreateInstance_Error(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		Flags: []string{"--cpus=2"},
-		YAML:  []byte("config"), Hash: "abc123",
+		YAML:  []byte("config"), Hash: testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -224,7 +229,7 @@ func TestEditInstance(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		Flags: []string{"--cpus=4"},
-		YAML:  []byte("edited config"), Hash: "abc123",
+		YAML:  []byte("edited config"), Hash: testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), "test-instance", resolved)
@@ -407,7 +412,7 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		Flags: []string{"--cpus=8"},
-		YAML:  []byte("cloned config"), Hash: "abc123",
+		YAML:  []byte("cloned config"), Hash: testConfigHash,
 	}
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", resolved)
@@ -475,10 +480,14 @@ func TestListInstance(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	instanceJSON := `{"name":"test-instance","status":"running","dir":"/Users/test/.lima/test-instance","vmType":"qemu","arch":"aarch64","cpus":4,"memory":8589934592,"disk":107374182400,"sshAddress":"192.168.56.1","sshConfigFile":"","sshLocalPort":5522,"protected":false,"limaVersion":"2.2.1"}`
+	instanceJSON := `{` +
+		`"name":"test-instance","status":"running","dir":"/Users/test/.lima/test-instance",` +
+		`"vmType":"qemu","arch":"aarch64","cpus":4,"memory":8589934592,` +
+		`"disk":107374182400,"sshAddress":"192.168.56.1","sshConfigFile":"",` +
+		`"sshLocalPort":5522,"protected":false,"limaVersion":"2.2.1"}`
 
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json": instanceJSON,
+		testListJSON: instanceJSON,
 	})
 
 	client := lima.Controller{
@@ -510,7 +519,7 @@ func TestListInstance_NotFound(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json": "",
+		testListJSON: "",
 	})
 
 	client := lima.Controller{
@@ -538,7 +547,7 @@ func TestListInstance_InvalidJSON(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json": `not valid json {`,
+		testListJSON: `not valid json {`,
 	})
 
 	client := lima.Controller{
@@ -589,11 +598,18 @@ func TestListAllInstances(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	instancesJSON := `[{"name":"vm1","status":"running","dir":"/Users/test/.lima/vm1","vmType":"qemu","arch":"aarch64","cpus":2,"memory":4294967296,"disk":53687091200,"sshAddress":"192.168.56.2","sshConfigFile":"","protected":false,"limaVersion":"2.2.1"},
-{"name":"vm2","status":"stopped","dir":"/Users/test/.lima/vm2","vmType":"vz","arch":"aarch64","cpus":4,"memory":8589934592,"disk":107374182400,"sshAddress":"192.168.56.3","sshConfigFile":"","protected":true,"limaVersion":"2.2.1"}]`
+	instancesJSON := `[` +
+		`{"name":"vm1","status":"running","dir":"/Users/test/.lima/vm1",` +
+		`"vmType":"qemu","arch":"aarch64","cpus":2,"memory":4294967296,` +
+		`"disk":53687091200,"sshAddress":"192.168.56.2","sshConfigFile":"",` +
+		`"protected":false,"limaVersion":"2.2.1"},` +
+		`{"name":"vm2","status":"stopped","dir":"/Users/test/.lima/vm2",` +
+		`"vmType":"vz","arch":"aarch64","cpus":4,"memory":8589934592,` +
+		`"disk":107374182400,"sshAddress":"192.168.56.3","sshConfigFile":"",` +
+		`"protected":true,"limaVersion":"2.2.1"}]`
 
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json": instancesJSON,
+		testListJSON: instancesJSON,
 	})
 
 	client := lima.Controller{
@@ -633,7 +649,7 @@ func TestListAllInstances_Empty(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json": "",
+		testListJSON: "",
 	})
 
 	client := lima.Controller{
@@ -661,7 +677,7 @@ func TestListAllInstances_InvalidJSON(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json": `not valid json {`,
+		testListJSON: `not valid json {`,
 	})
 
 	client := lima.Controller{
@@ -707,58 +723,90 @@ func TestListAllInstances_Error(t *testing.T) {
 	}
 }
 
+// newTestInstance returns a fully-specified lima.Instance for test use.
+func newTestInstance(config json.RawMessage) lima.Instance {
+	return lima.Instance{
+		Name:                  "test-instance",
+		Hostname:              "",
+		Status:                "",
+		Dir:                   "",
+		Type:                  lima.InstanceTypeQEMU,
+		Arch:                  lima.ArchAARCH64,
+		CPUs:                  0,
+		Memory:                0,
+		Disk:                  0,
+		SSHAddress:            "",
+		SSHConfigFile:         "",
+		SSHLocalPort:          nil,
+		AutoStartedIdentifier: nil,
+		AdditionalDisks:       nil,
+		Protected:             false,
+		LimaVersion:           "",
+		Param:                 nil,
+		DriverPID:             nil,
+		HostAgentPID:          nil,
+		Errors:                nil,
+		Message:               "",
+		Networks:              nil,
+		Config:                config,
+	}
+}
+
+// runImageLocationsTest executes the shared ImageLocations test logic.
+func runImageLocationsTest(t *testing.T, got []string, want []string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Errorf("ImageLocations() returned %d locations, want %d", len(got), len(want))
+
+		return
+	}
+
+	for i := 0; i < len(got) && i < len(want); i++ {
+		if got[i] != want[i] {
+			t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
 // ── Template.ImageLocations ─────────────────────────────────────────────────
 
 func TestTemplateImageLocations(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tests := []struct {
-		name     string
-		template lima.Template
-		want     []string
-	}{
-		{
-			name: "multiple images",
-			template: lima.Template{
-				Images: []lima.TemplateImage{
-					{Location: "https://example.com/disk.qcow2", Arch: "aarch64"},
-					{Location: "https://example.com/rootfs.ext4", Arch: "aarch64"},
-					{Location: "", Arch: "x86_64"},
-				},
-			},
-			want: []string{"https://example.com/disk.qcow2", "https://example.com/rootfs.ext4"},
+	t.Run("multiple images", testTemplateImageLocationsMultiple)
+	t.Run("empty images", testTemplateImageLocationsEmpty)
+	t.Run("nil images", testTemplateImageLocationsNil)
+}
+
+func testTemplateImageLocationsMultiple(t *testing.T) {
+	t.Parallel()
+
+	got := (lima.Template{
+		Images: []lima.TemplateImage{
+			{Location: "https://example.com/disk.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/rootfs.ext4", Arch: testHostArch},
+			{Location: "", Arch: "x86_64"},
 		},
-		{
-			name:     "empty images",
-			template: lima.Template{Images: []lima.TemplateImage{}},
-			want:     []string{},
-		},
-		{
-			name:     "nil images",
-			template: lima.Template{},
-			want:     nil,
-		},
-	}
+	}).ImageLocations()
 
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	want := []string{"https://example.com/disk.qcow2", "https://example.com/rootfs.ext4"}
+	runImageLocationsTest(t, got, want)
+}
 
-			got := testCase.template.ImageLocations()
-			if len(got) != len(testCase.want) {
-				t.Errorf("ImageLocations() returned %d locations, want %d", len(got), len(testCase.want))
+func testTemplateImageLocationsEmpty(t *testing.T) {
+	t.Parallel()
 
-				return
-			}
+	got := (lima.Template{Images: []lima.TemplateImage{}}).ImageLocations()
+	runImageLocationsTest(t, got, []string{})
+}
 
-			for i := range got {
-				if got[i] != testCase.want[i] {
-					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], testCase.want[i])
-				}
-			}
-		})
-	}
+func testTemplateImageLocationsNil(t *testing.T) {
+	t.Parallel()
+
+	got := (lima.Template{Images: nil}).ImageLocations()
+	runImageLocationsTest(t, got, nil)
 }
 
 // ── InstanceConfigView.ImageLocations ────────────────────────────────────────
@@ -767,52 +815,38 @@ func TestInstanceConfigViewImageLocations(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tests := []struct {
-		name       string
-		configView lima.InstanceConfigView
-		want       []string
-	}{
-		{
-			name: "multiple images",
-			configView: lima.InstanceConfigView{
-				Images: []lima.Image{
-					{Location: "https://example.com/disk1.qcow2", Arch: "aarch64"},
-					{Location: "https://example.com/disk2.qcow2", Arch: "aarch64"},
-					{Location: "", Arch: "x86_64"},
-				},
-			},
-			want: []string{"https://example.com/disk1.qcow2", "https://example.com/disk2.qcow2"},
+	t.Run("multiple images", testInstanceConfigViewImageLocationsMultiple)
+	t.Run("empty images", testInstanceConfigViewImageLocationsEmpty)
+	t.Run("nil images", testInstanceConfigViewImageLocationsNil)
+}
+
+func testInstanceConfigViewImageLocationsMultiple(t *testing.T) {
+	t.Parallel()
+
+	got := (lima.InstanceConfigView{
+		Images: []lima.Image{
+			{Location: "https://example.com/disk1.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/disk2.qcow2", Arch: testHostArch},
+			{Location: "", Arch: "x86_64"},
 		},
-		{
-			name:       "empty images",
-			configView: lima.InstanceConfigView{Images: []lima.Image{}},
-			want:       []string{},
-		},
-		{
-			name:       "nil images",
-			configView: lima.InstanceConfigView{},
-			want:       nil,
-		},
-	}
+	}).ImageLocations()
 
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	want := []string{"https://example.com/disk1.qcow2", "https://example.com/disk2.qcow2"}
+	runImageLocationsTest(t, got, want)
+}
 
-			got := testCase.configView.ImageLocations()
-			if len(got) != len(testCase.want) {
-				t.Errorf("ImageLocations() returned %d locations, want %d", len(got), len(testCase.want))
+func testInstanceConfigViewImageLocationsEmpty(t *testing.T) {
+	t.Parallel()
 
-				return
-			}
+	got := (lima.InstanceConfigView{Images: []lima.Image{}}).ImageLocations()
+	runImageLocationsTest(t, got, []string{})
+}
 
-			for i := range got {
-				if got[i] != testCase.want[i] {
-					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], testCase.want[i])
-				}
-			}
-		})
-	}
+func testInstanceConfigViewImageLocationsNil(t *testing.T) {
+	t.Parallel()
+
+	got := (lima.InstanceConfigView{Images: nil}).ImageLocations()
+	runImageLocationsTest(t, got, nil)
 }
 
 // ── ResolveTemplate ─────────────────────────────────────────────────────────
@@ -824,9 +858,9 @@ func TestResolveTemplate(t *testing.T) {
 	tmpDir := t.TempDir()
 	yamlOutput := `images:
 - location: https://example.com/template-disk.qcow2
-  arch: aarch64
+  arch: testHostArch
 - location: https://example.com/template-rootfs.ext4
-  arch: aarch64`
+  arch: testHostArch`
 
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
 		"template": yamlOutput,
@@ -851,7 +885,11 @@ func TestResolveTemplate(t *testing.T) {
 	}
 
 	if tmpl.Images[0].Location != "https://example.com/template-disk.qcow2" {
-		t.Errorf("ResolveTemplate() image[0].Location = %q, want %q", tmpl.Images[0].Location, "https://example.com/template-disk.qcow2")
+		t.Errorf(
+			"ResolveTemplate() image[0].Location = %q, want %q",
+			tmpl.Images[0].Location,
+			"https://example.com/template-disk.qcow2",
+		)
 	}
 }
 
@@ -924,95 +962,109 @@ func TestVerifyTemplate(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tests := []struct {
-		name       string
-		instConfig lima.InstanceConfigView
-		tmpl       lima.Template
-		want       lima.TemplateMatch
-	}{
-		{
-			name: "consistent match",
-			instConfig: lima.InstanceConfigView{
-				Images: []lima.Image{
-					{Location: "https://example.com/shared-image.qcow2", Arch: "aarch64"},
-					{Location: "https://example.com/unique-image.qcow2", Arch: "aarch64"},
-				},
-			},
-			tmpl: lima.Template{
-				Images: []lima.TemplateImage{
-					{Location: "https://example.com/shared-image.qcow2", Arch: "aarch64"},
-					{Location: "https://example.com/template-only.qcow2", Arch: "aarch64"},
-				},
-			},
-			want: lima.TemplateConsistent,
-		},
-		{
-			name: "mismatch",
-			instConfig: lima.InstanceConfigView{
-				Images: []lima.Image{
-					{Location: "https://example.com/instance-only.qcow2", Arch: "aarch64"},
-				},
-			},
-			tmpl: lima.Template{
-				Images: []lima.TemplateImage{
-					{Location: "https://example.com/template-only.qcow2", Arch: "aarch64"},
-				},
-			},
-			want: lima.TemplateMismatch,
-		},
-		{
-			name: "unknown - no instance images",
-			instConfig: lima.InstanceConfigView{
-				Images: []lima.Image{},
-			},
-			tmpl: lima.Template{
-				Images: []lima.TemplateImage{
-					{Location: "https://example.com/template.qcow2", Arch: "aarch64"},
-				},
-			},
-			want: lima.TemplateUnknown,
-		},
-		{
-			name: "unknown - no template images",
-			instConfig: lima.InstanceConfigView{
-				Images: []lima.Image{
-					{Location: "https://example.com/instance.qcow2", Arch: "aarch64"},
-				},
-			},
-			tmpl: lima.Template{Images: []lima.TemplateImage{}},
-			want: lima.TemplateUnknown,
+	t.Run("consistent match", testVerifyTemplateConsistentMatch)
+	t.Run("mismatch", testVerifyTemplateMismatch)
+	t.Run("unknown - no instance images", testVerifyTemplateUnknownNoInstance)
+	t.Run("unknown - no template images", testVerifyTemplateUnknownNoTemplate)
+}
+
+func testVerifyTemplateConsistentMatch(t *testing.T) {
+	t.Parallel()
+
+	instConfig := lima.InstanceConfigView{
+		Images: []lima.Image{
+			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/unique-image.qcow2", Arch: testHostArch},
 		},
 	}
-
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			configBytes, err := json.Marshal(testCase.instConfig)
-			if err != nil {
-				t.Fatalf("failed to marshal config: %v", err)
-			}
-
-			inst := lima.Instance{Config: configBytes}
-			client := &mockTemplateClientWithTemplate{tmpl: testCase.tmpl}
-
-			result, err := lima.VerifyTemplate(t.Context(), client, "ubuntu", inst)
-			if err != nil {
-				t.Fatalf("VerifyTemplate() error = %v", err)
-			}
-
-			if result != testCase.want {
-				t.Errorf("VerifyTemplate() = %v, want %v", result, testCase.want)
-			}
-		})
+	tmpl := lima.Template{
+		Images: []lima.TemplateImage{
+			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch},
+		},
 	}
+	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateConsistent)
+}
+
+func testVerifyTemplateMismatch(t *testing.T) {
+	t.Parallel()
+
+	instConfig := lima.InstanceConfigView{
+		Images: []lima.Image{
+			{Location: "https://example.com/instance-only.qcow2", Arch: testHostArch},
+		},
+	}
+	tmpl := lima.Template{
+		Images: []lima.TemplateImage{
+			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch},
+		},
+	}
+	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateMismatch)
+}
+
+func testVerifyTemplateUnknownNoInstance(t *testing.T) {
+	t.Parallel()
+
+	instConfig := lima.InstanceConfigView{Images: []lima.Image{}}
+	tmpl := lima.Template{
+		Images: []lima.TemplateImage{
+			{Location: "https://example.com/template.qcow2", Arch: testHostArch},
+		},
+	}
+	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateUnknown)
+}
+
+func testVerifyTemplateUnknownNoTemplate(t *testing.T) {
+	t.Parallel()
+
+	instConfig := lima.InstanceConfigView{
+		Images: []lima.Image{
+			{Location: "https://example.com/instance.qcow2", Arch: testHostArch},
+		},
+	}
+	tmpl := lima.Template{Images: []lima.TemplateImage{}}
+	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateUnknown)
+}
+
+// runVerifyTemplate executes a single VerifyTemplate test case.
+func runVerifyTemplate(t *testing.T, configBytes json.RawMessage, tmpl lima.Template, want lima.TemplateMatch) {
+	t.Helper()
+
+	inst := newTestInstance(configBytes)
+	client := &mockTemplateClientWithTemplate{tmpl: tmpl}
+
+	result, err := lima.VerifyTemplate(t.Context(), client, "ubuntu", inst)
+	if err != nil {
+		t.Fatalf("VerifyTemplate() error = %v", err)
+	}
+
+	if result != want {
+		t.Errorf("VerifyTemplate() = %v, want %v", result, want)
+	}
+}
+
+// runVerifyTemplateWithConfig marshals instConfig and runs a VerifyTemplate test case.
+func runVerifyTemplateWithConfig(
+	t *testing.T,
+	instConfig lima.InstanceConfigView,
+	tmpl lima.Template,
+	want lima.TemplateMatch,
+) {
+	t.Helper()
+
+	configBytes, err := json.Marshal(instConfig)
+	if err != nil {
+		t.Fatalf("failed to marshal config: %v", err)
+	}
+
+	runVerifyTemplate(t, configBytes, tmpl, want)
 }
 
 func TestVerifyTemplate_InvalidConfig(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	inst := lima.Instance{Config: []byte(`not valid json {`)}
+	inst := newTestInstance([]byte(`not valid json {`))
 	client := &mockTemplateClient{}
 
 	_, err := lima.VerifyTemplate(t.Context(), client, "ubuntu", inst)
@@ -1029,18 +1081,16 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	inst := lima.Instance{
-		Config: func() json.RawMessage {
-			b, marshalErr := json.Marshal(lima.InstanceConfigView{
-				Images: []lima.Image{{Location: "https://example.com/img.qcow2", Arch: "aarch64"}},
-			})
-			if marshalErr != nil {
-				panic(marshalErr)
-			}
+	inst := newTestInstance(func() json.RawMessage {
+		jsonBytes, marshalErr := json.Marshal(lima.InstanceConfigView{
+			Images: []lima.Image{{Location: "https://example.com/img.qcow2", Arch: testHostArch}},
+		})
+		if marshalErr != nil {
+			panic(marshalErr)
+		}
 
-			return b
-		}(),
-	}
+		return jsonBytes
+	}())
 
 	client := &mockTemplateClientError{}
 
