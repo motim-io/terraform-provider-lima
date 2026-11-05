@@ -106,6 +106,58 @@ func CreateFailingCommand(t *testing.T, tmpDir, binaryName string) string {
 	return binary
 }
 
+// CreateFakeCommandWithExit creates a fake CLI binary that exits with the
+// specified exit code for matching commands. For unmatched commands, it
+// exits with the defaultExitCode (typically 0).
+func CreateFakeCommandWithExit(t *testing.T, tmpDir, binaryName string,
+	commands map[string]ExitCommand, defaultExitCode int,
+) string {
+	t.Helper()
+
+	binary := filepath.Join(tmpDir, binaryName)
+
+	var scriptBuilder strings.Builder
+
+	fmt.Fprintf(&scriptBuilder, "#!/bin/sh\n")
+
+	for cmd, exitCmd := range commands {
+		escaped := strings.ReplaceAll(exitCmd.Output, `"`, `\"`)
+		parts := strings.Fields(cmd)
+
+		var conditions strings.Builder
+
+		for idx, part := range parts {
+			if idx > 0 {
+				fmt.Fprintf(&conditions, " ] && [ ")
+			}
+
+			fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
+		}
+
+		fmt.Fprintf(&scriptBuilder,
+			"if [ %s ]; then\n\techo \"%s\"\n\texit %d\nfi\n",
+			conditions.String(),
+			escaped,
+			exitCmd.ExitCode,
+		)
+	}
+
+	fmt.Fprintf(&scriptBuilder, "\texit %d\n", defaultExitCode)
+
+	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
+	if writeErr != nil {
+		t.Fatalf("failed to create fake command %q: %v", binaryName, writeErr)
+	}
+
+	return binary
+}
+
+// ExitCommand holds the output and exit code for a fake command.
+type ExitCommand struct {
+	Output   string
+	ExitCode int
+}
+
 // TestFnName returns the type name of a value for test error messages.
 func TestFnName(v any) string {
 	return fmt.Sprintf("%T", v)

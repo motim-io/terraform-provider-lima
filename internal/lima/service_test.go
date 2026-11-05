@@ -873,6 +873,7 @@ func TestServiceCreateInstanceKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
@@ -890,6 +891,7 @@ func TestServiceCloneInstanceKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
@@ -907,6 +909,7 @@ func TestServiceEditInstanceKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
@@ -924,6 +927,7 @@ func TestServiceRenameInstanceKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.RenameInstance(t.Context(), "old", "new")
 	if err != nil {
 		t.Errorf("RenameInstance() error = %v", err)
@@ -941,6 +945,7 @@ func TestServiceCreateNetworkKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateUserV2, "", "")
 	if err != nil {
 		t.Errorf("CreateNetwork() error = %v", err)
@@ -959,6 +964,7 @@ func TestServiceDeleteInstanceKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err != nil {
 		t.Errorf("DeleteInstance() error = %v", err)
@@ -977,6 +983,7 @@ func TestServiceCreateDiskKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
 	if err != nil {
 		t.Errorf("CreateDisk() error = %v", err)
@@ -994,6 +1001,7 @@ func TestServiceDeleteDiskKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.DeleteDisk(t.Context(), "data")
 	if err != nil {
 		t.Errorf("DeleteDisk() error = %v", err)
@@ -1011,6 +1019,7 @@ func TestServiceDeleteNetworkKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.DeleteNetwork(t.Context(), "mynet")
 	if err != nil {
 		t.Errorf("DeleteNetwork() error = %v", err)
@@ -1029,10 +1038,11 @@ func TestServiceResizeDisk(t *testing.T) {
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
 		"disk resize --tty=false data --size=1073741824": "resized",
-		"disk list --json":                               diskLine,
+		"disk list --json": diskLine,
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.ResizeDisk(t.Context(), "data", 1073741824)
 	if err != nil {
 		t.Errorf("ResizeDisk() error = %v", err)
@@ -1049,12 +1059,13 @@ func TestServiceResizeDiskDrift(t *testing.T) {
 	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		"disk resize --tty=false data --size=1000":      "resized",
-		"disk list --json":                               diskLine,
-		"disk resize --tty=false data --size=1048576":    "resized2",
+		"disk resize --tty=false data --size=1000":    "resized",
+		"disk list --json":                            diskLine,
+		"disk resize --tty=false data --size=1048576": "resized2",
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.ResizeDisk(t.Context(), "data", 1000)
 	if err != nil {
 		t.Errorf("ResizeDisk() error = %v", err)
@@ -1070,6 +1081,7 @@ func TestServiceResizeDiskError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.ResizeDisk(t.Context(), "data", 1024)
 	if err == nil {
 		t.Fatal("ResizeDisk() expected error, got nil")
@@ -1087,6 +1099,7 @@ func TestServiceDeleteInstanceKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err == nil {
 		t.Fatal("DeleteInstance() expected error, got nil")
@@ -1102,6 +1115,7 @@ func TestServiceDeleteDiskKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.DeleteDisk(t.Context(), "data")
 	if err == nil {
 		t.Fatal("DeleteDisk() expected error, got nil")
@@ -1117,6 +1131,7 @@ func TestServiceDeleteNetworkKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.DeleteNetwork(t.Context(), "mynet")
 	if err == nil {
 		t.Fatal("DeleteNetwork() expected error, got nil")
@@ -1132,6 +1147,7 @@ func TestServiceCreateDiskKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
+
 	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
 	if err == nil {
 		t.Fatal("CreateDisk() expected error, got nil")
@@ -1151,9 +1167,25 @@ func TestServiceDeleteInstanceNonKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err != nil {
 		t.Errorf("DeleteInstance() error = %v", err)
+	}
+}
+
+// TestServiceDeleteInstanceNonKeyedLockError verifies DeleteInstance without KeyedLock returns error.
+func TestServiceDeleteInstanceNonKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() expected error, got nil")
 	}
 }
 
@@ -1168,6 +1200,7 @@ func TestServiceCreateInstanceNonKeyedLockError(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
@@ -1185,6 +1218,7 @@ func TestServiceCloneInstanceNonKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
@@ -1202,6 +1236,7 @@ func TestServiceEditInstanceNonKeyedLock(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
@@ -1217,6 +1252,7 @@ func TestServiceCreateDiskNonKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
 	if err == nil {
 		t.Fatal("CreateDisk() expected error, got nil")
@@ -1232,6 +1268,7 @@ func TestServiceDeleteDiskNonKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.DeleteDisk(t.Context(), "data")
 	if err == nil {
 		t.Fatal("DeleteDisk() expected error, got nil")
@@ -1247,6 +1284,7 @@ func TestServiceDeleteNetworkNonKeyedLockError(t *testing.T) {
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.DeleteNetwork(t.Context(), "mynet")
 	if err == nil {
 		t.Fatal("DeleteNetwork() expected error, got nil")
@@ -1269,6 +1307,7 @@ func TestServiceDeleteInstancePollingError(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err == nil {
 		t.Fatal("DeleteInstance() expected error from polling, got nil")
@@ -1287,6 +1326,7 @@ func TestServiceCreateDiskPollingError(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
 	if err == nil {
 		t.Fatal("CreateDisk() expected error from polling, got nil")
@@ -1305,6 +1345,7 @@ func TestServiceDeleteDiskPollingError(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.DeleteDisk(t.Context(), "data")
 	if err == nil {
 		t.Fatal("DeleteDisk() expected error from polling, got nil")
@@ -1323,6 +1364,7 @@ func TestServiceDeleteNetworkPollingError(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.DeleteNetwork(t.Context(), "mynet")
 	if err == nil {
 		t.Fatal("DeleteNetwork() expected error from polling, got nil")
@@ -1340,8 +1382,59 @@ func TestServiceResizeDiskListDiskError(t *testing.T) {
 	})
 
 	svc := newTestService(t, ctrl)
+
 	err := svc.ResizeDisk(t.Context(), "data", 1024)
 	if err == nil {
 		t.Fatal("ResizeDisk() expected error from ListDisk, got nil")
+	}
+}
+
+// TestServiceDeleteInstanceKeyedLockControllerError verifies DeleteInstance KeyedLock path when Controller fails.
+func TestServiceDeleteInstanceKeyedLockControllerError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake returns error on delete → Controller fails → error returned before polling
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() expected error, got nil")
+	}
+}
+
+// TestServiceResizeDiskDriftError verifies ResizeDisk drift correction with error on retry.
+func TestServiceResizeDiskDriftError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
+
+	// Create a fake that succeeds for first resize and list, but fails for second resize
+	path := helpers.CreateFakeCommandWithExit(t, tmpDir, "limactl", map[string]helpers.ExitCommand{
+		"disk resize --tty=false data --size=1000":    {Output: "resized", ExitCode: 0},
+		"disk list --json":                            {Output: diskLine, ExitCode: 0},
+		"disk resize --tty=false data --size=1048576": {Output: "resize error", ExitCode: 1},
+	}, 0)
+
+	ctrl := &lima.Controller{
+		Path:          path,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: abi.GoVersion{},
+	}
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.ResizeDisk(t.Context(), "data", 1000)
+	if err == nil {
+		t.Fatal("ResizeDisk() expected error from drift-corrected resize, got nil")
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	abiInterfaces "github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
 // ConfigRouter is the single public entry point for Lima configuration generation.
@@ -27,7 +27,7 @@ type ConfigRouterOptions struct {
 	// Client resolves Lima templates. Pass nil for raw config only.
 	Controller TemplateClient
 	// YAML serializes/deserializes YAML. Defaults to abi.GoYAML{}.
-	YAML interfaces.YAML
+	YAML abiInterfaces.YAML
 	// Indent is the number of spaces for YAML indentation.
 	Indent int
 }

@@ -145,3 +145,6 @@ type Client interface {
 	InfoClient
 	TemplateClient
 }
+
+// Service satisfies Client.
+var _ Client = (*Service)(nil)
