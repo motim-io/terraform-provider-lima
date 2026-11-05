@@ -124,4 +124,10 @@ const (
 	testHomeName      = "home"
 	testNameKey       = "name"
 	testWritableKey   = "writable"
+
+	// Fake limactl command keys and outputs used across service tests.
+	testVersionFlag   = "--version"
+	testInfoCommand   = "info"
+	testProtectOutput = "protected"
+	testVersionOutput = "Limactl version 2.2.1"
 )

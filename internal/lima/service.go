@@ -216,14 +216,19 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
+	msg := fmt.Sprintf("rename instance %q to %q", oldName, newName)
+
 	if s.KeyedLock != nil {
 		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, newName, func() error {
-			return fmt.Errorf("rename instance %q to %q: %w", oldName, newName,
-				s.Controller.RenameInstance(ctx, oldName, newName))
+			err := s.Controller.RenameInstance(ctx, oldName, newName)
+
+			return s.wrap(err, msg)
 		})
 	}
 
-	return fmt.Errorf("rename instance %q to %q: %w", oldName, newName, s.Controller.RenameInstance(ctx, oldName, newName))
+	err := s.Controller.RenameInstance(ctx, oldName, newName)
+
+	return s.wrap(err, msg)
 }
 
 // CreateDisk creates a Lima disk with concurrency and timeout.

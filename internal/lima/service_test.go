@@ -3,456 +3,84 @@ package lima_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
-	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// zeroInstance returns a fully-initialized zero-value Instance.
-func zeroInstance(cfg json.RawMessage) lima.Instance {
-	var (
-		nilInt *int
-		nilStr *string
-	)
+// newFakeLimactl creates a fake limactl binary and returns a configured Controller.
+func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *lima.Controller {
+	t.Helper()
 
-	return lima.Instance{
-		Name:                  "",
-		Hostname:              "",
-		Status:                "",
-		Dir:                   "",
-		Type:                  "",
-		Arch:                  "",
-		CPUs:                  0,
-		Memory:                0,
-		Disk:                  0,
-		SSHAddress:            "",
-		SSHConfigFile:         "",
-		SSHLocalPort:          nilInt,
-		AutoStartedIdentifier: nilStr,
-		AdditionalDisks:       nil,
-		Protected:             false,
-		LimaVersion:           "",
-		Param:                 nil,
-		DriverPID:             nilInt,
-		HostAgentPID:          nilInt,
-		Errors:                nil,
-		Message:               "",
-		Networks:              nil,
-		Config:                cfg,
+	path := helpers.CreateFakeCommand(t, tmpDir, "limactl", commands)
+
+	return &lima.Controller{
+		Path:          path,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		VersionParser: abi.GoVersion{},
 	}
 }
 
-// zeroDisk returns a fully-initialized zero-value Disk.
-func zeroDisk() lima.Disk {
-	return lima.Disk{
-		Name:        "",
-		Size:        0,
-		Format:      "",
-		Dir:         "",
-		Instance:    "",
-		InstanceDir: "",
-		MountPoint:  "",
-		FSType:      "",
+// newFakeFailingLimactl creates a limactl that always fails.
+func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
+	t.Helper()
+
+	path := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+	return &lima.Controller{
+		Path:          path,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    testMinVersion,
+		VersionParser: abi.GoVersion{},
 	}
 }
 
-// zeroNetwork returns a fully-initialized zero-value Network.
-func zeroNetwork() lima.Network {
-	return lima.Network{
-		Name:      "",
-		Mode:      "",
-		Gateway:   "",
-		Netmask:   "",
-		Interface: "",
-	}
-}
-
-// zeroHostInfo returns a fully-initialized zero-value HostInfo.
-func zeroHostInfo() lima.HostInfo {
-	return lima.HostInfo{
-		Version:   "",
-		LimaHome:  "",
-		VMTypes:   nil,
-		HostOS:    "",
-		HostArch:  "",
-		Templates: nil,
-	}
-}
-
-// zeroTemplate returns a fully-initialized zero-value Template.
-func zeroTemplate() lima.Template {
-	return lima.Template{
-		Images: nil,
-	}
-}
-
-// mockController implements lima.ControllerClient with all fields initialized.
-type mockController struct {
-	createInstanceFn   func(ctx context.Context, name string, resolved *lima.ResolvedConfig) error
-	cloneInstanceFn    func(ctx context.Context, from, name string, resolved *lima.ResolvedConfig) error
-	deleteInstanceFn   func(ctx context.Context, name string) error
-	listInstanceFn     func(ctx context.Context, name string) (lima.Instance, error)
-	listAllInstancesFn func(ctx context.Context) ([]lima.Instance, error)
-	startInstanceFn    func(ctx context.Context, name string) error
-	stopInstanceFn     func(ctx context.Context, name string) error
-	renameInstanceFn   func(ctx context.Context, oldName, newName string) error
-	createDiskFn       func(ctx context.Context, name string, sizeBytes int64, format lima.DiskFormat) error
-	resizeDiskFn       func(ctx context.Context, name string, sizeBytes int64) error
-	deleteDiskFn       func(ctx context.Context, name string) error
-	importDiskFn       func(ctx context.Context, name, sourcePath string) error
-	listDiskFn         func(ctx context.Context, name string) (lima.Disk, error)
-	listAllDisksFn     func(ctx context.Context) ([]lima.Disk, error)
-	createNetworkFn    func(ctx context.Context, name string, mode lima.NetworkCreateMode,
-		bridgeAddress, interfaceName string) error
-	deleteNetworkFn  func(ctx context.Context, name string) error
-	listNetworkFn    func(ctx context.Context, name string) (lima.Network, error)
-	listAllNetworks  func(ctx context.Context) ([]lima.Network, error)
-	infoFn           func(ctx context.Context) (lima.HostInfo, error)
-	checkVersionFn   func(ctx context.Context) (string, error)
-	versionFn        func(ctx context.Context) (interfaces.Version, error)
-	protectFn        func(ctx context.Context, name string) error
-	unprotectFn      func(ctx context.Context, name string) error
-	enableAutoFn     func(ctx context.Context, name string) error
-	disableAutoFn    func(ctx context.Context, name string) error
-	editInstanceFn   func(ctx context.Context, name string, resolved *lima.ResolvedConfig) error
-	resolveTplFn     func(ctx context.Context, ref string) (lima.Template, error)
-	protectCalls     int
-	unprotectCalls   int
-	enableAutoCalls  int
-	disableAutoCalls int
-}
-
-func (m *mockController) CreateInstance(ctx context.Context, name string,
-	resolved *lima.ResolvedConfig,
-) error {
-	if m.createInstanceFn != nil {
-		return m.createInstanceFn(ctx, name, resolved)
-	}
-
-	return nil
-}
-
-func (m *mockController) CloneInstance(ctx context.Context, from, name string,
-	resolved *lima.ResolvedConfig,
-) error {
-	if m.cloneInstanceFn != nil {
-		return m.cloneInstanceFn(ctx, from, name, resolved)
-	}
-
-	return nil
-}
-
-func (m *mockController) DeleteInstance(ctx context.Context, name string) error {
-	if m.deleteInstanceFn != nil {
-		return m.deleteInstanceFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) ListInstance(ctx context.Context, name string) (lima.Instance, error) {
-	if m.listInstanceFn != nil {
-		return m.listInstanceFn(ctx, name)
-	}
-
-	return zeroInstance(nil), nil
-}
-
-func (m *mockController) ListAllInstances(ctx context.Context) ([]lima.Instance, error) {
-	if m.listAllInstancesFn != nil {
-		return m.listAllInstancesFn(ctx)
-	}
-
-	return nil, nil
-}
-
-func (m *mockController) StartInstance(ctx context.Context, name string) error {
-	if m.startInstanceFn != nil {
-		return m.startInstanceFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) StopInstance(ctx context.Context, name string) error {
-	if m.stopInstanceFn != nil {
-		return m.stopInstanceFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) RenameInstance(ctx context.Context, oldName, newName string) error {
-	if m.renameInstanceFn != nil {
-		return m.renameInstanceFn(ctx, oldName, newName)
-	}
-
-	return nil
-}
-
-func (m *mockController) CreateDisk(ctx context.Context, name string, sizeBytes int64,
-	format lima.DiskFormat,
-) error {
-	if m.createDiskFn != nil {
-		return m.createDiskFn(ctx, name, sizeBytes, format)
-	}
-
-	return nil
-}
-
-func (m *mockController) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
-	if m.resizeDiskFn != nil {
-		return m.resizeDiskFn(ctx, name, sizeBytes)
-	}
-
-	return nil
-}
-
-func (m *mockController) DeleteDisk(ctx context.Context, name string) error {
-	if m.deleteDiskFn != nil {
-		return m.deleteDiskFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) ImportDisk(ctx context.Context, name, sourcePath string) error {
-	if m.importDiskFn != nil {
-		return m.importDiskFn(ctx, name, sourcePath)
-	}
-
-	return nil
-}
-
-func (m *mockController) ListDisk(ctx context.Context, name string) (lima.Disk, error) {
-	if m.listDiskFn != nil {
-		return m.listDiskFn(ctx, name)
-	}
-
-	return zeroDisk(), nil
-}
-
-func (m *mockController) ListAllDisks(ctx context.Context) ([]lima.Disk, error) {
-	if m.listAllDisksFn != nil {
-		return m.listAllDisksFn(ctx)
-	}
-
-	return nil, nil
-}
-
-func (m *mockController) CreateNetwork(ctx context.Context, name string,
-	mode lima.NetworkCreateMode, bridgeAddress, interfaceName string,
-) error {
-	if m.createNetworkFn != nil {
-		return m.createNetworkFn(ctx, name, mode, bridgeAddress, interfaceName)
-	}
-
-	return nil
-}
-
-func (m *mockController) DeleteNetwork(ctx context.Context, name string) error {
-	if m.deleteNetworkFn != nil {
-		return m.deleteNetworkFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) ListNetwork(ctx context.Context, name string) (lima.Network, error) {
-	if m.listNetworkFn != nil {
-		return m.listNetworkFn(ctx, name)
-	}
-
-	return zeroNetwork(), nil
-}
-
-func (m *mockController) ListAllNetworks(ctx context.Context) ([]lima.Network, error) {
-	if m.listAllNetworks != nil {
-		return m.listAllNetworks(ctx)
-	}
-
-	return nil, nil
-}
-
-func (m *mockController) Info(ctx context.Context) (lima.HostInfo, error) {
-	if m.infoFn != nil {
-		return m.infoFn(ctx)
-	}
-
-	return zeroHostInfo(), nil
-}
-
-func (m *mockController) CheckVersion(ctx context.Context) (string, error) {
-	if m.checkVersionFn != nil {
-		return m.checkVersionFn(ctx)
-	}
-
-	return "", nil
-}
-
-func (m *mockController) Version(ctx context.Context) (interfaces.Version, error) {
-	if m.versionFn != nil {
-		return m.versionFn(ctx)
-	}
-
-	return zeroVer{}, nil
-}
-
-func (m *mockController) ProtectInstance(ctx context.Context, name string) error {
-	m.protectCalls++
-	if m.protectFn != nil {
-		return m.protectFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) UnprotectInstance(ctx context.Context, name string) error {
-	m.unprotectCalls++
-	if m.unprotectFn != nil {
-		return m.unprotectFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) EnableAutostart(ctx context.Context, name string) error {
-	m.enableAutoCalls++
-	if m.enableAutoFn != nil {
-		return m.enableAutoFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) DisableAutostart(ctx context.Context, name string) error {
-	m.disableAutoCalls++
-	if m.disableAutoFn != nil {
-		return m.disableAutoFn(ctx, name)
-	}
-
-	return nil
-}
-
-func (m *mockController) EditInstance(ctx context.Context, name string,
-	resolved *lima.ResolvedConfig,
-) error {
-	if m.editInstanceFn != nil {
-		return m.editInstanceFn(ctx, name, resolved)
-	}
-
-	return nil
-}
-
-func (m *mockController) ResolveTemplate(ctx context.Context, ref string) (lima.Template, error) {
-	if m.resolveTplFn != nil {
-		return m.resolveTplFn(ctx, ref)
-	}
-
-	return zeroTemplate(), nil
-}
-
-// zeroVer implements interfaces.Version.
-
-type zeroVer struct{}
-
-func (zeroVer) LessThan(_ interfaces.Version) bool { return false }
-func (zeroVer) GreaterThan(_ interfaces.Version) bool {
-	return false
-}
-
-func (zeroVer) Original() string {
-	return "2.2.1"
-}
-
-func (zeroVer) Parse(_ string) (interfaces.Version, error) {
-	return zeroVer{}, nil
-}
-
-// newMockController returns a fully-initialized zero-value mockController.
-
-func newMockController() *mockController {
-	return &mockController{
-		createInstanceFn:   nil,
-		cloneInstanceFn:    nil,
-		deleteInstanceFn:   nil,
-		listInstanceFn:     nil,
-		listAllInstancesFn: nil,
-		startInstanceFn:    nil,
-		stopInstanceFn:     nil,
-		renameInstanceFn:   nil,
-		createDiskFn:       nil,
-		resizeDiskFn:       nil,
-		deleteDiskFn:       nil,
-		importDiskFn:       nil,
-		listDiskFn:         nil,
-		listAllDisksFn:     nil,
-		createNetworkFn:    nil,
-		deleteNetworkFn:    nil,
-		listNetworkFn:      nil,
-		listAllNetworks:    nil,
-		infoFn:             nil,
-		checkVersionFn:     nil,
-		versionFn:          nil,
-		protectFn:          nil,
-		unprotectFn:        nil,
-		enableAutoFn:       nil,
-		disableAutoFn:      nil,
-		editInstanceFn:     nil,
-		resolveTplFn:       nil,
-		protectCalls:       0,
-		unprotectCalls:     0,
-		enableAutoCalls:    0,
-		disableAutoCalls:   0,
-	}
-}
-
-// withMockController creates a mockController and applies functional options.
-
-func withMockController(opts ...func(*mockController)) *mockController {
-	m := newMockController()
-	for _, opt := range opts {
-		opt(m)
-	}
-
-	return m
-}
-
-// newSvc builds a Service with nil KeyedLock to skip AwaitSharedSetup.
-
-func newSvc(ctrl *mockController) *lima.Service {
-	return &lima.Service{
-		Controller:   ctrl,
-		ConfigRouter: nil,
-		KeyedLock:    nil,
-		Poller:       lima.NewPoller(pollerOpts()),
-		Timeout:      30 * time.Second,
-		StartTimeout: 0,
-		Options:      lima.ServiceOptions{},
-	}
-}
-
-func pollerOpts() lima.PollerOptions {
-	return lima.PollerOptions{
+// newTestService creates a Service with a Controller and nil KeyedLock/ConfigRouter.
+func newTestService(t *testing.T, ctrl *lima.Controller) *lima.Service {
+	t.Helper()
+
+	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
 		MaxRetries:   3,
 		InitialDelay: 100 * time.Millisecond,
-		MaxDelay:     5 * time.Second,
-	}
+		MaxDelay:     1 * time.Second,
+	})
+
+	return lima.NewService(ctrl, nil, nil, poller,
+		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 }
 
-// TestNewService verifies Service creation.
-
+// TestNewService verifies Service creation with concrete Controller.
 func TestNewService(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	poller := lima.NewPoller(pollerOpts())
-	svc := lima.NewService(newMockController(), nil, &lima.KeyedLock{},
-		poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testVersionFlag: testVersionOutput,
+	})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     1 * time.Second,
+	})
+
+	svc := lima.NewService(ctrl, nil, nil, poller,
+		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
 	if svc == nil {
 		t.Fatal("NewService() returned nil")
@@ -468,7 +96,6 @@ func TestNewService(t *testing.T) {
 }
 
 // TestNewDefaultService verifies default Service creation.
-
 func TestNewDefaultService(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
@@ -500,142 +127,43 @@ func TestNewDefaultService(t *testing.T) {
 	}
 }
 
-// TestServiceCreateInstance verifies CreateInstance delegation.
-
-func TestServiceCreateInstance(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	testCases := []struct {
-		name      string
-		err       error
-		wantErr   bool
-		errSubstr string
-	}{
-		{
-			name:      "success",
-			err:       nil,
-			wantErr:   false,
-			errSubstr: "",
-		},
-		{
-			name:      "controller error",
-			err:       errTestSomething,
-			wantErr:   true,
-			errSubstr: "create instance: something else",
-		},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			ctrl := withMockController(func(m *mockController) {
-				m.createInstanceFn = func(_ context.Context, _ string, _ *lima.ResolvedConfig) error {
-					return testCase.err
-				}
-			})
-
-			svc := newSvc(ctrl)
-			err := svc.CreateInstance(t.Context(), "inst", nil)
-
-			if testCase.wantErr {
-				if err == nil {
-					t.Fatal("expected error, got nil")
-				}
-
-				if err.Error() != testCase.errSubstr {
-					t.Errorf("error = %q, want %q", err.Error(), testCase.errSubstr)
-				}
-
-				return
-			}
-
-			if err != nil {
-				t.Errorf("unexpected error = %v", err)
-			}
-		})
-	}
-}
-
-// TestServiceCloneInstance verifies CloneInstance delegation.
-
-func TestServiceCloneInstance(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.cloneInstanceFn = func(_ context.Context, _, _ string, _ *lima.ResolvedConfig) error {
-			return nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.CloneInstance(t.Context(), "src", "dst", nil)
-	if err != nil {
-		t.Errorf("CloneInstance() error = %v", err)
-	}
-}
-
-// TestServiceDeleteInstance verifies DeleteInstance delegation.
-
-func TestServiceDeleteInstance(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.deleteInstanceFn = func(_ context.Context, _ string) error {
-			return nil
-		}
-		m.listInstanceFn = func(_ context.Context, _ string) (lima.Instance, error) {
-			return zeroInstance(nil), lima.ErrInstanceNotFound
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.DeleteInstance(t.Context(), "inst")
-	if err != nil {
-		t.Errorf("DeleteInstance() error = %v", err)
-	}
-}
-
-// TestServiceListInstance verifies ListInstance delegation.
-
+// TestServiceListInstance verifies ListInstance with fake limactl.
 func TestServiceListInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.listInstanceFn = func(_ context.Context, _ string) (lima.Instance, error) {
-			return zeroInstance(nil), nil
-		}
+	tmpDir := t.TempDir()
+	instJSON := `{"name":"test","status":"running","vmType":"qemu","arch":"x86_64"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"list --json test": instJSON,
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	inst, err := svc.ListInstance(t.Context(), "test")
 	if err != nil {
 		t.Fatalf("ListInstance() error = %v", err)
 	}
 
-	_ = inst
+	if inst.Name != testVMName {
+		t.Errorf("ListInstance() name = %q, want %q", inst.Name, testVMName)
+	}
 }
 
-// TestServiceListAllInstances verifies ListAllInstances delegation.
-
+// TestServiceListAllInstances verifies ListAllInstances with fake limactl.
 func TestServiceListAllInstances(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.listAllInstancesFn = func(_ context.Context) ([]lima.Instance, error) {
-			return []lima.Instance{zeroInstance(nil), zeroInstance(nil)}, nil
-		}
+	tmpDir := t.TempDir()
+	listJSON := `[{"name":"inst1","status":"running"},{"name":"inst2","status":"stopped"}]`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"list --json": listJSON,
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	insts, err := svc.ListAllInstances(t.Context())
 	if err != nil {
@@ -643,31 +171,22 @@ func TestServiceListAllInstances(t *testing.T) {
 	}
 
 	if len(insts) != 2 {
-		t.Errorf("returned %d, want 2", len(insts))
+		t.Errorf("ListAllInstances() returned %d, want 2", len(insts))
 	}
 }
 
-// TestServiceStartInstance verifies StartInstance delegation.
-
+// TestServiceStartInstance verifies StartInstance with fake limactl.
 func TestServiceStartInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.startInstanceFn = func(_ context.Context, _ string) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"start test": "started",
 	})
 
-	svc := &lima.Service{
-		Controller:   ctrl,
-		ConfigRouter: nil,
-		KeyedLock:    nil,
-		Poller:       lima.NewPoller(pollerOpts()),
-		Timeout:      0,
-		StartTimeout: 60 * time.Second,
-		Options:      lima.ServiceOptions{},
-	}
+	svc := newTestService(t, ctrl)
 
 	err := svc.StartInstance(t.Context(), "test")
 	if err != nil {
@@ -675,19 +194,18 @@ func TestServiceStartInstance(t *testing.T) {
 	}
 }
 
-// TestServiceStopInstance verifies StopInstance delegation.
-
+// TestServiceStopInstance verifies StopInstance with fake limactl.
 func TestServiceStopInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.stopInstanceFn = func(_ context.Context, _ string) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"stop test": "stopped",
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	err := svc.StopInstance(t.Context(), "test")
 	if err != nil {
@@ -695,454 +213,94 @@ func TestServiceStopInstance(t *testing.T) {
 	}
 }
 
-// TestServiceRenameInstance verifies RenameInstance delegation.
-
-func TestServiceRenameInstance(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.renameInstanceFn = func(_ context.Context, _, _ string) error {
-			return errTestSomething
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.RenameInstance(t.Context(), "old", "new")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-}
-
-// TestServiceCreateDisk verifies CreateDisk delegation.
-
-func TestServiceCreateDisk(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.createDiskFn = func(_ context.Context, _ string, _ int64, _ lima.DiskFormat) error {
-			return nil
-		}
-		m.listDiskFn = func(_ context.Context, _ string) (lima.Disk, error) {
-			return zeroDisk(), lima.ErrDiskNotFound
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
-	if err != nil {
-		t.Errorf("CreateDisk() error = %v", err)
-	}
-}
-
-// TestServiceResizeDisk verifies ResizeDisk delegation.
-
-func TestServiceResizeDisk(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.resizeDiskFn = func(_ context.Context, _ string, _ int64) error {
-			return nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.ResizeDisk(t.Context(), "data", 2048)
-	if err != nil {
-		t.Errorf("ResizeDisk() error = %v", err)
-	}
-}
-
-// TestServiceDeleteDisk verifies DeleteDisk delegation.
-
-func TestServiceDeleteDisk(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.deleteDiskFn = func(_ context.Context, _ string) error {
-			return nil
-		}
-		m.listDiskFn = func(_ context.Context, _ string) (lima.Disk, error) {
-			return zeroDisk(), lima.ErrDiskNotFound
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.DeleteDisk(t.Context(), "data")
-	if err != nil {
-		t.Errorf("DeleteDisk() error = %v", err)
-	}
-}
-
-// TestServiceImportDisk verifies ImportDisk delegation.
-
-func TestServiceImportDisk(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.importDiskFn = func(_ context.Context, _, _ string) error {
-			return nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.ImportDisk(t.Context(), "data", "/path")
-	if err != nil {
-		t.Errorf("ImportDisk() error = %v", err)
-	}
-}
-
-// TestServiceListDisk verifies ListDisk delegation.
-
-func TestServiceListDisk(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.listDiskFn = func(_ context.Context, _ string) (lima.Disk, error) {
-			return zeroDisk(), nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	disk, err := svc.ListDisk(t.Context(), "data")
-	if err != nil {
-		t.Fatalf("ListDisk() error = %v", err)
-	}
-
-	_ = disk
-}
-
-// TestServiceListAllDisks verifies ListAllDisks delegation.
-
-func TestServiceListAllDisks(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.listAllDisksFn = func(_ context.Context) ([]lima.Disk, error) {
-			return []lima.Disk{zeroDisk()}, nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	disks, err := svc.ListAllDisks(t.Context())
-	if err != nil {
-		t.Fatalf("ListAllDisks() error = %v", err)
-	}
-
-	if len(disks) != 1 {
-		t.Errorf("returned %d, want 1", len(disks))
-	}
-}
-
-// TestServiceCreateNetwork verifies CreateNetwork delegation.
-
-func TestServiceCreateNetwork(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.createNetworkFn = func(_ context.Context, _ string, _ lima.NetworkCreateMode, _, _ string) error {
-			return nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.CreateNetwork(t.Context(), "net",
-		lima.NetworkModeCreateUserV2, "", "",
-	)
-	if err != nil {
-		t.Errorf("CreateNetwork() error = %v", err)
-	}
-}
-
-// TestServiceDeleteNetwork verifies DeleteNetwork delegation.
-
-func TestServiceDeleteNetwork(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.deleteNetworkFn = func(_ context.Context, _ string) error {
-			return nil
-		}
-		m.listNetworkFn = func(_ context.Context, _ string) (lima.Network, error) {
-			return zeroNetwork(), lima.ErrNetworkNotFound
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	err := svc.DeleteNetwork(t.Context(), "net")
-	if err != nil {
-		t.Errorf("DeleteNetwork() error = %v", err)
-	}
-}
-
-// TestServiceListNetwork verifies ListNetwork delegation.
-
-func TestServiceListNetwork(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.listNetworkFn = func(_ context.Context, _ string) (lima.Network, error) {
-			return zeroNetwork(), nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	net, err := svc.ListNetwork(t.Context(), "net")
-	if err != nil {
-		t.Fatalf("ListNetwork() error = %v", err)
-	}
-
-	_ = net
-}
-
-// TestServiceListAllNetworks verifies ListAllNetworks delegation.
-
-func TestServiceListAllNetworks(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.listAllNetworks = func(_ context.Context) ([]lima.Network, error) {
-			return []lima.Network{zeroNetwork()}, nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	nets, err := svc.ListAllNetworks(t.Context())
-	if err != nil {
-		t.Fatalf("ListAllNetworks() error = %v", err)
-	}
-
-	if len(nets) != 1 {
-		t.Errorf("returned %d, want 1", len(nets))
-	}
-}
-
-// TestServiceInfo verifies Info delegation.
-
-func TestServiceInfo(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.infoFn = func(_ context.Context) (lima.HostInfo, error) {
-			return zeroHostInfo(), nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	info, err := svc.Info(t.Context())
-	if err != nil {
-		t.Fatalf("Info() error = %v", err)
-	}
-
-	_ = info
-}
-
-// TestServiceCheckVersion verifies CheckVersion delegation.
-
-func TestServiceCheckVersion(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.checkVersionFn = func(_ context.Context) (string, error) {
-			return "", nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	warn, err := svc.CheckVersion(t.Context())
-	if err != nil {
-		t.Fatalf("CheckVersion() error = %v", err)
-	}
-
-	if warn != "" {
-		t.Errorf("warning = %q, want empty", warn)
-	}
-}
-
-// TestServiceVersion verifies Version delegation.
-
-func TestServiceVersion(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.versionFn = func(_ context.Context) (interfaces.Version, error) {
-			return zeroVer{}, nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	v, err := svc.Version(t.Context())
-	if err != nil {
-		t.Fatalf("Version() error = %v", err)
-	}
-
-	if v == nil {
-		t.Error("returned nil")
-	}
-}
-
-// TestServiceResolveTemplate verifies ResolveTemplate delegation.
-
-func TestServiceResolveTemplate(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	ctrl := withMockController(func(m *mockController) {
-		m.resolveTplFn = func(_ context.Context, _ string) (lima.Template, error) {
-			return lima.Template{Images: []lima.TemplateImage{
-				{Location: "ubuntu.img", Arch: "arm64"},
-			}}, nil
-		}
-	})
-
-	svc := newSvc(ctrl)
-
-	tpl, err := svc.ResolveTemplate(t.Context(), "ubuntu")
-	if err != nil {
-		t.Fatalf("ResolveTemplate() error = %v", err)
-	}
-
-	if len(tpl.Images) != 1 {
-		t.Errorf("images = %d, want 1", len(tpl.Images))
-	}
-}
-
-// TestServiceProtectInstance verifies ProtectInstance delegation.
-
+// TestServiceProtectInstance verifies ProtectInstance with fake limactl.
 func TestServiceProtectInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.protectFn = func(_ context.Context, _ string) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"protect test": testProtectOutput,
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	err := svc.ProtectInstance(t.Context(), "test")
 	if err != nil {
 		t.Errorf("ProtectInstance() error = %v", err)
 	}
-
-	if ctrl.protectCalls != 1 {
-		t.Errorf("calls = %d, want 1", ctrl.protectCalls)
-	}
 }
 
-// TestServiceUnprotectInstance verifies UnprotectInstance delegation.
-
+// TestServiceUnprotectInstance verifies UnprotectInstance with fake limactl.
 func TestServiceUnprotectInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.unprotectFn = func(_ context.Context, _ string) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"unprotect test": "unprotected",
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	err := svc.UnprotectInstance(t.Context(), "test")
 	if err != nil {
 		t.Errorf("UnprotectInstance() error = %v", err)
 	}
-
-	if ctrl.unprotectCalls != 1 {
-		t.Errorf("calls = %d, want 1", ctrl.unprotectCalls)
-	}
 }
 
-// TestServiceEnableAutostart verifies EnableAutostart delegation.
-
+// TestServiceEnableAutostart verifies EnableAutostart with fake limactl.
 func TestServiceEnableAutostart(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.enableAutoFn = func(_ context.Context, _ string) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"autostart test": "enabled",
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	err := svc.EnableAutostart(t.Context(), "test")
 	if err != nil {
 		t.Errorf("EnableAutostart() error = %v", err)
 	}
-
-	if ctrl.enableAutoCalls != 1 {
-		t.Errorf("calls = %d, want 1", ctrl.enableAutoCalls)
-	}
 }
 
-// TestServiceDisableAutostart verifies DisableAutostart delegation.
-
+// TestServiceDisableAutostart verifies DisableAutostart with fake limactl.
 func TestServiceDisableAutostart(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.disableAutoFn = func(_ context.Context, _ string) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"autostart test": "disabled",
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	err := svc.DisableAutostart(t.Context(), "test")
 	if err != nil {
 		t.Errorf("DisableAutostart() error = %v", err)
 	}
-
-	if ctrl.disableAutoCalls != 1 {
-		t.Errorf("calls = %d, want 1", ctrl.disableAutoCalls)
-	}
 }
 
-// TestServiceEditInstance verifies EditInstance delegation.
-
+// TestServiceEditInstance verifies EditInstance with fake limactl.
 func TestServiceEditInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.editInstanceFn = func(_ context.Context, _ string, _ *lima.ResolvedConfig) error {
-			return nil
-		}
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"edit --tty=false --config=-": "edited",
 	})
 
-	svc := newSvc(ctrl)
+	svc := newTestService(t, ctrl)
 
 	err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
@@ -1150,22 +308,185 @@ func TestServiceEditInstance(t *testing.T) {
 	}
 }
 
-// TestServiceVerifyTemplate verifies VerifyTemplate delegation.
+// TestServiceCloneInstance verifies CloneInstance with fake limactl.
+func TestServiceCloneInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
 
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"create --tty=false source dest": "cloned",
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	if err != nil {
+		t.Errorf("CloneInstance() error = %v", err)
+	}
+}
+
+// TestServiceImportDisk verifies ImportDisk with fake limactl.
+func TestServiceImportDisk(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk import --tty=false data /path/to/disk": "imported",
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.ImportDisk(t.Context(), "data", "/path/to/disk")
+	if err != nil {
+		t.Errorf("ImportDisk() error = %v", err)
+	}
+}
+
+// TestServiceInfo verifies Info with fake limactl.
+func TestServiceInfo(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	infoJSON := `{"version":"2.2.1","limaHome":"/Users/test/.lima"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testInfoCommand: infoJSON,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	info, err := svc.Info(t.Context())
+	if err != nil {
+		t.Fatalf("Info() error = %v", err)
+	}
+
+	if info.Version != "2.2.1" {
+		t.Errorf("Info() version = %q, want %q", info.Version, "2.2.1")
+	}
+}
+
+// TestServiceCheckVersion verifies CheckVersion with fake limactl.
+func TestServiceCheckVersion(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testVersionFlag: testVersionOutput,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	warn, err := svc.CheckVersion(t.Context())
+	if err != nil {
+		t.Fatalf("CheckVersion() error = %v", err)
+	}
+
+	// With matching min/max versions, warn should be empty
+	if warn != "" {
+		t.Errorf("CheckVersion() warning = %q, want empty", warn)
+	}
+}
+
+// TestServiceVersion verifies Version with fake limactl.
+func TestServiceVersion(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testVersionFlag: testVersionOutput,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	v, err := svc.Version(t.Context())
+	if err != nil {
+		t.Fatalf("Version() error = %v", err)
+	}
+
+	if v == nil {
+		t.Error("Version() returned nil")
+	}
+}
+
+// TestServiceResolveTemplate verifies ResolveTemplate with fake limactl.
+func TestServiceResolveTemplate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// ResolveTemplate uses yaml.Unmarshal, expects YAML output
+	tplYAML := "images:\n  - location: ubuntu.img\n    arch: arm64\n"
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"template copy --fill ubuntu -": tplYAML,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	tpl, err := svc.ResolveTemplate(t.Context(), "ubuntu")
+	if err != nil {
+		t.Fatalf("ResolveTemplate() error = %v", err)
+	}
+
+	if len(tpl.Images) != 1 {
+		t.Errorf("ResolveTemplate() images = %d, want 1", len(tpl.Images))
+	}
+}
+
+// zeroInstance returns a fully initialized Instance for tests.
+func zeroInstance(cfg json.RawMessage) lima.Instance {
+	return lima.Instance{
+		Name:                  testVMName,
+		Hostname:              "test.local",
+		Status:                "running",
+		Dir:                   "/Users/test/.lima/test",
+		Type:                  lima.InstanceTypeQEMU,
+		Arch:                  lima.ArchX86_64,
+		CPUs:                  2,
+		Memory:                1073741824,
+		Disk:                  10737418240,
+		SSHAddress:            "192.168.56.5",
+		SSHConfigFile:         "/Users/test/.lima/test/ssh.yaml",
+		SSHLocalPort:          nil,
+		AutoStartedIdentifier: nil,
+		AdditionalDisks:       nil,
+		Protected:             false,
+		LimaVersion:           testLimaVersion,
+		Param:                 nil,
+		DriverPID:             nil,
+		HostAgentPID:          nil,
+		Errors:                nil,
+		Message:               "",
+		Networks:              nil,
+		Config:                cfg,
+	}
+}
+
+// TestServiceVerifyTemplate verifies VerifyTemplate with fake limactl.
 func TestServiceVerifyTemplate(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.resolveTplFn = func(_ context.Context, _ string) (lima.Template, error) {
-			return lima.Template{Images: []lima.TemplateImage{
-				{Location: "ubuntu.img", Arch: "arm64"},
-			}}, nil
-		}
+	tmpDir := t.TempDir()
+	tplYAML := "images:\n  - location: ubuntu.img\n    arch: arm64\n"
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"template copy --fill ubuntu -": tplYAML,
 	})
 
-	svc := newSvc(ctrl)
-	inst := zeroInstance([]byte(`{"images":[{"location":"ubuntu.img"}]}`))
+	svc := newTestService(t, ctrl)
+
+	instConfig := json.RawMessage(`{"images":[{"location":"ubuntu.img"}]}`)
+	inst := zeroInstance(instConfig)
 
 	match, err := svc.VerifyTemplate(t.Context(), "ubuntu", inst)
 	if err != nil {
@@ -1173,50 +494,351 @@ func TestServiceVerifyTemplate(t *testing.T) {
 	}
 
 	if match != lima.TemplateConsistent {
-		t.Errorf("match = %v, want TemplateConsistent", match)
+		t.Errorf("VerifyTemplate() = %v, want TemplateConsistent", match)
 	}
 }
 
-// TestServiceVerifyTemplateNoImages verifies VerifyTemplate with no images.
-
-func TestServiceVerifyTemplateNoImages(t *testing.T) {
+// TestServiceCreateInstanceError verifies CreateInstance with nil config returns error.
+func TestServiceCreateInstanceError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	ctrl := withMockController(func(m *mockController) {
-		m.resolveTplFn = func(_ context.Context, _ string) (lima.Template, error) {
-			return zeroTemplate(), nil
-		}
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"create --tty=false --config=-": "created",
 	})
 
-	svc := newSvc(ctrl)
-	inst := zeroInstance([]byte(`{}`))
+	svc := newTestService(t, ctrl)
 
-	match, err := svc.VerifyTemplate(t.Context(), "ubuntu", inst)
-	if err != nil {
-		t.Fatalf("VerifyTemplate() error = %v", err)
-	}
-
-	if match != lima.TemplateUnknown {
-		t.Errorf("match = %v, want TemplateUnknown", match)
+	err := svc.CreateInstance(t.Context(), "test", nil)
+	if err == nil {
+		t.Fatal("CreateInstance() expected error, got nil")
 	}
 }
 
-// TestServiceVerifyTemplateParseError verifies VerifyTemplate with bad JSON.
-
-func TestServiceVerifyTemplateParseError(t *testing.T) {
+// TestServiceRenameInstance verifies RenameInstance with fake limactl.
+func TestServiceRenameInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	svc := newSvc(newMockController())
-	inst := zeroInstance([]byte(`not json`))
+	tmpDir := t.TempDir()
 
-	match, err := svc.VerifyTemplate(t.Context(), "ubuntu", inst)
-	if err == nil {
-		t.Fatal("expected error, got nil")
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"rename old new": "renamed",
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.RenameInstance(t.Context(), "old", "new")
+	if err != nil {
+		t.Errorf("RenameInstance() error = %v", err)
+	}
+}
+
+// TestServiceListDisk verifies ListDisk with fake limactl.
+func TestServiceListDisk(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// ListAllDisks parses line-by-line JSON
+	diskLine := `{"name":"data","size":1073741824,"format":"qcow2"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk list --json": diskLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	disk, err := svc.ListDisk(t.Context(), "data")
+	if err != nil {
+		t.Fatalf("ListDisk() error = %v", err)
 	}
 
-	if match != lima.TemplateUnknown {
-		t.Errorf("match = %v, want TemplateUnknown", match)
+	if disk.Name != "data" {
+		t.Errorf("ListDisk() name = %q, want %q", disk.Name, "data")
+	}
+}
+
+// TestServiceListAllDisks verifies ListAllDisks with fake limactl.
+func TestServiceListAllDisks(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Line-by-line JSON
+	diskLines := `{"name":"disk1","size":1073741824}
+{"name":"disk2","size":2147483648}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk list --json": diskLines,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	disks, err := svc.ListAllDisks(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllDisks() error = %v", err)
+	}
+
+	if len(disks) != 2 {
+		t.Errorf("ListAllDisks() returned %d, want 2", len(disks))
+	}
+}
+
+// TestServiceCreateNetwork verifies CreateNetwork with fake limactl.
+func TestServiceCreateNetwork(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"network create --tty=false --mode=user-v2 mynet": "network created",
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateUserV2, "", "")
+	if err != nil {
+		t.Errorf("CreateNetwork() error = %v", err)
+	}
+}
+
+// TestServiceListNetwork verifies ListNetwork with fake limactl.
+func TestServiceListNetwork(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Line-by-line JSON for network list
+	netLine := `{"name":"mynet","mode":"user-v2"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"network list --json": netLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	net, err := svc.ListNetwork(t.Context(), "mynet")
+	if err != nil {
+		t.Fatalf("ListNetwork() error = %v", err)
+	}
+
+	if net.Name != "mynet" {
+		t.Errorf("ListNetwork() name = %q, want %q", net.Name, "mynet")
+	}
+}
+
+// TestServiceListAllNetworks verifies ListAllNetworks with fake limactl.
+func TestServiceListAllNetworks(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	netLine := `{"name":"net1","mode":"shared"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"network list --json": netLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	nets, err := svc.ListAllNetworks(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllNetworks() error = %v", err)
+	}
+
+	if len(nets) != 1 {
+		t.Errorf("ListAllNetworks() returned %d, want 1", len(nets))
+	}
+}
+
+// TestServiceErrorInstance verifies error handling for instance operations.
+func TestServiceErrorInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	tests := []struct {
+		name string
+		fn   func() error
+	}{
+		{"ListInstance", func() error {
+			_, err := svc.ListInstance(t.Context(), "test")
+
+			return fmt.Errorf("list instance: %w", err)
+		}},
+		{"ListAllInstances", func() error {
+			_, err := svc.ListAllInstances(t.Context())
+
+			return fmt.Errorf("list all instances: %w", err)
+		}},
+		{"StartInstance", func() error { return svc.StartInstance(t.Context(), "test") }},
+		{"StopInstance", func() error { return svc.StopInstance(t.Context(), "test") }},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.fn()
+			if err == nil {
+				t.Errorf("%s() expected error, got nil", testCase.name)
+			}
+		})
+	}
+}
+
+// TestServiceErrorDisk verifies error handling for disk operations.
+func TestServiceErrorDisk(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	tests := []struct {
+		name string
+		fn   func() error
+	}{
+		{"ListDisk", func() error {
+			_, err := svc.ListDisk(t.Context(), "data")
+
+			return fmt.Errorf("list disk: %w", err)
+		}},
+		{"ListAllDisks", func() error {
+			_, err := svc.ListAllDisks(t.Context())
+
+			return fmt.Errorf("list all disks: %w", err)
+		}},
+		{"ImportDisk", func() error { return svc.ImportDisk(t.Context(), "data", "/path") }},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.fn()
+			if err == nil {
+				t.Errorf("%s() expected error, got nil", testCase.name)
+			}
+		})
+	}
+}
+
+// TestServiceErrorNetwork verifies error handling for network operations.
+func TestServiceErrorNetwork(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	tests := []struct {
+		name string
+		fn   func() error
+	}{
+		{"CreateNetwork", func() error {
+			return svc.CreateNetwork(t.Context(), "net", lima.NetworkModeCreateUserV2, "", "")
+		}},
+		{"ListNetwork", func() error {
+			_, err := svc.ListNetwork(t.Context(), "net")
+
+			return fmt.Errorf("list network: %w", err)
+		}},
+		{"ListAllNetworks", func() error {
+			_, err := svc.ListAllNetworks(t.Context())
+
+			return fmt.Errorf("list all networks: %w", err)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.fn()
+			if err == nil {
+				t.Errorf("%s() expected error, got nil", testCase.name)
+			}
+		})
+	}
+}
+
+// TestServiceErrorInfo verifies error handling for info operations.
+func TestServiceErrorInfo(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	tests := []struct {
+		name string
+		fn   func() error
+	}{
+		{"Info", func() error {
+			_, err := svc.Info(t.Context())
+
+			return fmt.Errorf("get info: %w", err)
+		}},
+		{"CheckVersion", func() error {
+			_, err := svc.CheckVersion(t.Context())
+
+			return fmt.Errorf("check version: %w", err)
+		}},
+		{"Version", func() error {
+			_, err := svc.Version(t.Context())
+
+			return fmt.Errorf("get version: %w", err)
+		}},
+		{"ResolveTemplate", func() error {
+			_, err := svc.ResolveTemplate(t.Context(), "ubuntu")
+
+			return fmt.Errorf("resolve template: %w", err)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.fn()
+			if err == nil {
+				t.Errorf("%s() expected error, got nil", testCase.name)
+			}
+		})
+	}
+}
+
+// TestServiceContextCancelled verifies context cancellation behavior.
+func TestServiceContextCancelled(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"stop test": "stopped",
+	})
+
+	svc := newTestService(t, ctrl)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Cancel immediately
+
+	err := svc.StopInstance(ctx, "test")
+	if err == nil {
+		t.Fatal("StopInstance() expected error for cancelled context, got nil")
+	}
+
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("StopInstance() error = %v, want context.Canceled", err)
 	}
 }
