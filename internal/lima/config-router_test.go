@@ -1928,6 +1928,64 @@ func TestResolve_ValidateYAMLError(t *testing.T) {
 	}
 }
 
+func TestToOrdered_Map(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router := lima.NewConfigRouter(defaultRouterOptions())
+
+	result := router.ToOrdered(map[string]any{testKey: testValue})
+
+	// map[string]any → yaml.MapSlice (which is []yaml.MapEntry, implements []any via interface)
+	if result == nil {
+		t.Fatal("ToOrdered() result is nil")
+	}
+}
+
+func TestToOrdered_Slice(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router := lima.NewConfigRouter(defaultRouterOptions())
+
+	input := []any{map[string]any{testKey: testValue}, testValue, 42}
+	result := router.ToOrdered(input)
+
+	slice, ok := result.([]any)
+	if !ok {
+		t.Fatalf("ToOrdered() result type = %T, want []any", result)
+	}
+
+	if len(slice) != 3 {
+		t.Fatalf("ToOrdered() slice length = %d, want 3", len(slice))
+	}
+
+	if slice[0] == nil {
+		t.Fatal("ToOrdered() slice[0] is nil")
+	}
+
+	if slice[1] != testValue {
+		t.Errorf("ToOrdered() slice[1] = %v, want %v", slice[1], testValue)
+	}
+
+	if slice[2] != 42 {
+		t.Errorf("ToOrdered() slice[2] = %v, want 42", slice[2])
+	}
+}
+
+func TestToOrdered_Scalar(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router := lima.NewConfigRouter(defaultRouterOptions())
+
+	result := router.ToOrdered("hello")
+
+	if result != "hello" {
+		t.Errorf("ToOrdered() = %v, want 'hello'", result)
+	}
+}
+
 // statefulYAML delegates to GoYAML but allows custom Unmarshal behavior.
 type statefulYAML struct {
 	unmarshalFn func(data []byte, v any) error
