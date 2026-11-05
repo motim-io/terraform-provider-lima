@@ -135,6 +135,25 @@ const (
 	testInfoCommand   = "info"
 	testProtectOutput = "protected"
 	testVersionOutput = "Limactl version 2.2.1"
+
+	// Fake limactl JSON outputs reused by multiple tests.
+	testDiskJSONLine = `{"name":"data","size":1073741824,"format":"qcow2"}`
+	testNetJSONLine  = `{"name":"mynet","mode":"nat"}`
+
+	// Fake limactl command keys and outputs reused by multiple tests.
+	testCmdEditConfig     = "edit --tty=false --config=-"
+	testCmdCreateConfig   = "create --tty=false --config=-"
+	testCmdCreateClone    = "create --tty=false source dest"
+	testOutputCreated     = "created"
+	testOutputCloned      = "cloned"
+	testOutputEdited      = "edited"
+	testOutputDeleted     = "deleted"
+	testOutputResized     = "resized"
+	testCmdDeleteTest     = "delete test"
+	testCmdDiskCreateData = "disk create --tty=false data"
+	testCmdDiskResizeData = "disk resize --tty=false data --size=1073741824"
+	testCmdNetDeleteMynet = "network delete --force --tty=false mynet"
+	testListJSONTest      = "list --json test"
 )
 
 // testParsedMinVersion returns testMinVersion pre-parsed as interfaces.Version.
