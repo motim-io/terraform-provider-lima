@@ -412,8 +412,8 @@ func TestServiceVersion(t *testing.T) {
 		t.Fatalf("Version() error = %v", err)
 	}
 
-	if v == nil {
-		t.Error("Version() returned nil")
+	if v == "" {
+		t.Error("Version() returned empty version")
 	}
 }
 

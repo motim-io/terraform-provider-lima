@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
-	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
 // ServiceOptions holds sub-module configuration for the Service.
@@ -384,11 +383,14 @@ func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceCo
 	return s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
 }
 
-// Version returns the installed Lima version.
-func (s *Service) Version(ctx context.Context) (interfaces.Version, error) {
+// Version returns the installed Lima version as a string.
+func (s *Service) Version(ctx context.Context) (string, error) {
 	v, err := s.Controller.Version(ctx)
+	if err != nil {
+		return "", s.wrap(err, "get version")
+	}
 
-	return v, s.wrap(err, "get version")
+	return v.Original(), nil
 }
 
 // VerifyTemplate checks whether an instance plausibly came from a template.

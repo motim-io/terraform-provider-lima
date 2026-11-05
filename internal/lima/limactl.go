@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
@@ -32,7 +33,7 @@ type Controller struct {
 	Home          string
 	Environment   map[string]string
 	NamePrefix    string
-	VersionParser interfaces.Version
+	VersionParser interfaces.VersionFactory
 	WaitDelay     time.Duration
 	MinVersion    string
 	MaxVersion    string
@@ -57,7 +58,7 @@ type ControllerOptions struct {
 	// MaxVersion is the maximum tested Lima version.
 	MaxVersion string
 	// VersionParser parses version strings into interfaces.Version.
-	VersionParser interfaces.Version
+	VersionParser interfaces.VersionFactory
 }
 
 // NewController creates a Controller from ControllerOptions.
@@ -125,10 +126,10 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 }
 
 // Version returns the installed Limactl version.
-func (l Controller) Version(ctx context.Context) (interfaces.Version, error) {
+func (l Controller) Version(ctx context.Context) (abi.GoVersion, error) {
 	out, err := l.Run(ctx, "--version")
 	if err != nil {
-		return nil, err
+		return abi.GoVersion{}, err
 	}
 
 	return ParseVersionOutput(l.VersionParser, out)
@@ -173,18 +174,23 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 }
 
 // ParseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
-func ParseVersionOutput(p interfaces.Version, out string) (interfaces.Version, error) {
+func ParseVersionOutput(factory interfaces.VersionFactory, out string) (abi.GoVersion, error) {
 	fields := strings.Fields(strings.TrimSpace(out))
 	if len(fields) < 3 || !strings.EqualFold(fields[0], "limactl") || !strings.EqualFold(fields[1], "version") {
-		return nil, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
+		return abi.GoVersion{}, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
 	}
 
-	v, err := p.Parse(fields[2])
+	parsed, err := factory.Parse(fields[2])
 	if err != nil {
-		return nil, fmt.Errorf("parse version from output: %w", err)
+		return abi.GoVersion{}, fmt.Errorf("parse version from output: %w", err)
 	}
 
-	return v, nil
+	gv, ok := parsed.(abi.GoVersion)
+	if !ok {
+		return abi.GoVersion{}, fmt.Errorf("%w: expected GoVersion, got %T", ErrParseVersion, parsed)
+	}
+
+	return gv, nil
 }
 
 // ResolveSymlink follows a symlink and returns the absolute path of its target.

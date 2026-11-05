@@ -12,12 +12,7 @@ import (
 //
 //exhaustruct:optional
 type GoVersion struct {
-	v *version.Version
-}
-
-// NewGoVersion creates a GoVersion from a parsed version.
-func NewGoVersion(v *version.Version) GoVersion {
-	return GoVersion{v: v}
+	parser *version.Version
 }
 
 // LessThan reports whether v is less than other.
@@ -27,7 +22,7 @@ func (g GoVersion) LessThan(other interfaces.Version) bool {
 		return false
 	}
 
-	return g.v.LessThan(otherGo.v)
+	return g.parser.LessThan(otherGo.parser)
 }
 
 // GreaterThan reports whether v is greater than other.
@@ -37,12 +32,12 @@ func (g GoVersion) GreaterThan(other interfaces.Version) bool {
 		return false
 	}
 
-	return g.v.GreaterThan(otherGo.v)
+	return g.parser.GreaterThan(otherGo.parser)
 }
 
 // Original returns the original version string.
 func (g GoVersion) Original() string {
-	return g.v.Original()
+	return g.parser.Original()
 }
 
 // Parse creates a new Version from a semver string.
@@ -52,7 +47,7 @@ func (g GoVersion) Parse(s string) (interfaces.Version, error) {
 		return nil, fmt.Errorf("parse version %q: %w", s, err)
 	}
 
-	return NewGoVersion(v), nil
+	return GoVersion{parser: v}, nil
 }
 
 var _ interfaces.Version = GoVersion{}

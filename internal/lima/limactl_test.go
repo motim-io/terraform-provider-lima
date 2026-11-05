@@ -781,8 +781,8 @@ func TestControllerRunVersion(t *testing.T) {
 		t.Fatalf("ParseVersionOutput(%q) error = %v", out, err)
 	}
 
-	if ver == nil {
-		t.Fatal("ParseVersionOutput returned nil version")
+	if ver.Original() == "" {
+		t.Fatal("ParseVersionOutput returned empty version")
 	}
 
 	if ver.Original() != testMinVersion {
@@ -1079,8 +1079,8 @@ func TestControllerVersion(t *testing.T) {
 		t.Fatalf("Version() error = %v", err)
 	}
 
-	if v == nil {
-		t.Fatal("Version() returned nil")
+	if v.Original() == "" {
+		t.Fatal("Version() returned empty version")
 	}
 }
 
