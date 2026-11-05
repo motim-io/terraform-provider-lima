@@ -1,6 +1,7 @@
 package lima_test
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,17 +33,19 @@ func hostInfoJSON(version, limaHome string, vmTypes []string,
 ) string {
 	var builder strings.Builder
 
-	builder.WriteString(`{"version":` + strconv.Quote(version))
-	builder.WriteString(`,"limaHome":` + strconv.Quote(limaHome))
-	builder.WriteString(`,"vmTypes":`)
-	builder.WriteString(marshalStringSlice(vmTypes))
-	builder.WriteString(`,"hostOs":` + strconv.Quote(hostOS))
-	builder.WriteString(`,"hostArch":` + strconv.Quote(hostArch))
-	builder.WriteString(`,"templates":[`)
+	fmt.Fprintf(&builder, `{"version":%s,"limaHome":%s,"vmTypes":%s,"hostOs":%s,"hostArch":%s,"templates":[`,
+		strconv.Quote(version),
+		strconv.Quote(limaHome),
+		marshalStringSlice(vmTypes),
+		strconv.Quote(hostOS),
+		strconv.Quote(hostArch),
+	)
 
 	for name, img := range images {
-		builder.WriteString(`{"name":` + strconv.Quote(name) +
-			`,"location":` + strconv.Quote(img) + `}`)
+		fmt.Fprintf(&builder, `{"name":%s,"location":%s}`,
+			strconv.Quote(name),
+			strconv.Quote(img),
+		)
 
 		break
 	}
@@ -222,5 +225,25 @@ func TestControllerInfo(t *testing.T) {
 
 	if info.Version == "" {
 		t.Error("Info() returned empty version")
+	}
+}
+
+func TestControllerInfo_Error(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+	client := lima.Controller{
+		Path:       fakeLimactl,
+		Home:       tmpDir,
+		NamePrefix: testName,
+		WaitDelay:  30 * time.Second,
+	}
+
+	_, err := client.Info(t.Context())
+	if err == nil {
+		t.Fatal("Info() expected error for failing limactl, got nil")
 	}
 }
