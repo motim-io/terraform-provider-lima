@@ -1937,3 +1937,72 @@ func TestValidateSocketPath_EqualToLimit(t *testing.T) {
 		t.Skipf("Test path total = %d, not >= %d; test not covering the branch", total, lima.DefaultUnixPathMax)
 	}
 }
+
+// ── SortedMap nil ──────────────────────────────────────────────────────────────
+
+func TestSortedMap_Nil(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	result := lima.SortedMap(nil)
+
+	if result != nil {
+		t.Errorf("SortedMap(nil) = %v, want nil", result)
+	}
+}
+
+func TestSortedMap_Empty(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	result := lima.SortedMap(map[string]string{})
+
+	if result != nil {
+		t.Errorf("SortedMap(empty) = %v, want nil", result)
+	}
+}
+
+// ── CommandError.Message fallback ──────────────────────────────────────────────
+
+func TestCommandError_Message_NoFatalOrError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdErr := &lima.CommandError{
+		Binary:   testLimactlBinary,
+		Args:     []string{testSubCommandCreate, "vm"},
+		ExitCode: 1,
+		Stdout:   "",
+		Stderr: `time="2026-07-27T07:54:14+02:00" level=info msg="starting instance"
+time="2026-07-27T07:54:15+02:00" level=info msg="checking disk"`,
+		Cause: errExitStatus,
+	}
+
+	msg := cmdErr.Message()
+
+	if msg != "checking disk" {
+		t.Errorf("Message() = %q, want last line 'checking disk'", msg)
+	}
+}
+
+// ── CommandError.Details empty ─────────────────────────────────────────────────
+
+func TestCommandError_Details_Empty(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdErr := &lima.CommandError{
+		Binary:   testLimactlBinary,
+		Args:     []string{testSubCommandCreate, "vm"},
+		ExitCode: 1,
+		Stdout:   "",
+		Stderr:   "",
+		Cause:    errExitStatus,
+	}
+
+	details := cmdErr.Details()
+
+	if details != "" {
+		t.Errorf("Details() = %q, want empty string", details)
+	}
+}
