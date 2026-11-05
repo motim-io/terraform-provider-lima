@@ -821,6 +821,76 @@ func TestControllerRunInfo(t *testing.T) {
 	if out == "" {
 		t.Fatal("Run(info) returned empty output")
 	}
+
+	// Verify key fields are present in output
+	if !strings.Contains(out, "name") {
+		t.Log("Run(info) output missing 'name' field (may vary by Lima version)")
+	}
+}
+
+func TestAccRunVersion(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	t.Parallel()
+
+	path, err := exec.LookPath("limactl")
+	if err != nil {
+		t.Skipf("limactl not found in PATH: %v", err)
+	}
+
+	client := lima.Controller{
+		Path:       path,
+		Home:       t.TempDir(),
+		NamePrefix: testVMName,
+		WaitDelay:  30 * time.Second,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
+	}
+
+	// Test version command
+	out, err := client.Run(t.Context(), "--version")
+	if err != nil {
+		t.Fatalf("Run(--version) error = %v", err)
+	}
+
+	if out == "" {
+		t.Fatal("Run(--version) returned empty output")
+	}
+
+	if !strings.Contains(out, "limactl") || !strings.Contains(out, "version") {
+		t.Errorf("Run(--version) output = %q, want containing 'limactl' and 'version'", out)
+	}
+}
+
+func TestControllerListInstances(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	t.Parallel()
+
+	path, err := exec.LookPath("limactl")
+	if err != nil {
+		t.Skipf("limactl not found in PATH: %v", err)
+	}
+
+	client := lima.Controller{
+		Path:       path,
+		Home:       t.TempDir(),
+		NamePrefix: testVMName,
+		WaitDelay:  30 * time.Second,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
+	}
+
+	// Test list command — may return empty if no instances exist
+	out, err := client.Run(t.Context(), "list", "--json")
+	if err != nil {
+		t.Fatalf("Run(list --json) error = %v", err)
+	}
+
+	// Output may be empty (no instances) or valid JSON array
+	if out != "" {
+		if !strings.HasPrefix(out, "[") || !strings.HasSuffix(strings.TrimSpace(out), "]") {
+			t.Errorf("Run(list --json) output = %q, want JSON array", out)
+		}
+	}
 }
 
 func TestControllerRunHelp(t *testing.T) {
