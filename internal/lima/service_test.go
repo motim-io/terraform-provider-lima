@@ -364,8 +364,8 @@ func newMockCtrl() *mockCtrl {
 
 type zeroVer struct{}
 
-func (zeroVer) LessThan(other interfaces.Version) bool { return false }
-func (zeroVer) GreaterThan(other interfaces.Version) bool {
+func (zeroVer) LessThan(_ interfaces.Version) bool { return false }
+func (zeroVer) GreaterThan(_ interfaces.Version) bool {
 	return false
 }
 
@@ -373,7 +373,7 @@ func (zeroVer) Original() string {
 	return "2.2.1"
 }
 
-func (zeroVer) Parse(s string) (interfaces.Version, error) {
+func (zeroVer) Parse(_ string) (interfaces.Version, error) {
 	return zeroVer{}, nil
 }
 
@@ -482,8 +482,8 @@ func TestServiceCreateInstance(t *testing.T) {
 			t.Parallel()
 
 			ctrl := &mockCtrl{
-				createInstanceFn: func(ctx context.Context, name string,
-					resolved *lima.ResolvedConfig,
+				createInstanceFn: func(_ context.Context, _ string,
+					_ *lima.ResolvedConfig,
 				) error {
 					return testCase.err
 				},
@@ -518,8 +518,8 @@ func TestServiceCloneInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		cloneInstanceFn: func(ctx context.Context, from, name string,
-			resolved *lima.ResolvedConfig,
+		cloneInstanceFn: func(_ context.Context, _, _ string,
+			_ *lima.ResolvedConfig,
 		) error {
 			return nil
 		},
@@ -540,10 +540,10 @@ func TestServiceDeleteInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		deleteInstanceFn: func(ctx context.Context, name string) error {
+		deleteInstanceFn: func(_ context.Context, _ string) error {
 			return nil
 		},
-		listInstanceFn: func(ctx context.Context, name string) (lima.Instance, error) {
+		listInstanceFn: func(_ context.Context, _ string) (lima.Instance, error) {
 			return zeroInstance(), lima.ErrInstanceNotFound
 		},
 	}
@@ -563,7 +563,7 @@ func TestServiceListInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		listInstanceFn: func(ctx context.Context, name string) (lima.Instance, error) {
+		listInstanceFn: func(_ context.Context, _ string) (lima.Instance, error) {
 			return zeroInstance(), nil
 		},
 	}
@@ -585,7 +585,7 @@ func TestServiceListAllInstances(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		listAllInstancesFn: func(ctx context.Context) ([]lima.Instance, error) {
+		listAllInstancesFn: func(_ context.Context) ([]lima.Instance, error) {
 			return []lima.Instance{zeroInstance(), zeroInstance()}, nil
 		},
 	}
@@ -609,7 +609,7 @@ func TestServiceStartInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		startInstanceFn: func(ctx context.Context, name string) error {
+		startInstanceFn: func(_ context.Context, _ string) error {
 			return nil
 		},
 	}
@@ -633,7 +633,7 @@ func TestServiceStopInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		stopInstanceFn: func(ctx context.Context, name string) error {
+		stopInstanceFn: func(_ context.Context, _ string) error {
 			return nil
 		},
 	}
@@ -653,7 +653,7 @@ func TestServiceRenameInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		renameInstanceFn: func(ctx context.Context, oldName, newName string) error {
+		renameInstanceFn: func(_ context.Context, _, _ string) error {
 			return errTestSomething
 		},
 	}
@@ -673,12 +673,12 @@ func TestServiceCreateDisk(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		createDiskFn: func(ctx context.Context, name string,
-			sizeBytes int64, format lima.DiskFormat,
+		createDiskFn: func(_ context.Context, _ string,
+			_ int64, _ lima.DiskFormat,
 		) error {
 			return nil
 		},
-		listDiskFn: func(ctx context.Context, name string) (lima.Disk, error) {
+		listDiskFn: func(_ context.Context, _ string) (lima.Disk, error) {
 			return zeroDisk(), lima.ErrDiskNotFound
 		},
 	}
@@ -698,7 +698,7 @@ func TestServiceResizeDisk(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		resizeDiskFn: func(ctx context.Context, name string, sizeBytes int64) error {
+		resizeDiskFn: func(_ context.Context, _ string, _ int64) error {
 			return nil
 		},
 	}
@@ -718,10 +718,10 @@ func TestServiceDeleteDisk(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		deleteDiskFn: func(ctx context.Context, name string) error {
+		deleteDiskFn: func(_ context.Context, _ string) error {
 			return nil
 		},
-		listDiskFn: func(ctx context.Context, name string) (lima.Disk, error) {
+		listDiskFn: func(_ context.Context, _ string) (lima.Disk, error) {
 			return zeroDisk(), lima.ErrDiskNotFound
 		},
 	}
@@ -741,7 +741,7 @@ func TestServiceImportDisk(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		importDiskFn: func(ctx context.Context, name, sourcePath string) error {
+		importDiskFn: func(_ context.Context, _, _ string) error {
 			return nil
 		},
 	}
@@ -761,7 +761,7 @@ func TestServiceListDisk(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		listDiskFn: func(ctx context.Context, name string) (lima.Disk, error) {
+		listDiskFn: func(_ context.Context, _ string) (lima.Disk, error) {
 			return zeroDisk(), nil
 		},
 	}
@@ -783,7 +783,7 @@ func TestServiceListAllDisks(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		listAllDisksFn: func(ctx context.Context) ([]lima.Disk, error) {
+		listAllDisksFn: func(_ context.Context) ([]lima.Disk, error) {
 			return []lima.Disk{zeroDisk()}, nil
 		},
 	}
@@ -807,8 +807,8 @@ func TestServiceCreateNetwork(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		createNetworkFn: func(ctx context.Context, name string,
-			mode lima.NetworkCreateMode, bridgeAddress, interfaceName string,
+		createNetworkFn: func(_ context.Context, _ string,
+			_ lima.NetworkCreateMode, _, _ string,
 		) error {
 			return nil
 		},
@@ -831,10 +831,10 @@ func TestServiceDeleteNetwork(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		deleteNetworkFn: func(ctx context.Context, name string) error {
+		deleteNetworkFn: func(_ context.Context, _ string) error {
 			return nil
 		},
-		listNetworkFn: func(ctx context.Context, name string) (lima.Network, error) {
+		listNetworkFn: func(_ context.Context, _ string) (lima.Network, error) {
 			return zeroNetwork(), lima.ErrNetworkNotFound
 		},
 	}
@@ -854,7 +854,7 @@ func TestServiceListNetwork(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		listNetworkFn: func(ctx context.Context, name string) (lima.Network, error) {
+		listNetworkFn: func(_ context.Context, _ string) (lima.Network, error) {
 			return zeroNetwork(), nil
 		},
 	}
@@ -876,7 +876,7 @@ func TestServiceListAllNetworks(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		listAllNetworks: func(ctx context.Context) ([]lima.Network, error) {
+		listAllNetworks: func(_ context.Context) ([]lima.Network, error) {
 			return []lima.Network{zeroNetwork()}, nil
 		},
 	}
@@ -900,7 +900,7 @@ func TestServiceInfo(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		infoFn: func(ctx context.Context) (lima.HostInfo, error) {
+		infoFn: func(_ context.Context) (lima.HostInfo, error) {
 			return zeroHostInfo(), nil
 		},
 	}
@@ -922,7 +922,7 @@ func TestServiceCheckVersion(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		checkVersionFn: func(ctx context.Context) (string, error) {
+		checkVersionFn: func(_ context.Context) (string, error) {
 			return "", nil
 		},
 	}
@@ -946,7 +946,7 @@ func TestServiceVersion(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		versionFn: func(ctx context.Context) (interfaces.Version, error) {
+		versionFn: func(_ context.Context) (interfaces.Version, error) {
 			return zeroVer{}, nil
 		},
 	}
@@ -970,7 +970,7 @@ func TestServiceResolveTemplate(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		resolveTplFn: func(_ context.Context, ref string) (lima.Template, error) {
+		resolveTplFn: func(_ context.Context, _ string) (lima.Template, error) {
 			return lima.Template{Images: []lima.TemplateImage{
 				{Location: "ubuntu.img"},
 			}}, nil
@@ -996,7 +996,7 @@ func TestServiceProtectInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		protectFn: func(ctx context.Context, name string) error {
+		protectFn: func(_ context.Context, _ string) error {
 			return nil
 		},
 	}
@@ -1020,7 +1020,7 @@ func TestServiceUnprotectInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		unprotectFn: func(ctx context.Context, name string) error {
+		unprotectFn: func(_ context.Context, _ string) error {
 			return nil
 		},
 	}
@@ -1044,7 +1044,7 @@ func TestServiceEnableAutostart(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		enableAutoFn: func(ctx context.Context, name string) error {
+		enableAutoFn: func(_ context.Context, _ string) error {
 			return nil
 		},
 	}
@@ -1068,7 +1068,7 @@ func TestServiceDisableAutostart(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		disableAutoFn: func(ctx context.Context, name string) error {
+		disableAutoFn: func(_ context.Context, _ string) error {
 			return nil
 		},
 	}
@@ -1092,8 +1092,8 @@ func TestServiceEditInstance(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		editInstanceFn: func(ctx context.Context, name string,
-			resolved *lima.ResolvedConfig,
+		editInstanceFn: func(_ context.Context, _ string,
+			_ *lima.ResolvedConfig,
 		) error {
 			return nil
 		},
@@ -1114,7 +1114,7 @@ func TestServiceVerifyTemplate(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		resolveTplFn: func(_ context.Context, ref string) (lima.Template, error) {
+		resolveTplFn: func(_ context.Context, _ string) (lima.Template, error) {
 			return lima.Template{Images: []lima.TemplateImage{
 				{Location: "ubuntu.img"},
 			}}, nil
@@ -1143,7 +1143,7 @@ func TestServiceVerifyTemplateNoImages(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &mockCtrl{
-		resolveTplFn: func(_ context.Context, ref string) (lima.Template, error) {
+		resolveTplFn: func(_ context.Context, _ string) (lima.Template, error) {
 			return zeroTemplate(), nil
 		},
 	}
