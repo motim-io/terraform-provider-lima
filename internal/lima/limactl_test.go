@@ -335,7 +335,7 @@ func redactArgsBasicTests() []struct {
 		{
 			name:  "key with empty value",
 			input: []string{"--token="},
-			want:  []string{testRedactedToken},
+			want:  []string{testRedactedArg},
 		},
 	}
 }
@@ -353,7 +353,7 @@ func redactArgsSensitiveTests() []struct {
 		{
 			name:  "sensitive key TOKEN",
 			input: []string{"--token=secret123"},
-			want:  []string{testRedactedToken},
+			want:  []string{testRedactedArg},
 		},
 		{
 			name:  "sensitive key API_KEY",

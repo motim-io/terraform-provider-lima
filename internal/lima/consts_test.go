@@ -34,8 +34,8 @@ const (
 	// testConfigHash is an arbitrary hash string used in test data.
 	testConfigHash = "abc123"
 
-	// testRedactedToken is the expected redacted form of a token argument.
-	testRedactedToken = "--token=(redacted)"
+	// testRedactedArg is the expected redacted form of a sensitive CLI argument.
+	testRedactedArg = "--token=(redacted)"
 
 	// testCPUSFlag and testMemoryFlag are CLI flags used in test data.
 	testCPUSFlag   = "--cpus"
