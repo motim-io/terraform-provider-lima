@@ -1,0 +1,147 @@
+package lima_test
+
+import "errors"
+
+const (
+	// testInstanceName is the default VM/instance name used across tests.
+	testInstanceName = "my-instance"
+
+	// testVMName is the short instance name used for limactl NamePrefix.
+	testVMName = "test"
+
+	// testMinVersion is the minimum supported Lima CLI version.
+	testMinVersion = "2.2.1"
+
+	// testArchX86_64 is the host architecture used in test data.
+	testArchX86_64 = "x86_64"
+
+	// testVMTypeQEMU and testVMTypeVZ are VM backend types used in test data.
+	testVMTypeQEMU = "qemu"
+	testVMTypeVZ   = "vz"
+
+	// testHostArch is the host architecture used in test data.
+	testHostArch = "aarch64"
+
+	// testHostOS is the host OS string used in test data.
+	testHostOS = "macOS"
+
+	// testLimaHome is the LIMA_HOME directory used in test data.
+	testLimaHome = "/Users/test/.lima"
+
+	// testLimaVersion is the Lima version string used in test data.
+	testLimaVersion = "2.2.1"
+
+	// testConfigHash is an arbitrary hash string used in test data.
+	testConfigHash = "abc123"
+
+	// testRedactedToken is the expected redacted form of a token argument.
+	testRedactedToken = "--token=(redacted)"
+
+	// testCPUSFlag and testMemoryFlag are CLI flags used in test data.
+	testCPUSFlag   = "--cpus"
+	testMemoryFlag = "--memory"
+
+	// testSubCommandCreate is the limactl create subcommand.
+	testSubCommandCreate = "create"
+
+	// testLimactlBinary is the limactl binary name.
+	testLimactlBinary = "limactl"
+
+	// testTemplateName is a Lima template reference used in config tests.
+	testTemplateName = "template:default"
+
+	// testMemorySize is a memory size string used in config tests.
+	testMemorySize = "4GiB"
+
+	// testDiskName is a disk name used in config tests.
+	testDiskName = "data"
+
+	// testConfigCPUs is a YAML config string used in config tests.
+	testConfigCPUs = "cpus: 4"
+
+	// testMountHome and testMountDownloads are mount paths used in config tests.
+	testMountHome      = "/home"
+	testMountDownloads = "/downloads"
+
+	// testNetworkName is a network name used in config tests.
+	testNetworkName = "lan"
+
+	// testDiskSubcommand and testNetSubcommand are limactl subcommands.
+	testDiskSubcommand = "disk"
+	testNetSubcommand  = "network"
+
+	// testDiskListKey and testNetListJSONKey are fake limactl command keys.
+	testDiskListKey    = "disk list --json"
+	testNetListJSONKey = "network list --json"
+
+	// testListJSONKey is the fake limactl command key for list operations.
+	testListJSONKey = "list --json"
+
+	// testInvalidJSON is the invalid JSON string used across tests.
+	testInvalidJSON = "not valid json {"
+
+	// testNetOutputCreated is the output for a successful network create.
+	testNetOutputCreated = "network created"
+
+	// testErrUnrelated and testErrNil are string labels for error test cases.
+	testErrUnrelated = "unrelated error"
+	testErrNil       = "nil error"
+
+	// lockTestInstance is the shared instance name used in lock tests.
+	testLockInstance = "instance1"
+
+	// testPollReady and testPollWaiting are poll state strings.
+	testPollReady   = "ready"
+	testPollWaiting = "waiting"
+
+	// testInfoTemplateName is a template name used in info tests.
+	testInfoTemplateName = "ubuntu"
+
+	// testUbuntuImage, testK0sImage, etc. are image URLs used in template tests.
+	testUbuntuImage      = "https://example.com/ubuntu"
+	testK0sImage         = "https://example.com/k0s"
+	testDefaultImage     = "https://example.com"
+	testCompositionImage = "https://example.com/_composition"
+	testUserImage        = "https://example.com/_user"
+	testInternalImage    = "https://example.com/_internal"
+
+	// testHello and testHelloWorld are string constants used in tests.
+	testHello      = "hello"
+	testHelloWorld = "hello world"
+
+	// config-router_test.go keys and values.
+	testKey           = "key"
+	testValue         = "value"
+	testMountsKey     = "mounts"
+	testNetworksKey   = "networks"
+	testCPUsKey       = "cpus"
+	testMemoryKey     = "memory"
+	testDataPath      = "/data"
+	testDeepKey       = "deep"
+	testLevel1Key     = "level1"
+	testLevel2Key     = "level2"
+	testStringType    = "string"
+	testDirKey        = "dir"
+	testDownloadsName = "downloads"
+	testHomeName      = "home"
+	testNameKey       = "name"
+	testWritableKey   = "writable"
+)
+
+// Test sentinel errors shared across error-checking tests.
+var (
+	errTestFail         = errors.New("test fail")
+	errTestExit         = errors.New("exit status 1")
+	errTestSomething    = errors.New("something else")
+	errTestNetExit      = errors.New("exit status 1")
+	errTestNetSomething = errors.New("something else")
+
+	errMockTemplateResolution = errors.New("mock template resolution failed")
+	errMockMarshal            = errors.New("mock marshal failed")
+	errMockUnmarshal          = errors.New("mock unmarshal failed")
+	errMockMarshalOpts        = errors.New("mock marshal options failed")
+	errMockValidate           = errors.New("mock validate failed")
+	errExit                   = errors.New("exit")
+	errExitStatus             = errors.New("exit status 1")
+	errOriginal               = errors.New("original error")
+)

@@ -11,11 +11,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const (
-	testPollReady   = "ready"
-	testPollWaiting = "testPollWaiting"
-)
-
 // ── NewPoller ────────────────────────────────────────────────────────────────
 
 func TestNewPoller(t *testing.T) {

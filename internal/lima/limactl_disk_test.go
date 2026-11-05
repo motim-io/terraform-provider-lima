@@ -11,19 +11,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const (
-	testDiskSubcommand  = "disk"
-	testDiskListKey     = "disk list --json"
-	testUnrelatedErr    = "unrelated error"
-	testNilErr          = "nil error"
-	testDiskInvalidJSON = "not valid json {"
-)
-
-var (
-	errTestExit      = errors.New("exit status 1")
-	errTestSomething = errors.New("something else")
-)
-
 // testIsFunc runs a table-driven test for Is* error-checking functions.
 func testIsFunc(t *testing.T, checker func(error) bool, sentinel error, reason string) {
 	t.Helper()
@@ -41,9 +28,9 @@ func testIsFunc(t *testing.T, checker func(error) bool, sentinel error, reason s
 		{
 			name: "CommandError with reason",
 			err: &lima.CommandError{
-				Binary:   limactl,
+				Binary:   testLimactlBinary,
 				Stdout:   "",
-				Args:     []string{testDiskSubcommand, cmdCreate},
+				Args:     []string{testDiskSubcommand, testSubCommandCreate},
 				ExitCode: 1,
 				Stderr:   fmt.Sprintf(`time="2026-07-27T07:54:14+02:00" level=fatal msg="%s"`, reason),
 				Cause:    errTestExit,
@@ -51,12 +38,12 @@ func testIsFunc(t *testing.T, checker func(error) bool, sentinel error, reason s
 			want: true,
 		},
 		{
-			name: testUnrelatedErr,
+			name: testErrUnrelated,
 			err:  errTestSomething,
 			want: false,
 		},
 		{
-			name: testNilErr,
+			name: testErrNil,
 			err:  nil,
 			want: false,
 		},
@@ -93,7 +80,7 @@ func TestCreateDisk(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -117,7 +104,7 @@ func TestCreateDisk_NoFormat(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -143,7 +130,7 @@ func TestResizeDisk(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -169,7 +156,7 @@ func TestDeleteDisk(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -195,7 +182,7 @@ func TestImportDisk(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -226,7 +213,7 @@ func TestListAllDisks(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -266,7 +253,7 @@ func TestListAllDisks_Empty(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -288,13 +275,13 @@ func TestListAllDisks_InvalidJSON(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		testDiskListKey: testDiskInvalidJSON,
+		testDiskListKey: testInvalidJSON,
 	})
 
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -329,7 +316,7 @@ func TestListDisk(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -360,7 +347,7 @@ func TestListDisk_NotFound(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -457,7 +444,7 @@ func TestListAllDisks_Error(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -481,7 +468,7 @@ func TestListDisk_Error(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,

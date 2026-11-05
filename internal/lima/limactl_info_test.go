@@ -11,22 +11,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const (
-	testVMTypeQEMU       = "qemu"
-	testVMTypeVZ         = "vz"
-	testHostArch         = "aarch64"
-	testHostOS           = "macOS"
-	testLimaHome         = "/Users/test/.lima"
-	testLimaVersion      = "2.2.1"
-	testInfoTemplateName = "ubuntu"
-	testUbuntuImage      = "https://example.com/ubuntu"
-	testK0sImage         = "https://example.com/k0s"
-	testDefaultImage     = "https://example.com"
-	testCompositionImage = "https://example.com/_composition"
-	testUserImage        = "https://example.com/_user"
-	testInternalImage    = "https://example.com/_internal"
-)
-
 // hostInfoJSON builds a HostInfo JSON string for tests.
 func hostInfoJSON(version, limaHome string, vmTypes []string,
 	hostOS, hostArch string, images map[string]string,
@@ -214,7 +198,7 @@ func TestControllerInfo(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 	}
 
@@ -238,7 +222,7 @@ func TestControllerInfo_Error(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 	}
 

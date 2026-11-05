@@ -10,21 +10,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const (
-	testNetSubcommand  = "network"
-	testNetListJSONKey = "network list --json"
-)
-
-const (
-	testNetOutputCreated = "network created"
-	testNetInvalidJSON   = "not valid json {"
-)
-
-var (
-	errTestNetExit      = errors.New("exit status 1")
-	errTestNetSomething = errors.New("something else")
-)
-
 // ── CreateNetwork ────────────────────────────────────────────────────────────
 
 func TestCreateNetwork(t *testing.T) {
@@ -39,7 +24,7 @@ func TestCreateNetwork(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -63,7 +48,7 @@ func TestCreateNetwork_WithMode(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -87,7 +72,7 @@ func TestCreateNetwork_WithBridge(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -111,7 +96,7 @@ func TestCreateNetwork_Empty(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -137,7 +122,7 @@ func TestDeleteNetwork(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -166,7 +151,7 @@ func TestListAllNetworks(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -202,7 +187,7 @@ func TestListAllNetworks_Empty(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -224,13 +209,13 @@ func TestListAllNetworks_InvalidJSON(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		testNetListJSONKey: testNetInvalidJSON,
+		testNetListJSONKey: testInvalidJSON,
 	})
 
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -263,7 +248,7 @@ func TestListNetwork(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -293,7 +278,7 @@ func TestListNetwork_NotFound(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -328,9 +313,9 @@ func TestIsNetworkReserved(t *testing.T) {
 		{
 			name: "CommandError with conflicts",
 			err: &lima.CommandError{
-				Binary:   limactl,
+				Binary:   testLimactlBinary,
 				Stdout:   "",
-				Args:     []string{testNetSubcommand, cmdCreate},
+				Args:     []string{testNetSubcommand, testSubCommandCreate},
 				ExitCode: 1,
 				Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="network conflicts with a Lima default network"`,
 				Cause:    errTestNetExit,
@@ -373,7 +358,7 @@ func TestListAllNetworks_Error(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,
@@ -397,7 +382,7 @@ func TestListNetwork_Error(t *testing.T) {
 	client := lima.Controller{
 		Path:       fakeLimactl,
 		Home:       tmpDir,
-		NamePrefix: testName,
+		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testMinVersion,
 		MaxVersion: testMinVersion,

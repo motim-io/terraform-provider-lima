@@ -11,12 +11,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// errTestFail is a static sentinel error for test scenarios.
-var errTestFail = errors.New("test fail")
-
-// lockTestInstance is the shared instance name used in locks tests.
-const lockTestInstance = "instance1"
-
 // ── KeyedLock ──────────────────────────────────────────────────────────────
 
 func TestNewKeyedLock(t *testing.T) {
@@ -54,8 +48,8 @@ func TestLockHomeInstance(t *testing.T) {
 
 	mutex := lima.NewKeyedLock()
 
-	mutex.LockHomeInstance("home1", lockTestInstance)
-	mutex.UnlockHomeInstance("home1", lockTestInstance)
+	mutex.LockHomeInstance("home1", testLockInstance)
+	mutex.UnlockHomeInstance("home1", testLockInstance)
 }
 
 func TestLockHomeInstance_EmptyHome(t *testing.T) {
@@ -64,8 +58,8 @@ func TestLockHomeInstance_EmptyHome(t *testing.T) {
 
 	mutex := lima.NewKeyedLock()
 
-	mutex.LockHomeInstance("", lockTestInstance)
-	mutex.UnlockHomeInstance("", lockTestInstance)
+	mutex.LockHomeInstance("", testLockInstance)
+	mutex.UnlockHomeInstance("", testLockInstance)
 }
 
 func TestLockHomeInstance_MultipleKeys(t *testing.T) {
@@ -74,8 +68,8 @@ func TestLockHomeInstance_MultipleKeys(t *testing.T) {
 
 	mutex := lima.NewKeyedLock()
 
-	mutex.LockHomeInstance("home1", lockTestInstance)
-	mutex.UnlockHomeInstance("home1", lockTestInstance)
+	mutex.LockHomeInstance("home1", testLockInstance)
+	mutex.UnlockHomeInstance("home1", testLockInstance)
 
 	mutex.LockHomeInstance("home2", "instance2")
 	mutex.UnlockHomeInstance("home2", "instance2")
@@ -88,11 +82,11 @@ func TestLockHomeInstance_SeparateKeys(t *testing.T) {
 	mutex := lima.NewKeyedLock()
 
 	// Lock/unlock key A, then lock/unlock key B — no interference.
-	mutex.LockHomeInstance("homeA", lockTestInstance)
-	mutex.UnlockHomeInstance("homeA", lockTestInstance)
+	mutex.LockHomeInstance("homeA", testLockInstance)
+	mutex.UnlockHomeInstance("homeA", testLockInstance)
 
-	mutex.LockHomeInstance("homeB", lockTestInstance)
-	mutex.UnlockHomeInstance("homeB", lockTestInstance)
+	mutex.LockHomeInstance("homeB", testLockInstance)
+	mutex.UnlockHomeInstance("homeB", testLockInstance)
 }
 
 // ── Concurrency ─────────────────────────────────────────────────────────────
@@ -116,7 +110,7 @@ func TestKeyedLock_MutualExclusion(t *testing.T) {
 	for range goroutines {
 		waitGroup.Go(func() {
 			for range iterations {
-				mutex.LockHomeInstance("home1", lockTestInstance)
+				mutex.LockHomeInstance("home1", testLockInstance)
 
 				c := current.Add(1)
 
@@ -128,7 +122,7 @@ func TestKeyedLock_MutualExclusion(t *testing.T) {
 
 				current.Add(-1)
 
-				mutex.UnlockHomeInstance("home1", lockTestInstance)
+				mutex.UnlockHomeInstance("home1", testLockInstance)
 			}
 		})
 	}
@@ -202,13 +196,13 @@ func TestKeyedLock_RefcountReuse(t *testing.T) {
 
 	for range 5 {
 		waitGroup.Go(func() {
-			mutex.LockHomeInstance("home1", lockTestInstance)
+			mutex.LockHomeInstance("home1", testLockInstance)
 
 			lockCount.Add(1)
 
 			time.Sleep(10 * time.Millisecond)
 
-			mutex.UnlockHomeInstance("home1", lockTestInstance)
+			mutex.UnlockHomeInstance("home1", testLockInstance)
 		})
 	}
 
@@ -231,8 +225,8 @@ func TestLockKey(t *testing.T) {
 		name   string
 		expect string
 	}{
-		{home: "home1", name: lockTestInstance, expect: "home1:" + lockTestInstance},
-		{home: "", name: lockTestInstance, expect: lockTestInstance},
+		{home: "home1", name: testLockInstance, expect: "home1:" + testLockInstance},
+		{home: "", name: testLockInstance, expect: testLockInstance},
 		{home: "h", name: "i", expect: "h:i"},
 	}
 

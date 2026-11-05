@@ -19,19 +19,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const (
-	//nolint:gosec // test constant for redacted token strings, not real credentials
-	testRedactedToken = "--token=(redacted)"
-	testInstanceName  = "my-instance"
-	testCPUSFlag      = "--cpus"
-	testMemoryFlag    = "--memory"
-	testName          = "test"
-	archX86_64        = "x86_64"
-	testMinVersion    = "2.2.1"
-	cmdCreate         = "create"
-	limactl           = "limactl"
-)
-
 // ── ParseVersionOutput ───────────────────────────────────────────────────────
 
 // parseVersionOutputTests defines test cases for ParseVersionOutput.
@@ -184,7 +171,7 @@ func TestVerifyBinarySafe_WorldWritableSymlink(t *testing.T) {
 
 	target := filepath.Join(tmpDir, "target")
 
-	writeErr := os.WriteFile(target, []byte(testName), 0o600)
+	writeErr := os.WriteFile(target, []byte(testVMName), 0o600)
 	if writeErr != nil {
 		t.Fatalf("failed to create target file: %v", writeErr)
 	}
@@ -221,7 +208,7 @@ func TestVerifyBinarySafe_SymlinkRelativeTarget(t *testing.T) {
 
 	target := filepath.Join(tmpDir, "target")
 
-	writeErr := os.WriteFile(target, []byte(testName), 0o600)
+	writeErr := os.WriteFile(target, []byte(testVMName), 0o600)
 	if writeErr != nil {
 		t.Fatalf("failed to create target file: %v", writeErr)
 	}
@@ -258,14 +245,14 @@ func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
 
 	regular := filepath.Join(tmpDir, "regular")
 
-	writeErr := os.WriteFile(regular, []byte(testName), 0o600)
+	writeErr := os.WriteFile(regular, []byte(testVMName), 0o600)
 	if writeErr != nil {
 		t.Fatalf("failed to create regular file: %v", writeErr)
 	}
 
 	worldWritable := filepath.Join(tmpDir, "world-writable")
 
-	writeErr = os.WriteFile(worldWritable, []byte(testName), 0o600)
+	writeErr = os.WriteFile(worldWritable, []byte(testVMName), 0o600)
 	if writeErr != nil {
 		t.Fatalf("failed to create world-writable file: %v", writeErr)
 	}
@@ -462,7 +449,7 @@ func TestValidateSocketPath(t *testing.T) {
 		},
 		{
 			name:         "extremely long home path",
-			instanceName: testName,
+			instanceName: testVMName,
 			home:         "/this/is/a/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/long/path",
 			wantErr:      true,
 		},
@@ -506,7 +493,7 @@ func TestConsts(t *testing.T) {
 
 	for _, testCase := range []constant{
 		{"DefaultTtyFalseFlag", lima.DefaultTtyFalseFlag, "--tty=false"},
-		{"DefaultSubCommandCreate", lima.DefaultSubCommandCreate, cmdCreate},
+		{"DefaultSubCommandCreate", lima.DefaultSubCommandCreate, testSubCommandCreate},
 		{"DefaultUnixPathMax", strconv.Itoa(lima.DefaultUnixPathMax), "104"},
 		{"SensitiveArgSplitN", strconv.Itoa(lima.SensitiveArgSplitN), "2"},
 	} {
@@ -720,7 +707,7 @@ func TestControllerSortedEnvironment(t *testing.T) {
 		Path:        fakeLimactl,
 		Home:        t.TempDir(),
 		Environment: map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -771,7 +758,7 @@ func TestControllerRunVersion(t *testing.T) {
 	client := lima.Controller{
 		Path:        fakeLimactl,
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -818,7 +805,7 @@ func TestControllerRunInfo(t *testing.T) {
 	client := lima.Controller{
 		Path:        path,
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -861,7 +848,7 @@ fi
 	client := lima.Controller{
 		Path:        fakeHelpBin,
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -889,7 +876,7 @@ func TestControllerRunInvalidCommand(t *testing.T) {
 	client := lima.Controller{
 		Path:        fakeLimactl,
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -917,7 +904,7 @@ func TestControllerRunBinaryNotFound(t *testing.T) {
 	client := lima.Controller{
 		Path:        "nonexistent-limactl-binary",
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -944,7 +931,7 @@ func TestControllerRunWithHome(t *testing.T) {
 	client := lima.Controller{
 		Path:        fakeLimactl,
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -970,9 +957,9 @@ func TestControllerRunRelativePath(t *testing.T) {
 
 	// Use relative path to trigger exec.LookPath
 	client := lima.Controller{
-		Path:        limactl,
+		Path:        testLimactlBinary,
 		Home:        t.TempDir(),
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -1009,7 +996,7 @@ fi
 	client := lima.Controller{
 		Path:        fakeLimactl,
 		Home:        tmpDir,
-		NamePrefix:  testName,
+		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
 		MinVersion:  testMinVersion,
 		MaxVersion:  testMinVersion,
@@ -1052,7 +1039,7 @@ func TestControllerVersionError(t *testing.T) {
 	client := lima.Controller{
 		Path:          "/nonexistent/path/to/limactl",
 		Home:          t.TempDir(),
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1079,7 +1066,7 @@ func TestControllerVersion(t *testing.T) {
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          t.TempDir(),
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1107,7 +1094,7 @@ func TestControllerCheckVersion(t *testing.T) {
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          tmpDir,
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1135,7 +1122,7 @@ func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          tmpDir,
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1163,7 +1150,7 @@ func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          tmpDir,
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1204,7 +1191,7 @@ fi
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          tmpDir,
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1229,7 +1216,7 @@ func TestTypeConstants(t *testing.T) {
 		got  string
 		want string
 	}{
-		{"ArchX86_64", string(lima.ArchX86_64), archX86_64},
+		{"ArchX86_64", string(lima.ArchX86_64), testArchX86_64},
 		{"ArchAARCH64", string(lima.ArchAARCH64), testHostArch},
 		{"InstanceTypeQEMU", string(lima.InstanceTypeQEMU), "qemu"},
 		{"InstanceTypeVZ", string(lima.InstanceTypeVZ), "vz"},
@@ -1258,17 +1245,18 @@ func TestTypeConstants(t *testing.T) {
 
 // ── BuildCommandError ────────────────────────────────────────────────────────
 
-const hello = "hello"
-
-const helloWorld = "hello world"
-
-var errExit = errors.New("exit")
-
 func TestBuildCommandError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	err := lima.BuildCommandError(t.Context(), "limactl", []string{cmdCreate, "vm"}, "", "error happened", errExit)
+	err := lima.BuildCommandError(
+		t.Context(),
+		"limactl",
+		[]string{testSubCommandCreate, "vm"},
+		"",
+		"error happened",
+		errExit,
+	)
 	if err == nil {
 		t.Fatal("BuildCommandError() returned nil")
 	}
@@ -1285,7 +1273,7 @@ func TestBuildCommandError_ContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := lima.BuildCommandError(ctx, "limactl", []string{cmdCreate}, "", "", nil)
+	err := lima.BuildCommandError(ctx, "limactl", []string{testSubCommandCreate}, "", "", nil)
 	if err == nil {
 		t.Fatal("BuildCommandError() expected context error, got nil")
 	}
@@ -1334,12 +1322,12 @@ func TestUnquoteMessage(t *testing.T) {
 		{
 			name:  "quoted string",
 			input: `"hello world"`,
-			want:  helloWorld,
+			want:  testHelloWorld,
 		},
 		{
 			name:  "unquoted string",
 			input: `hello world`,
-			want:  helloWorld,
+			want:  testHelloWorld,
 		},
 		{
 			name:  "quoted with escape",
@@ -1379,8 +1367,8 @@ func TestHasCommandErrorReason(t *testing.T) {
 	t.Parallel()
 
 	cmdErr := &lima.CommandError{
-		Binary:   limactl,
-		Args:     []string{"disk", cmdCreate},
+		Binary:   testLimactlBinary,
+		Args:     []string{"disk", testSubCommandCreate},
 		ExitCode: -1,
 		Stdout:   "",
 		Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="disk already exists"`,
@@ -1438,14 +1426,14 @@ func TestLogLineString(t *testing.T) {
 		{
 			name:    "empty level",
 			level:   "",
-			message: hello,
-			want:    hello,
+			message: testHello,
+			want:    testHello,
 		},
 		{
 			name:    "info level",
 			level:   "info",
-			message: hello,
-			want:    hello,
+			message: testHello,
+			want:    testHello,
 		},
 		{
 			name:    "error level",
@@ -1472,9 +1460,6 @@ func TestLogLineString(t *testing.T) {
 	}
 }
 
-var errExitStatus = errors.New("exit status 1")
-var errOriginal = errors.New("original error")
-
 // ── CommandError.Details ─────────────────────────────────────────────────────
 
 func TestCommandErrorDetails(t *testing.T) {
@@ -1482,8 +1467,8 @@ func TestCommandErrorDetails(t *testing.T) {
 	t.Parallel()
 
 	cmdErr := &lima.CommandError{
-		Binary:   limactl,
-		Args:     []string{cmdCreate, "vm"},
+		Binary:   testLimactlBinary,
+		Args:     []string{testSubCommandCreate, "vm"},
 		ExitCode: 1,
 		Stdout:   "",
 		Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="out of disk"`,
@@ -1505,8 +1490,8 @@ func TestCommandErrorUnwrap(t *testing.T) {
 
 	cause := errOriginal
 	cmdErr := &lima.CommandError{
-		Binary:   limactl,
-		Args:     []string{cmdCreate, "vm"},
+		Binary:   testLimactlBinary,
+		Args:     []string{testSubCommandCreate, "vm"},
 		ExitCode: 1,
 		Stdout:   "",
 		Stderr:   "stderr",
@@ -1580,7 +1565,7 @@ func TestControllerCheckVersion_MinVersionParseError(t *testing.T) {
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          tmpDir,
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    "not-a-valid-version",
@@ -1608,7 +1593,7 @@ func TestControllerCheckVersion_MaxVersionParseError(t *testing.T) {
 	client := lima.Controller{
 		Path:          fakeLimactl,
 		Home:          tmpDir,
-		NamePrefix:    testName,
+		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testMinVersion,
@@ -1655,7 +1640,7 @@ func TestVerifyBinarySafe_SymlinkTargetDeleted(t *testing.T) {
 	symlink := filepath.Join(tmpDir, "symlink")
 
 	// Create target and symlink
-	writeErr := os.WriteFile(target, []byte(testName), 0o600)
+	writeErr := os.WriteFile(target, []byte(testVMName), 0o600)
 	if writeErr != nil {
 		t.Fatalf("failed to create target file: %v", writeErr)
 	}
@@ -1730,8 +1715,8 @@ func TestUnquoteMessage_TruncatedQuote(t *testing.T) {
 
 	result := lima.UnquoteMessage(input)
 
-	if result != hello {
-		t.Errorf("UnquoteMessage(%q) = %q, want %q", input, result, hello)
+	if result != testHello {
+		t.Errorf("UnquoteMessage(%q) = %q, want %q", input, result, testHello)
 	}
 }
 
@@ -1778,8 +1763,8 @@ func TestDecodeFallback_Escapes(t *testing.T) {
 		},
 		{
 			name:  "with closing quote",
-			input: `"hello`,
-			want:  "hello",
+			input: `"testHello`,
+			want:  "testHello",
 		},
 		{
 			name:  "empty quoted",
@@ -1807,8 +1792,8 @@ func TestCommandError_Error_CauseNoExitCode(t *testing.T) {
 	t.Parallel()
 
 	cmdErr := &lima.CommandError{
-		Binary:   limactl,
-		Args:     []string{cmdCreate, "vm"},
+		Binary:   testLimactlBinary,
+		Args:     []string{testSubCommandCreate, "vm"},
 		ExitCode: 0,
 		Stdout:   "",
 		Stderr:   "stderr output",
@@ -1844,8 +1829,8 @@ func TestCommandError_Details_Truncation(t *testing.T) {
 	}
 
 	cmdErr := &lima.CommandError{
-		Binary:   limactl,
-		Args:     []string{cmdCreate, "vm"},
+		Binary:   testLimactlBinary,
+		Args:     []string{testSubCommandCreate, "vm"},
 		ExitCode: 1,
 		Stdout:   "",
 		Stderr:   stderrBuilder.String(),

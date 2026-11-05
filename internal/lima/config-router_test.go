@@ -14,35 +14,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// Test constants for repeated strings in config tests.
-const (
-	testKey            = "key"
-	testValue          = "value"
-	testTemplateName   = "template:default"
-	testMemorySize     = "4GiB"
-	testDiskName       = "data"
-	testConfigCPUs     = "cpus: 4"
-	testMountsKey      = "mounts"
-	testMountHome      = "/home"
-	testMountDownloads = "/downloads"
-	testNetworksKey    = "networks"
-	testNetworkName    = "lan"
-	testCPUsKey        = "cpus"
-	testMemoryKey      = "memory"
-	testDataPath       = "/data"
-	testDeepKey        = "deep"
-	testLevel1Key      = "level1"
-	testLevel2Key      = "level2"
-	testStringType     = "string"
-	testArchX86_64     = "x86_64"
-	testDirKey         = "dir"
-	testDownloadsName  = "downloads"
-	testHomeName       = "home"
-	testNameKey        = "name"
-	testWritableKey    = "writable"
-	testHello          = "hello"
-)
-
 // defaultRouterOptions returns ConfigRouterOptions with default YAML implementation.
 func defaultRouterOptions() lima.ConfigRouterOptions {
 	return lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2}
@@ -1458,13 +1429,6 @@ func (m *mockTemplateClientNoImages) ResolveTemplate(_ context.Context, _ string
 }
 
 // ── mockTemplateClientError ──────────────────────────────────────────
-
-// errMockTemplateResolution is a static error for mock template resolution failures.
-var errMockTemplateResolution = errors.New("mock template resolution failed")
-var errMockMarshal = errors.New("mock marshal failed")
-var errMockUnmarshal = errors.New("mock unmarshal failed")
-var errMockMarshalOpts = errors.New("mock marshal options failed")
-var errMockValidate = errors.New("mock validate failed")
 
 type mockTemplateClientError struct{}
 
