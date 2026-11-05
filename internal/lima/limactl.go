@@ -554,8 +554,8 @@ func ValidateSocketPath(name, home string) error {
 	}
 
 	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
-	// Counting characters: home + "/" + name + "/" + "ssh.sock." + 16 digits
-	total := len(home) + 1 + len(name) + 1 + len("ssh.sock.") + len(DefaultSSHSockSuffix) - len("/ssh.sock.")
+	// Counting characters: home + "/" + name + "/" + DefaultSSHSockSuffix + random(16)
+	total := len(home) + 1 + len(name) + 1 + len(DefaultSSHSockSuffix) + DefaultSSHSockRandomLen
 	if total >= DefaultUnixPathMax {
 		excess := total - DefaultUnixPathMax + 1
 

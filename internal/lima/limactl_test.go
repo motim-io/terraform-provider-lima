@@ -461,7 +461,7 @@ func TestValidateSocketPath(t *testing.T) {
 		{
 			name:         "extremely long home path",
 			instanceName: testName,
-			home:         "/this/is/a/very/very/very/very/very/very/very/very/very/very/very/very/long/path",
+			home:         "/this/is/a/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/long/path",
 			wantErr:      true,
 		},
 		{

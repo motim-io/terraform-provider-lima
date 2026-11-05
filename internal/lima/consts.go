@@ -25,8 +25,12 @@ const (
 	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
 	LimactlWaitDelay = 30 * time.Second
 
-	// DefaultSSHSockSuffix is the fixed portion of Lima's SSH socket path.
-	DefaultSSHSockSuffix = "/ssh.sock.1234567890123456"
+	// DefaultSSHSockSuffix is the fixed prefix of Lima's SSH socket path.
+	DefaultSSHSockSuffix = "/ssh.sock."
+
+	// DefaultSSHSockRandomLen is the length of the random suffix appended to
+	// Lima's SSH socket path (e.g. ssh.sock.1a2b3c4d5e6f7g8h).
+	DefaultSSHSockRandomLen = 16
 )
 
 // Service behavior defaults.
