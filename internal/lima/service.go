@@ -67,13 +67,17 @@ func NewDefaultService() *Service {
 	}
 	poller := NewPoller(optsPoller)
 
+	versionFactory := abi.GoVersion{}
+	minVer, _ := versionFactory.Parse(MinLimactlVersion)
+	maxVer, _ := versionFactory.Parse(MaxTestedLimactlVersion)
+
 	optsController := ControllerOptions{
 		Path:          DefaultLimactlBinary,
 		Home:          DefaultLimaHome,
 		WaitDelay:     LimactlWaitDelay,
-		MinVersion:    MinLimactlVersion,
-		MaxVersion:    MaxTestedLimactlVersion,
-		VersionParser: abi.GoVersion{},
+		MinVersion:    minVer,
+		MaxVersion:    maxVer,
+		VersionParser: versionFactory,
 	}
 	controller := NewController(optsController)
 

@@ -35,8 +35,8 @@ type Controller struct {
 	NamePrefix    string
 	VersionParser interfaces.VersionFactory
 	WaitDelay     time.Duration
-	MinVersion    string
-	MaxVersion    string
+	MinVersion    interfaces.Version
+	MaxVersion    interfaces.Version
 }
 
 // ControllerOptions holds configuration for the Controller CLI wrapper.
@@ -53,10 +53,10 @@ type ControllerOptions struct {
 	NamePrefix string
 	// WaitDelay is the timeout for cmd.Wait() after context cancellation.
 	WaitDelay time.Duration
-	// MinVersion is the minimum supported Lima version.
-	MinVersion string
-	// MaxVersion is the maximum tested Lima version.
-	MaxVersion string
+	// MinVersion is the minimum supported Lima version (pre-parsed).
+	MinVersion interfaces.Version
+	// MaxVersion is the maximum tested Lima version (pre-parsed).
+	MaxVersion interfaces.Version
 	// VersionParser parses version strings into interfaces.Version.
 	VersionParser interfaces.VersionFactory
 }
@@ -143,29 +143,15 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("determine Limactl version: %w", err)
 	}
 
-	minVer, err := l.VersionParser.Parse(l.MinVersion)
-	if err != nil {
-		// coverage: l.MinVersion is always a valid semver string from ServiceOptions.
-		// Version.Parse never fails with this input — unreachable branch.
-		return "", fmt.Errorf("parse minimum version %q: %w", l.MinVersion, err)
+	if installedVersion.LessThan(l.MinVersion) {
+		return "", UnsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion.Original())
 	}
 
-	if installedVersion.LessThan(minVer) {
-		return "", UnsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion)
-	}
-
-	maxVer, err := l.VersionParser.Parse(l.MaxVersion)
-	if err != nil {
-		// coverage: l.MaxVersion is always a valid semver string from ServiceOptions.
-		// Version.Parse never fails with this input — unreachable branch.
-		return "", fmt.Errorf("parse max tested version %q: %w", l.MaxVersion, err)
-	}
-
-	if installedVersion.GreaterThan(maxVer) {
+	if installedVersion.GreaterThan(l.MaxVersion) {
 		warn := fmt.Sprintf(
 			"Limactl version %s exceeds the maximum tested version %s; "+
 				"compatibility is unverified",
-			installedVersion.Original(), l.MaxVersion)
+			installedVersion.Original(), l.MaxVersion.Original())
 
 		return warn, nil
 	}

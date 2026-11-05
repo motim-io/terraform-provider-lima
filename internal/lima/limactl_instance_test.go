@@ -28,8 +28,8 @@ func TestCreateInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	resolved := &lima.ResolvedConfig{
@@ -57,8 +57,8 @@ func TestCreateInstance_NoConfig(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", nil)
@@ -83,8 +83,8 @@ func TestCreateInstance_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	resolved := &lima.ResolvedConfig{
@@ -166,8 +166,8 @@ func TestStartInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.StartInstance(t.Context(), "test-instance")
@@ -192,8 +192,8 @@ func TestStopInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.StopInstance(t.Context(), "test-instance")
@@ -218,8 +218,8 @@ func TestEditInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	resolved := &lima.ResolvedConfig{
@@ -247,8 +247,8 @@ func TestEditInstance_NoConfig(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.EditInstance(t.Context(), "test-instance", nil)
@@ -273,8 +273,8 @@ func TestDeleteInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.DeleteInstance(t.Context(), "test-instance")
@@ -299,8 +299,8 @@ func TestEnableAutostart(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.EnableAutostart(t.Context(), "test-instance")
@@ -325,8 +325,8 @@ func TestDisableAutostart(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.DisableAutostart(t.Context(), "test-instance")
@@ -351,8 +351,8 @@ func TestRenameInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.RenameInstance(t.Context(), "old-name", "new-name")
@@ -377,8 +377,8 @@ func TestCloneInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", nil)
@@ -401,8 +401,8 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	resolved := &lima.ResolvedConfig{
@@ -432,8 +432,8 @@ func TestProtectInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.ProtectInstance(t.Context(), "test-instance")
@@ -458,8 +458,8 @@ func TestUnprotectInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.UnprotectInstance(t.Context(), "test-instance")
@@ -490,8 +490,8 @@ func TestListInstance(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	inst, err := client.ListInstance(t.Context(), "test-instance")
@@ -522,8 +522,8 @@ func TestListInstance_NotFound(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListInstance(t.Context(), "nonexistent")
@@ -550,8 +550,8 @@ func TestListInstance_InvalidJSON(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListInstance(t.Context(), "test-instance")
@@ -576,8 +576,8 @@ func TestListInstance_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListInstance(t.Context(), "test-instance")
@@ -612,8 +612,8 @@ func TestListAllInstances(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	instances, err := client.ListAllInstances(t.Context())
@@ -652,8 +652,8 @@ func TestListAllInstances_Empty(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	instances, err := client.ListAllInstances(t.Context())
@@ -680,8 +680,8 @@ func TestListAllInstances_InvalidJSON(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListAllInstances(t.Context())
@@ -708,8 +708,8 @@ func TestListAllInstances_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListAllInstances(t.Context())
@@ -866,8 +866,8 @@ func TestResolveTemplate(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	tmpl, err := client.ResolveTemplate(t.Context(), "ubuntu")
@@ -902,8 +902,8 @@ func TestResolveTemplate_InvalidYAML(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ResolveTemplate(t.Context(), "ubuntu")
@@ -928,8 +928,8 @@ func TestResolveTemplate_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ResolveTemplate(t.Context(), "ubuntu")

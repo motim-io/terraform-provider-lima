@@ -709,8 +709,8 @@ func TestControllerSortedEnvironment(t *testing.T) {
 		Environment: map[string]string{"ZEBRA": "z", "ALPHA": "a", "MIDDLE": "m"},
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 	}
 
 	// sortedMap must produce deterministic output regardless of Go map
@@ -760,8 +760,8 @@ func TestControllerRunVersion(t *testing.T) {
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -807,8 +807,8 @@ func TestControllerRunInfo(t *testing.T) {
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -850,8 +850,8 @@ fi
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -878,8 +878,8 @@ func TestControllerRunInvalidCommand(t *testing.T) {
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -906,8 +906,8 @@ func TestControllerRunBinaryNotFound(t *testing.T) {
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -933,8 +933,8 @@ func TestControllerRunWithHome(t *testing.T) {
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -961,8 +961,8 @@ func TestControllerRunRelativePath(t *testing.T) {
 		Home:        t.TempDir(),
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -998,8 +998,8 @@ fi
 		Home:        tmpDir,
 		NamePrefix:  testVMName,
 		WaitDelay:   30 * time.Second,
-		MinVersion:  testMinVersion,
-		MaxVersion:  testMinVersion,
+		MinVersion:  testParsedMinVersion(),
+		MaxVersion:  testParsedMinVersion(),
 		Environment: nil,
 	}
 
@@ -1042,8 +1042,8 @@ func TestControllerVersionError(t *testing.T) {
 		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
 	}
 
@@ -1069,8 +1069,8 @@ func TestControllerVersion(t *testing.T) {
 		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
 	}
 
@@ -1097,8 +1097,8 @@ func TestControllerCheckVersion(t *testing.T) {
 		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
 	}
 
@@ -1125,8 +1125,8 @@ func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
 	}
 
@@ -1153,8 +1153,8 @@ func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
 	}
 
@@ -1194,8 +1194,8 @@ fi
 		NamePrefix:    testVMName,
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
 	}
 
@@ -1518,8 +1518,8 @@ func TestNewController(t *testing.T) {
 		NamePrefix:    "test-",
 		VersionParser: abi.GoVersion{},
 		WaitDelay:     10 * time.Second,
-		MinVersion:    "2.0.0",
-		MaxVersion:    "3.0.0",
+		MinVersion:    mustParseVersion("2.0.0"),
+		MaxVersion:    mustParseVersion("3.0.0"),
 	}
 
 	ctrl := lima.NewController(opts)
@@ -1550,64 +1550,6 @@ func TestNewController(t *testing.T) {
 
 	if ctrl.Environment["FOO"] != "bar" {
 		t.Errorf("Controller.Environment[FOO] = %q, want %q", ctrl.Environment["FOO"], "bar")
-	}
-}
-
-// ── CheckVersion parse errors ──────────────────────────────────────────────────
-
-func TestControllerCheckVersion_MinVersionParseError(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	tmpDir := t.TempDir()
-	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
-
-	client := lima.Controller{
-		Path:          fakeLimactl,
-		Home:          tmpDir,
-		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
-		WaitDelay:     30 * time.Second,
-		MinVersion:    "not-a-valid-version",
-		MaxVersion:    testMinVersion,
-		Environment:   nil,
-	}
-
-	_, err := client.CheckVersion(t.Context())
-	if err == nil {
-		t.Fatal("CheckVersion() expected error for invalid MinVersion, got nil")
-	}
-
-	if !strings.Contains(err.Error(), "parse minimum version") {
-		t.Errorf("CheckVersion() error = %v, want to contain 'parse minimum version'", err)
-	}
-}
-
-func TestControllerCheckVersion_MaxVersionParseError(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	tmpDir := t.TempDir()
-	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
-
-	client := lima.Controller{
-		Path:          fakeLimactl,
-		Home:          tmpDir,
-		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
-		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    "not-a-valid-version",
-		Environment:   nil,
-	}
-
-	_, err := client.CheckVersion(t.Context())
-	if err == nil {
-		t.Fatal("CheckVersion() expected error for invalid MaxVersion, got nil")
-	}
-
-	if !strings.Contains(err.Error(), "parse max tested version") {
-		t.Errorf("CheckVersion() error = %v, want to contain 'parse max tested version'", err)
 	}
 }
 

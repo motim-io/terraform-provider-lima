@@ -26,8 +26,8 @@ func TestCreateNetwork(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateUserV2, "", "")
@@ -50,8 +50,8 @@ func TestCreateNetwork_WithMode(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateShared, "", "")
@@ -74,8 +74,8 @@ func TestCreateNetwork_WithBridge(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateBridged, "192.168.1.1", "eth0")
@@ -98,8 +98,8 @@ func TestCreateNetwork_Empty(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateNetwork(t.Context(), "mynet", "", "", "")
@@ -124,8 +124,8 @@ func TestDeleteNetwork(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.DeleteNetwork(t.Context(), "mynet")
@@ -153,8 +153,8 @@ func TestListAllNetworks(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	networks, err := client.ListAllNetworks(t.Context())
@@ -189,8 +189,8 @@ func TestListAllNetworks_Empty(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	networks, err := client.ListAllNetworks(t.Context())
@@ -217,8 +217,8 @@ func TestListAllNetworks_InvalidJSON(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListAllNetworks(t.Context())
@@ -250,8 +250,8 @@ func TestListNetwork(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	net, err := client.ListNetwork(t.Context(), "target-net")
@@ -280,8 +280,8 @@ func TestListNetwork_NotFound(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListNetwork(t.Context(), "nonexistent-net")
@@ -360,8 +360,8 @@ func TestListAllNetworks_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListAllNetworks(t.Context())
@@ -384,8 +384,8 @@ func TestListNetwork_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListNetwork(t.Context(), "any-net")

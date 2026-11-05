@@ -24,8 +24,8 @@ func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *li
 		Home:          tmpDir,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		VersionParser: abi.GoVersion{},
 	}
 }
@@ -41,8 +41,8 @@ func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
 		Home:          tmpDir,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
-		MinVersion:    testMinVersion,
-		MaxVersion:    testMinVersion,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
 		VersionParser: abi.GoVersion{},
 	}
 }
@@ -59,6 +59,23 @@ func newTestService(t *testing.T, ctrl *lima.Controller) *lima.Service {
 	})
 
 	return lima.NewService(ctrl, nil, nil, poller,
+		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+}
+
+// newTestServiceWithKeyedLock creates a Service with a KeyedLock and nil ConfigRouter.
+func newTestServiceWithKeyedLock(t *testing.T, ctrl *lima.Controller) *lima.Service {
+	t.Helper()
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     1 * time.Second,
+	})
+
+	keyedLock := lima.NewKeyedLock()
+
+	return lima.NewService(ctrl, nil, keyedLock, poller,
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 }
 
@@ -840,5 +857,491 @@ func TestServiceContextCancelled(t *testing.T) {
 
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("StopInstance() error = %v, want context.Canceled", err)
+	}
+}
+
+// ── KeyedLock paths ──────────────────────────────────────────────────────────
+
+// TestServiceCreateInstanceKeyedLock verifies CreateInstance with KeyedLock returns error without ConfigRouter.
+func TestServiceCreateInstanceKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"create --tty=false --config=-": "created",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.CreateInstance(t.Context(), "test", nil)
+	if err == nil {
+		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
+	}
+}
+
+// TestServiceCloneInstanceKeyedLock verifies CloneInstance with KeyedLock.
+func TestServiceCloneInstanceKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"create --tty=false source dest": "cloned",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	if err != nil {
+		t.Errorf("CloneInstance() error = %v", err)
+	}
+}
+
+// TestServiceEditInstanceKeyedLock verifies EditInstance with KeyedLock.
+func TestServiceEditInstanceKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"edit --tty=false --config=-": "edited",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.EditInstance(t.Context(), "test", nil)
+	if err != nil {
+		t.Errorf("EditInstance() error = %v", err)
+	}
+}
+
+// TestServiceRenameInstanceKeyedLock verifies RenameInstance with KeyedLock.
+func TestServiceRenameInstanceKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"rename old new": "renamed",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.RenameInstance(t.Context(), "old", "new")
+	if err != nil {
+		t.Errorf("RenameInstance() error = %v", err)
+	}
+}
+
+// TestServiceCreateNetworkKeyedLock verifies CreateNetwork with KeyedLock.
+func TestServiceCreateNetworkKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"network create --tty=false --mode=user-v2 mynet": "created",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateUserV2, "", "")
+	if err != nil {
+		t.Errorf("CreateNetwork() error = %v", err)
+	}
+}
+
+// TestServiceDeleteInstanceKeyedLock verifies DeleteInstance with KeyedLock.
+func TestServiceDeleteInstanceKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake returns empty for list → ListInstance returns ErrInstanceNotFound → polling stops
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"delete test": "deleted",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err != nil {
+		t.Errorf("DeleteInstance() error = %v", err)
+	}
+}
+
+// TestServiceCreateDiskKeyedLock verifies CreateDisk with KeyedLock.
+func TestServiceCreateDiskKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake returns empty for disk list → ListDisk returns ErrDiskNotFound → polling stops
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk create --tty=false data": "created",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
+	if err != nil {
+		t.Errorf("CreateDisk() error = %v", err)
+	}
+}
+
+// TestServiceDeleteDiskKeyedLock verifies DeleteDisk with KeyedLock.
+func TestServiceDeleteDiskKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk delete --force --tty=false data": "deleted",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.DeleteDisk(t.Context(), "data")
+	if err != nil {
+		t.Errorf("DeleteDisk() error = %v", err)
+	}
+}
+
+// TestServiceDeleteNetworkKeyedLock verifies DeleteNetwork with KeyedLock.
+func TestServiceDeleteNetworkKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"network delete --force --tty=false mynet": "deleted",
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.DeleteNetwork(t.Context(), "mynet")
+	if err != nil {
+		t.Errorf("DeleteNetwork() error = %v", err)
+	}
+}
+
+// ── ResizeDisk ────────────────────────────────────────────────────────────────
+
+// TestServiceResizeDisk verifies ResizeDisk with matching size.
+func TestServiceResizeDisk(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	diskLine := `{"name":"data","size":1073741824,"format":"qcow2"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk resize --tty=false data --size=1073741824": "resized",
+		"disk list --json":                               diskLine,
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.ResizeDisk(t.Context(), "data", 1073741824)
+	if err != nil {
+		t.Errorf("ResizeDisk() error = %v", err)
+	}
+}
+
+// TestServiceResizeDiskDrift verifies ResizeDisk with drift correction.
+func TestServiceResizeDiskDrift(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// First resize to 1000, but actual size is 1048576 (MiB rounded)
+	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk resize --tty=false data --size=1000":      "resized",
+		"disk list --json":                               diskLine,
+		"disk resize --tty=false data --size=1048576":    "resized2",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.ResizeDisk(t.Context(), "data", 1000)
+	if err != nil {
+		t.Errorf("ResizeDisk() error = %v", err)
+	}
+}
+
+// TestServiceResizeDiskError verifies ResizeDisk error path.
+func TestServiceResizeDiskError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestService(t, ctrl)
+	err := svc.ResizeDisk(t.Context(), "data", 1024)
+	if err == nil {
+		t.Fatal("ResizeDisk() expected error, got nil")
+	}
+}
+
+// ── Error paths com KeyedLock ────────────────────────────────────────────────
+
+// TestServiceDeleteInstanceKeyedLockError verifies DeleteInstance with KeyedLock and failing controller.
+func TestServiceDeleteInstanceKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() expected error, got nil")
+	}
+}
+
+// TestServiceDeleteDiskKeyedLockError verifies DeleteDisk with KeyedLock and failing controller.
+func TestServiceDeleteDiskKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.DeleteDisk(t.Context(), "data")
+	if err == nil {
+		t.Fatal("DeleteDisk() expected error, got nil")
+	}
+}
+
+// TestServiceDeleteNetworkKeyedLockError verifies DeleteNetwork with KeyedLock and failing controller.
+func TestServiceDeleteNetworkKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.DeleteNetwork(t.Context(), "mynet")
+	if err == nil {
+		t.Fatal("DeleteNetwork() expected error, got nil")
+	}
+}
+
+// TestServiceCreateDiskKeyedLockError verifies CreateDisk with KeyedLock and failing controller.
+func TestServiceCreateDiskKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
+	if err == nil {
+		t.Fatal("CreateDisk() expected error, got nil")
+	}
+}
+
+// ── Non-KeyedLock error paths ────────────────────────────────────────────────
+
+// TestServiceDeleteInstanceNonKeyedLock verifies DeleteInstance without KeyedLock.
+func TestServiceDeleteInstanceNonKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"delete test": "deleted",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err != nil {
+		t.Errorf("DeleteInstance() error = %v", err)
+	}
+}
+
+// TestServiceCreateInstanceNonKeyedLockError verifies CreateInstance without KeyedLock returns error.
+func TestServiceCreateInstanceNonKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"create --tty=false --config=-": "created",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.CreateInstance(t.Context(), "test", nil)
+	if err == nil {
+		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
+	}
+}
+
+// TestServiceCloneInstanceNonKeyedLock verifies CloneInstance without KeyedLock.
+func TestServiceCloneInstanceNonKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"create --tty=false source dest": "cloned",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	if err != nil {
+		t.Errorf("CloneInstance() error = %v", err)
+	}
+}
+
+// TestServiceEditInstanceNonKeyedLock verifies EditInstance without KeyedLock.
+func TestServiceEditInstanceNonKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"edit --tty=false --config=-": "edited",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.EditInstance(t.Context(), "test", nil)
+	if err != nil {
+		t.Errorf("EditInstance() error = %v", err)
+	}
+}
+
+// TestServiceCreateDiskNonKeyedLockError verifies CreateDisk without KeyedLock returns error.
+func TestServiceCreateDiskNonKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestService(t, ctrl)
+	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
+	if err == nil {
+		t.Fatal("CreateDisk() expected error, got nil")
+	}
+}
+
+// TestServiceDeleteDiskNonKeyedLockError verifies DeleteDisk without KeyedLock returns error.
+func TestServiceDeleteDiskNonKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteDisk(t.Context(), "data")
+	if err == nil {
+		t.Fatal("DeleteDisk() expected error, got nil")
+	}
+}
+
+// TestServiceDeleteNetworkNonKeyedLockError verifies DeleteNetwork without KeyedLock returns error.
+func TestServiceDeleteNetworkNonKeyedLockError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteNetwork(t.Context(), "mynet")
+	if err == nil {
+		t.Fatal("DeleteNetwork() expected error, got nil")
+	}
+}
+
+// ── Polling error paths ──────────────────────────────────────────────────────
+
+// TestServiceDeleteInstancePollingError verifies waitForAbsence error path.
+func TestServiceDeleteInstancePollingError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake returns an error message (not empty, not JSON)
+	// This causes ListInstance to return an error that is NOT ErrInstanceNotFound
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"delete test":      "deleted",
+		"list --json test": "some error message",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() expected error from polling, got nil")
+	}
+}
+
+// TestServiceCreateDiskPollingError verifies waitForDiskAbsence error path.
+func TestServiceCreateDiskPollingError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk create --tty=false data": "created",
+		"disk list --json":             "some disk error",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
+	if err == nil {
+		t.Fatal("CreateDisk() expected error from polling, got nil")
+	}
+}
+
+// TestServiceDeleteDiskPollingError verifies waitForDiskAbsence error path.
+func TestServiceDeleteDiskPollingError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk delete --force --tty=false data": "deleted",
+		"disk list --json":                     "some disk error",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteDisk(t.Context(), "data")
+	if err == nil {
+		t.Fatal("DeleteDisk() expected error from polling, got nil")
+	}
+}
+
+// TestServiceDeleteNetworkPollingError verifies waitForNetworkAbsence error path.
+func TestServiceDeleteNetworkPollingError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"network delete --force --tty=false mynet": "deleted",
+		"network list --json":                      "some network error",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.DeleteNetwork(t.Context(), "mynet")
+	if err == nil {
+		t.Fatal("DeleteNetwork() expected error from polling, got nil")
+	}
+}
+
+// TestServiceResizeDiskListDiskError verifies ResizeDisk when ListDisk fails.
+func TestServiceResizeDiskListDiskError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"disk resize --tty=false data --size=1024": "resized",
+	})
+
+	svc := newTestService(t, ctrl)
+	err := svc.ResizeDisk(t.Context(), "data", 1024)
+	if err == nil {
+		t.Fatal("ResizeDisk() expected error from ListDisk, got nil")
 	}
 }

@@ -77,8 +77,8 @@ func TestCreateDisk(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateDisk(t.Context(), "mydisk", 1073741824, lima.DiskFormatQcow2)
@@ -101,8 +101,8 @@ func TestCreateDisk_NoFormat(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.CreateDisk(t.Context(), "mydisk", 536870912, "")
@@ -127,8 +127,8 @@ func TestResizeDisk(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.ResizeDisk(t.Context(), "mydisk", 2147483648)
@@ -153,8 +153,8 @@ func TestDeleteDisk(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.DeleteDisk(t.Context(), "mydisk")
@@ -179,8 +179,8 @@ func TestImportDisk(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	err := client.ImportDisk(t.Context(), "mydisk", "/path/to/disk.img")
@@ -210,8 +210,8 @@ func TestListAllDisks(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	disks, err := client.ListAllDisks(t.Context())
@@ -250,8 +250,8 @@ func TestListAllDisks_Empty(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	disks, err := client.ListAllDisks(t.Context())
@@ -278,8 +278,8 @@ func TestListAllDisks_InvalidJSON(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListAllDisks(t.Context())
@@ -313,8 +313,8 @@ func TestListDisk(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	disk, err := client.ListDisk(t.Context(), "target-disk")
@@ -344,8 +344,8 @@ func TestListDisk_NotFound(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListDisk(t.Context(), "nonexistent-disk")
@@ -441,8 +441,8 @@ func TestListAllDisks_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListAllDisks(t.Context())
@@ -465,8 +465,8 @@ func TestListDisk_Error(t *testing.T) {
 		Home:       tmpDir,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
-		MinVersion: testMinVersion,
-		MaxVersion: testMinVersion,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
 	}
 
 	_, err := client.ListDisk(t.Context(), "any-disk")

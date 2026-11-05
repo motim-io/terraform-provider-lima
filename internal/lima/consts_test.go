@@ -1,5 +1,10 @@
 package lima_test
 
+import (
+	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+)
+
 const (
 	// testInstanceName is the default VM/instance name used across tests.
 	testInstanceName = "my-instance"
@@ -131,3 +136,20 @@ const (
 	testProtectOutput = "protected"
 	testVersionOutput = "Limactl version 2.2.1"
 )
+
+// testParsedMinVersion returns testMinVersion pre-parsed as interfaces.Version.
+func testParsedMinVersion() interfaces.Version {
+	v, _ := abi.GoVersion{}.Parse(testMinVersion)
+
+	return v
+}
+
+// mustParseVersion parses a version string and panics on error.
+func mustParseVersion(s string) interfaces.Version {
+	v, err := abi.GoVersion{}.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+
+	return v
+}
