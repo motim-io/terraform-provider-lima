@@ -3,9 +3,11 @@ package lima_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1306,6 +1308,8 @@ func TestSanitizeStderrLines(t *testing.T) {
 	input := `time="2026-07-27T07:54:14+02:00" level=error msg="Download failed"
 time="2026-07-27T07:54:14+02:00" level=info msg="starting"
 time="2026-07-27T07:54:14+02:00" level=fatal msg="out of disk"
+time="2026-07-27T07:54:14+02:00" level=debug msg="debug message"
+time="2026-07-27T07:54:14+02:00" level=trace msg="trace message"
 1.23 GiB / 4.00 GiB [====>-----] 30.00%
 raw line without format`
 
@@ -1479,7 +1483,7 @@ func TestCommandErrorDetails(t *testing.T) {
 
 	cmdErr := &lima.CommandError{
 		Binary:   limactl,
-		Args:     []string{"create", "vm"},
+		Args:     []string{cmdCreate, "vm"},
 		ExitCode: 1,
 		Stdout:   "",
 		Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="out of disk"`,
@@ -1502,7 +1506,7 @@ func TestCommandErrorUnwrap(t *testing.T) {
 	cause := errOriginal
 	cmdErr := &lima.CommandError{
 		Binary:   limactl,
-		Args:     []string{"create", "vm"},
+		Args:     []string{cmdCreate, "vm"},
 		ExitCode: 1,
 		Stdout:   "",
 		Stderr:   "stderr",
@@ -1513,5 +1517,438 @@ func TestCommandErrorUnwrap(t *testing.T) {
 
 	if !errors.Is(unwrapped, cause) {
 		t.Errorf("Unwrap() = %v, want %v", unwrapped, cause)
+	}
+}
+
+// ── NewController ──────────────────────────────────────────────────────────────
+
+func TestNewController(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	opts := lima.ControllerOptions{
+		Path:          "/usr/local/bin/limactl",
+		Home:          "/tmp/lima-home",
+		Environment:   map[string]string{"FOO": "bar"},
+		NamePrefix:    "test-",
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     10 * time.Second,
+		MinVersion:    "2.0.0",
+		MaxVersion:    "3.0.0",
+	}
+
+	ctrl := lima.NewController(opts)
+
+	if ctrl.Path != opts.Path {
+		t.Errorf("Controller.Path = %q, want %q", ctrl.Path, opts.Path)
+	}
+
+	if ctrl.Home != opts.Home {
+		t.Errorf("Controller.Home = %q, want %q", ctrl.Home, opts.Home)
+	}
+
+	if ctrl.NamePrefix != opts.NamePrefix {
+		t.Errorf("Controller.NamePrefix = %q, want %q", ctrl.NamePrefix, opts.NamePrefix)
+	}
+
+	if ctrl.WaitDelay != opts.WaitDelay {
+		t.Errorf("Controller.WaitDelay = %v, want %v", ctrl.WaitDelay, opts.WaitDelay)
+	}
+
+	if ctrl.MinVersion != opts.MinVersion {
+		t.Errorf("Controller.MinVersion = %q, want %q", ctrl.MinVersion, opts.MinVersion)
+	}
+
+	if ctrl.MaxVersion != opts.MaxVersion {
+		t.Errorf("Controller.MaxVersion = %q, want %q", ctrl.MaxVersion, opts.MaxVersion)
+	}
+
+	if ctrl.Environment["FOO"] != "bar" {
+		t.Errorf("Controller.Environment[FOO] = %q, want %q", ctrl.Environment["FOO"], "bar")
+	}
+}
+
+// ── CheckVersion parse errors ──────────────────────────────────────────────────
+
+func TestControllerCheckVersion_MinVersionParseError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
+
+	client := lima.Controller{
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    "not-a-valid-version",
+		MaxVersion:    testMinVersion,
+		Environment:   nil,
+	}
+
+	_, err := client.CheckVersion(t.Context())
+	if err == nil {
+		t.Fatal("CheckVersion() expected error for invalid MinVersion, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "parse minimum version") {
+		t.Errorf("CheckVersion() error = %v, want to contain 'parse minimum version'", err)
+	}
+}
+
+func TestControllerCheckVersion_MaxVersionParseError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
+
+	client := lima.Controller{
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testName,
+		VersionParser: abi.GoVersion{},
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testMinVersion,
+		MaxVersion:    "not-a-valid-version",
+		Environment:   nil,
+	}
+
+	_, err := client.CheckVersion(t.Context())
+	if err == nil {
+		t.Fatal("CheckVersion() expected error for invalid MaxVersion, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "parse max tested version") {
+		t.Errorf("CheckVersion() error = %v, want to contain 'parse max tested version'", err)
+	}
+}
+
+// ── resolveSymlink ─────────────────────────────────────────────────────────────
+
+func TestResolveSymlink(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// Test with non-existent path (Readlink error)
+	_, err := lima.ResolveSymlink("/nonexistent/symlink/path")
+	if err == nil {
+		t.Fatal("ResolveSymlink() expected error for non-existent path, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "read symlink") {
+		t.Errorf("ResolveSymlink() error = %v, want to contain 'read symlink'", err)
+	}
+}
+
+// ── VerifyBinarySafe TOCTOU ────────────────────────────────────────────────────
+
+func TestVerifyBinarySafe_SymlinkTargetDeleted(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	target := filepath.Join(tmpDir, "target")
+	symlink := filepath.Join(tmpDir, "symlink")
+
+	// Create target and symlink
+	writeErr := os.WriteFile(target, []byte(testName), 0o600)
+	if writeErr != nil {
+		t.Fatalf("failed to create target file: %v", writeErr)
+	}
+
+	symErr := os.Symlink(target, symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	// Delete the target to simulate TOCTOU race
+	deleteErr := os.Remove(target)
+	if deleteErr != nil {
+		t.Fatalf("failed to delete target: %v", deleteErr)
+	}
+
+	_, err := lima.VerifyBinarySafe(symlink)
+	if err == nil {
+		t.Fatal("VerifyBinarySafe() expected error for deleted symlink target, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "symlink target") && !strings.Contains(err.Error(), "not found") {
+		t.Errorf("VerifyBinarySafe() error = %v, want to contain 'symlink target' or 'not found'", err)
+	}
+}
+
+// ── SanitizeStderrLines progress noise ─────────────────────────────────────────
+
+func TestSanitizeStderrLines_ProgressNoise(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	input := `1.23 GiB / 4.00 GiB [====>-----] 30.00%
+0.50 GiB / 4.00 GiB [===>--------] 12.50%
+raw line`
+
+	lines := lima.SanitizeStderrLines(input)
+
+	if len(lines) != 1 {
+		t.Errorf("SanitizeStderrLines() returned %d lines, want 1 (progress lines should be filtered)", len(lines))
+	}
+
+	if len(lines) > 0 && lines[0].Message != "raw line" {
+		t.Errorf("SanitizeStderrLines()[0].Message = %q, want %q", lines[0].Message, "raw line")
+	}
+}
+
+func TestSanitizeStderrLines_ProgressNoiseWithCarriageReturn(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	input := "downloading...\r\nnormal line"
+
+	lines := lima.SanitizeStderrLines(input)
+
+	if len(lines) != 1 {
+		t.Errorf("SanitizeStderrLines() returned %d lines, want 1 (carriage return line should be filtered)", len(lines))
+	}
+
+	if len(lines) > 0 && lines[0].Message != "normal line" {
+		t.Errorf("SanitizeStderrLines()[0].Message = %q, want %q", lines[0].Message, "normal line")
+	}
+}
+
+// ── UnquoteMessage truncated quote ─────────────────────────────────────────────
+
+func TestUnquoteMessage_TruncatedQuote(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// Truncated quote forces DecodeFallback branch
+	input := `"hello`
+
+	result := lima.UnquoteMessage(input)
+
+	if result != hello {
+		t.Errorf("UnquoteMessage(%q) = %q, want %q", input, result, hello)
+	}
+}
+
+// ── DecodeFallback table-driven ────────────────────────────────────────────────
+
+func TestDecodeFallback_Escapes(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "newline escape",
+			input: `"hello\nworld`,
+			want:  "hello\nworld",
+		},
+		{
+			name:  "tab escape",
+			input: `"hello\tworld`,
+			want:  "hello\tworld",
+		},
+		{
+			name:  "carriage return escape (dropped)",
+			input: `"hello\rworld`,
+			want:  "helloworld",
+		},
+		{
+			name:  "unknown escape char",
+			input: `"hello\xworld`,
+			want:  "helloxworld",
+		},
+		{
+			name:  "multiple escapes",
+			input: `"a\nb\tc\rd`,
+			want:  "a\nb\tcd",
+		},
+		{
+			name:  "no escapes",
+			input: `"plain text`,
+			want:  "plain text",
+		},
+		{
+			name:  "with closing quote",
+			input: `"hello`,
+			want:  "hello",
+		},
+		{
+			name:  "empty quoted",
+			input: `""`,
+			want:  "",
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := lima.DecodeFallback(testCase.input)
+			if got != testCase.want {
+				t.Errorf("DecodeFallback(%q) = %q, want %q", testCase.input, got, testCase.want)
+			}
+		})
+	}
+}
+
+// ── CommandError.Error Cause+ExitCode==0 ───────────────────────────────────────
+
+func TestCommandError_Error_CauseNoExitCode(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdErr := &lima.CommandError{
+		Binary:   limactl,
+		Args:     []string{cmdCreate, "vm"},
+		ExitCode: 0,
+		Stdout:   "",
+		Stderr:   "stderr output",
+		Cause:    errExitStatus,
+	}
+
+	errStr := cmdErr.Error()
+
+	if !strings.Contains(errStr, "limactl create vm") {
+		t.Errorf("Error() = %q, want to contain 'limactl create vm'", errStr)
+	}
+
+	if !strings.Contains(errStr, "exit status 1") {
+		t.Errorf("Error() = %q, want to contain 'exit status 1' (from Cause)", errStr)
+	}
+
+	// Should NOT contain ": exit status 0" since ExitCode is 0
+	if strings.Contains(errStr, "exit status 0") {
+		t.Error("Error() should not contain 'exit status 0' when ExitCode is 0")
+	}
+}
+
+// ── CommandError.Details truncation ────────────────────────────────────────────
+
+func TestCommandError_Details_Truncation(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// Build more than 20 sanitized lines to trigger truncation
+	var stderrBuilder strings.Builder
+	for i := range 25 {
+		fmt.Fprintf(&stderrBuilder, "time=\"2026-07-27T07:54:14+02:00\" level=info msg=\"line %d\"\n", i)
+	}
+
+	cmdErr := &lima.CommandError{
+		Binary:   limactl,
+		Args:     []string{cmdCreate, "vm"},
+		ExitCode: 1,
+		Stdout:   "",
+		Stderr:   stderrBuilder.String(),
+		Cause:    errExitStatus,
+	}
+
+	details := cmdErr.Details()
+
+	lines := strings.Split(details, "\n")
+
+	if len(lines) > 20 {
+		t.Errorf("Details() returned %d lines, want at most 20 (truncated)", len(lines))
+	}
+
+	if len(lines) != 20 {
+		t.Errorf("Details() returned %d lines, want exactly 20 (truncated)", len(lines))
+	}
+
+	// Should contain the last 20 lines (lines 5-24)
+	if len(lines) < 20 {
+		t.Fatalf("Details() returned %d lines, expected at least 20", len(lines))
+	}
+
+	if lines[0] != "line 5" {
+		t.Errorf("Details()[0] = %q, want %q (first of last 20)", lines[0], "line 5")
+	}
+
+	if lines[19] != "line 24" {
+		t.Errorf("Details()[19] = %q, want %q (last line)", lines[19], "line 24")
+	}
+
+	// Verify the first 5 lines (0-4) are NOT in the truncated output
+	// The truncated output should start at line 5
+	for _, msg := range []string{"line 0", "line 1", "line 2", "line 3", "line 4"} {
+		found := slices.Contains(lines, msg)
+
+		if found {
+			t.Errorf("Details() should NOT contain %q (truncated)", msg)
+		}
+	}
+}
+
+// ── ValidateSocketPath ~ expansion ─────────────────────────────────────────────
+
+func TestValidateSocketPath_HomeExpansion(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// Get the actual home directory
+	_, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("UserHomeDir() error = %v", err)
+	}
+
+	// Test with ~ in home path - should expand to actual home dir
+	err = lima.ValidateSocketPath(testInstanceName, "~/some/lima/home")
+
+	// The expanded path would be: homeDir + "/some/lima/home" + ...
+	// which should be well under 104 chars, so no error expected
+	if err != nil {
+		t.Errorf("ValidateSocketPath(~ expansion) error = %v, want nil", err)
+	}
+
+	// Test with ~ that expands to a very long home path scenario
+	// Use a long instance name with ~ expansion to trigger the path-too-long branch
+	longName := "this-is-a-very-long-instance-name-that-exceeds-reasonable-limits-and-should-fail-validation"
+
+	err = lima.ValidateSocketPath(longName, "~/")
+	if err == nil {
+		t.Error("ValidateSocketPath(~ expansion with long name) expected error, got nil")
+	}
+}
+
+// ── ValidateSocketPath >= DefaultUnixPathMax ───────────────────────────────────
+
+func TestValidateSocketPath_EqualToLimit(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// DefaultUnixPathMax = 104
+	// Path = home + "/" + name + "/" + DefaultSSHSockSuffix + random(16)
+	//       = len(home) + 1 + len(name) + 1 + 8 + 16 = len(home) + len(name) + 26
+	// To hit >= 104: len(home) + len(name) >= 78
+	// Use a home path that makes the total exactly >= 104
+
+	// home = "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z" (52 chars)
+	// name needs to be >= 26 chars to reach 104
+	longHome := "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z"
+	longName := "this-is-a-very-long-instance-name-that-exceeds" // 48 chars
+
+	err := lima.ValidateSocketPath(longName, longHome)
+
+	total := len(longHome) + 1 + len(longName) + 1 + len(lima.DefaultSSHSockSuffix) + lima.DefaultSSHSockRandomLen
+
+	if total >= lima.DefaultUnixPathMax {
+		if err == nil {
+			t.Errorf("ValidateSocketPath() expected error for path length %d >= %d, got nil", total, lima.DefaultUnixPathMax)
+		}
+
+		if !errors.Is(err, lima.ErrSocketPathTooLong) {
+			t.Errorf("ValidateSocketPath() error = %v, want ErrSocketPathTooLong", err)
+		}
+	} else {
+		t.Skipf("Test path total = %d, not >= %d; test not covering the branch", total, lima.DefaultUnixPathMax)
 	}
 }

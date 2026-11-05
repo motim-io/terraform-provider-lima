@@ -187,8 +187,8 @@ func ParseVersionOutput(p interfaces.Version, out string) (interfaces.Version, e
 	return v, nil
 }
 
-// resolveSymlink follows a symlink and returns the absolute path of its target.
-func resolveSymlink(path string) (string, error) {
+// ResolveSymlink follows a symlink and returns the absolute path of its target.
+func ResolveSymlink(path string) (string, error) {
 	target, err := os.Readlink(path)
 	if err != nil {
 		// coverage: os.Readlink on a valid symlink path never fails on macOS/Linux.
@@ -227,7 +227,7 @@ func VerifyBinarySafe(path string) (string, error) {
 			return path, ErrWorldWritableBinary
 		}
 
-		resolved, err := resolveSymlink(path)
+		resolved, err := ResolveSymlink(path)
 		if err != nil {
 			return "", err
 		}

@@ -40,6 +40,7 @@ const (
 	testHomeName       = "home"
 	testNameKey        = "name"
 	testWritableKey    = "writable"
+	testHello          = "hello"
 )
 
 // defaultRouterOptions returns ConfigRouterOptions with default YAML implementation.
@@ -1546,7 +1547,7 @@ func TestIsZero_String(t *testing.T) {
 		t.Error("lima.IsZero(\"\") = false, want true")
 	}
 
-	if lima.IsZero("hello") {
+	if lima.IsZero(testHello) {
 		t.Error("lima.IsZero(\"hello\") = true, want false")
 	}
 }
@@ -1979,9 +1980,9 @@ func TestToOrdered_Scalar(t *testing.T) {
 
 	router := lima.NewConfigRouter(defaultRouterOptions())
 
-	result := router.ToOrdered("hello")
+	result := router.ToOrdered(testHello)
 
-	if result != "hello" {
+	if result != testHello {
 		t.Errorf("ToOrdered() = %v, want 'hello'", result)
 	}
 }
