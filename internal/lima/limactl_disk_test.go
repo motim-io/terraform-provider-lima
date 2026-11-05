@@ -55,15 +55,10 @@ func testIsFunc(t *testing.T, checker func(error) bool, sentinel error, reason s
 
 			got := checker(testCase.err)
 			if got != testCase.want {
-				t.Errorf("%v() = %v, want %v", fnName(checker), got, testCase.want)
+				t.Errorf("%v() = %v, want %v", helpers.TestFnName(checker), got, testCase.want)
 			}
 		})
 	}
-}
-
-// fnName returns the name of a function for error messages.
-func fnName(v any) string {
-	return fmt.Sprintf("%T", v)
 }
 
 // ── CreateDisk ───────────────────────────────────────────────────────────────

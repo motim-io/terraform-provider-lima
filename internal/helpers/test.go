@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -103,4 +104,56 @@ func CreateFailingCommand(t *testing.T, tmpDir, binaryName string) string {
 	}
 
 	return binary
+}
+
+// TestFnName returns the type name of a value for test error messages.
+func TestFnName(v any) string {
+	return fmt.Sprintf("%T", v)
+}
+
+// TestHostInfoJSON builds a HostInfo JSON string for tests.
+func TestHostInfoJSON(version, limaHome string, vmTypes []string,
+	hostOS, hostArch string, images map[string]string,
+) string {
+	var builder strings.Builder
+
+	fmt.Fprintf(&builder, `{"version":%s,"limaHome":%s,"vmTypes":%s,"hostOs":%s,"hostArch":%s,"templates":[`,
+		strconv.Quote(version),
+		strconv.Quote(limaHome),
+		TestMarshalStringSlice(vmTypes),
+		strconv.Quote(hostOS),
+		strconv.Quote(hostArch),
+	)
+
+	for name, img := range images {
+		fmt.Fprintf(&builder, `{"name":%s,"location":%s}`,
+			strconv.Quote(name),
+			strconv.Quote(img),
+		)
+
+		break
+	}
+
+	builder.WriteString(`]}`)
+
+	return builder.String()
+}
+
+// TestMarshalStringSlice builds a JSON array of quoted strings.
+func TestMarshalStringSlice(s []string) string {
+	var builder strings.Builder
+
+	builder.WriteString("[")
+
+	for i, v := range s {
+		if i > 0 {
+			builder.WriteString(",")
+		}
+
+		builder.WriteString(strconv.Quote(v))
+	}
+
+	builder.WriteString("]")
+
+	return builder.String()
 }

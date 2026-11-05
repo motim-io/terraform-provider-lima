@@ -1,8 +1,6 @@
 package lima_test
 
 import (
-	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -10,53 +8,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
-
-// hostInfoJSON builds a HostInfo JSON string for tests.
-func hostInfoJSON(version, limaHome string, vmTypes []string,
-	hostOS, hostArch string, images map[string]string,
-) string {
-	var builder strings.Builder
-
-	fmt.Fprintf(&builder, `{"version":%s,"limaHome":%s,"vmTypes":%s,"hostOs":%s,"hostArch":%s,"templates":[`,
-		strconv.Quote(version),
-		strconv.Quote(limaHome),
-		marshalStringSlice(vmTypes),
-		strconv.Quote(hostOS),
-		strconv.Quote(hostArch),
-	)
-
-	for name, img := range images {
-		fmt.Fprintf(&builder, `{"name":%s,"location":%s}`,
-			strconv.Quote(name),
-			strconv.Quote(img),
-		)
-
-		break
-	}
-
-	builder.WriteString(`]}`)
-
-	return builder.String()
-}
-
-// marshalStringSlice builds a JSON array of quoted strings.
-func marshalStringSlice(s []string) string {
-	var builder strings.Builder
-
-	builder.WriteString("[")
-
-	for i, v := range s {
-		if i > 0 {
-			builder.WriteString(",")
-		}
-
-		builder.WriteString(strconv.Quote(v))
-	}
-
-	builder.WriteString("]")
-
-	return builder.String()
-}
 
 // ── ParseHostInfo ────────────────────────────────────────────────────────────
 
@@ -72,7 +23,7 @@ func TestParseHostInfo(t *testing.T) {
 	}{
 		{
 			name: "valid output",
-			input: hostInfoJSON(testLimaVersion, testLimaHome,
+			input: helpers.TestHostInfoJSON(testLimaVersion, testLimaHome,
 				[]string{testVMTypeQEMU, testVMTypeVZ}, testHostOS, testHostArch,
 				map[string]string{"default": testDefaultImage}),
 			wantErr: false,
@@ -80,7 +31,7 @@ func TestParseHostInfo(t *testing.T) {
 		},
 		{
 			name:    "empty version field",
-			input:   hostInfoJSON("", testLimaHome, []string{testVMTypeQEMU}, testHostOS, testHostArch, nil),
+			input:   helpers.TestHostInfoJSON("", testLimaHome, []string{testVMTypeQEMU}, testHostOS, testHostArch, nil),
 			wantErr: true,
 			errType: "missing version field",
 		},
@@ -188,7 +139,7 @@ func TestControllerInfo(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	infoJSON := hostInfoJSON(testLimaVersion, testLimaHome,
+	infoJSON := helpers.TestHostInfoJSON(testLimaVersion, testLimaHome,
 		[]string{testVMTypeQEMU, testVMTypeVZ}, testHostOS, testHostArch,
 		map[string]string{testInfoTemplateName: testUbuntuImage})
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
