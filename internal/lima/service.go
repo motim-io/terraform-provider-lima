@@ -246,7 +246,7 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 				return err
 			}
 
-			return s.waitForDiskAbsence(ctx, name)
+			return s.waitForDiskPresence(ctx, name)
 		})
 	}
 
@@ -255,7 +255,7 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 		return err
 	}
 
-	return s.waitForDiskAbsence(ctx, name)
+	return s.waitForDiskPresence(ctx, name)
 }
 
 // ResizeDisk resizes a Lima disk with drift correction.
@@ -506,6 +506,22 @@ func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, StatusPresent, nil
+	})
+}
+
+// waitForDiskPresence polls until the disk exists.
+func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
+	return s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
+		_, listErr := s.Controller.ListDisk(ctx, name)
+		if listErr != nil {
+			if errors.Is(listErr, ErrDiskNotFound) {
+				return false, StatusAbsent, nil
+			}
+
+			return false, "", fmt.Errorf("list disk %q: %w", name, listErr)
+		}
+
+		return true, StatusPresent, nil
 	})
 }
 
