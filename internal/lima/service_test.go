@@ -987,9 +987,10 @@ func TestServiceCreateDiskKeyedLock(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	// Fake returns empty for disk list → ListDisk returns ErrDiskNotFound → polling stops
+	// Fake returns disk JSON for list → ListDisk finds the disk → waitForDiskPresence succeeds
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
 		testCmdDiskCreateData: testOutputCreated,
+		"disk list --json":    `{"name":"data","size":1073741824,"format":"raw"}`,
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
@@ -1741,17 +1742,17 @@ func TestServiceDeleteInstanceKeepPolling(t *testing.T) {
 	}
 }
 
-// TestServiceCreateDiskKeepPolling verifies the "keep polling" path in waitForDiskAbsence.
-func TestServiceCreateDiskKeepPolling(t *testing.T) {
+// TestServiceCreateDiskPollingSuccess verifies CreateDisk succeeds when
+// the disk becomes visible after creation (waitForDiskPresence path).
+func TestServiceCreateDiskPollingSuccess(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	diskLine := testDiskJSONLine
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
 		testCmdDiskCreateData: testOutputCreated,
-		testDiskListKey:       diskLine,
+		testDiskListKey:       testDiskJSONLine,
 	})
 
 	poller := lima.NewPoller(lima.PollerOptions{
@@ -1765,8 +1766,8 @@ func TestServiceCreateDiskKeepPolling(t *testing.T) {
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
 	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
-	if err == nil {
-		t.Fatal("CreateDisk() expected timeout error from keep-polling, got nil")
+	if err != nil {
+		t.Fatalf("CreateDisk() unexpected error = %v", err)
 	}
 }
 
