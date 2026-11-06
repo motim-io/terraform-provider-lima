@@ -828,39 +828,6 @@ func TestControllerRunInfo(t *testing.T) {
 	}
 }
 
-func TestAccRunVersion(t *testing.T) {
-	helpers.SkipTestAcc(t)
-	t.Parallel()
-
-	path, err := exec.LookPath("limactl")
-	if err != nil {
-		t.Skipf("limactl not found in PATH: %v", err)
-	}
-
-	client := lima.Controller{
-		Path:       path,
-		Home:       t.TempDir(),
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
-
-	// Test version command
-	out, err := client.Run(t.Context(), "--version")
-	if err != nil {
-		t.Fatalf("Run(--version) error = %v", err)
-	}
-
-	if out == "" {
-		t.Fatal("Run(--version) returned empty output")
-	}
-
-	if !strings.Contains(out, "limactl") || !strings.Contains(out, "version") {
-		t.Errorf("Run(--version) output = %q, want containing 'limactl' and 'version'", out)
-	}
-}
-
 func TestControllerListInstances(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()

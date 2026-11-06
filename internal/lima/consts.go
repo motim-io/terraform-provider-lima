@@ -1,6 +1,10 @@
 package lima
 
-import "time"
+import (
+	"os"
+	"path/filepath"
+	"time"
+)
 
 // Lima version constraints.
 const (
@@ -15,9 +19,9 @@ const (
 )
 
 // Lima home directory defaults.
-const (
-	// DefaultLimaHome is Lima's default home directory.
-	DefaultLimaHome = "~/.lima"
+var (
+	// DefaultLimaHome is Lima's default home directory, resolved from ~/.lima.
+	DefaultLimaHome = filepath.Join(os.Getenv("HOME"), ".lima")
 )
 
 // Lima subprocess defaults.

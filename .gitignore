@@ -26,6 +26,3 @@ CLAUDE.md
 
 !cmd/
 !cmd/**/
-
-!.claude/
-!.claude/settings.json
