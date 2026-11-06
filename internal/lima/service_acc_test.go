@@ -2,6 +2,7 @@ package lima_test
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -165,7 +166,6 @@ func TestAccMultiVMCluster(t *testing.T) {
 
 	// Delete networks (reverse order)
 	for _, netName := range slices.Backward(networks) {
-
 		err := svc.DeleteNetwork(t.Context(), netName)
 		if err != nil {
 			t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", netName, err)
