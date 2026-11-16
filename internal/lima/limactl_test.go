@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
@@ -1985,3 +1986,61 @@ func TestCommandError_Details_Empty(t *testing.T) {
 		t.Errorf("Details() = %q, want empty string", details)
 	}
 }
+func TestRunWithStdin(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path: "echo",
+	}
+
+	out, err := client.RunWithStdin(context.Background(), []string{"hello"}, strings.NewReader(""))
+	if err != nil {
+		t.Errorf("RunWithStdin() error = %v", err)
+	}
+
+	_ = out
+}
+
+func TestRunWithStdin_Error(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path: "false",
+	}
+
+	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader("input"))
+	if err == nil {
+		t.Fatal("RunWithStdin() expected error, got nil")
+	}
+}
+
+func TestRunWithStdin_StdinContent(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path: "cat",
+	}
+
+	input := "test stdin content"
+
+	out, err := client.RunWithStdin(context.Background(), nil, strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("RunWithStdin() error = %v", err)
+	}
+
+	if !strings.Contains(out, input) {
+		t.Errorf("RunWithStdin() output = %q, want to contain %q", out, input)
+	}
+}
+
+// wrongVersionFactory returns a non-GoVersion type that implements interfaces.Version.
+// This triggers the type assertion failure in ParseVersionOutput.
+type wrongVersionFactory struct{}
+
+func (wrongVersionFactory) Parse(_ string) (interfaces.Version, error) { return wrongVersion{}, nil }
+
+type wrongVersion struct{}
+
+func (wrongVersion) LessThan(v interfaces.Version) bool    { return false }
+func (wrongVersion) GreaterThan(v interfaces.Version) bool { return false }
+func (wrongVersion) Original() string                      { return "0.0.0" }

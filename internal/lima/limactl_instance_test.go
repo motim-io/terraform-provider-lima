@@ -1097,3 +1097,26 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 		t.Errorf("VerifyTemplate() error = %v, want error containing 'resolve template'", err)
 	}
 }
+func TestListInstance_UnmatchedInstances(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"list --json my-inst": "",
+	})
+
+	client := lima.Controller{
+		Path: fakeLimactl,
+	}
+
+	_, err := client.ListInstance(context.Background(), "my-inst")
+	if err == nil {
+		t.Fatal("ListInstance() expected error, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrInstanceNotFound) {
+		t.Errorf("ListInstance() error = %v, want ErrInstanceNotFound", err)
+	}
+}
+
+// ── Service CreateInstance/CloneInstance with KeyedLock=nil ────────────────
