@@ -251,11 +251,6 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 	return nil
 }
 
-// boolPtr returns a pointer to the given bool value.
-//
-//go:fix inline
-func boolPtr(b bool) *bool { return new(b) }
-
 // BuildFlags produces CLI flags that limactl needs but are not represented in YAML.
 func BuildFlags(cfg InstanceConfig) []string {
 	var flags []string

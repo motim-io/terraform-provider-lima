@@ -7,11 +7,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// boolPtr returns a pointer to the given bool value.
-//
-//go:fix inline
-func boolPtr(b bool) *bool { return new(b) }
-
 // ── Info and Template Acceptance Tests ──────────────────────────────────────
 // These tests verify real Lima integration for info and template operations.
 
