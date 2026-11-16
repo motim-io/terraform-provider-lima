@@ -15,7 +15,7 @@ const (
 	MinLimactlVersion = "2.2.1"
 
 	// MaxTestedLimactlVersion is the maximum tested Lima version.
-	MaxTestedLimactlVersion = "2.2.1"
+	MaxTestedLimactlVersion = "2.3.0"
 )
 
 // Lima home directory defaults.

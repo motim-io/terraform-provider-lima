@@ -52,7 +52,10 @@ clean_coverage:
 	rm -fr coverage.*
 	rm -fr .*.out
 
-clean: clean_bin clean_lima clean_coverage
+clean_cache:
+	go clean -testcache
+
+clean: clean_bin clean_lima clean_coverage clean_cache
 
 sweep:
 	go run ./cmd/sweep
