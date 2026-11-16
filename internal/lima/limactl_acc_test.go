@@ -87,7 +87,7 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	// ── 3. Create instance ────────────────────────────────────────────────
 	resolvedCfg := &lima.ResolvedConfig{
-		YAML:  []byte("cpus: 2\nmemory: 4GiB\ndisk: 50GiB\nnetworks:\n  - vswitch: NAT\n"),
+		YAML:  []byte("cpus: 2\nmemory: 4GiB\ndisk: 50GiB\nnetworks:\n  - vswitch: NAT\nimages:\n  - location: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2\n    arch: aarch64\n    digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c\n"),
 		Flags: []string{"--tty=false"},
 	}
 

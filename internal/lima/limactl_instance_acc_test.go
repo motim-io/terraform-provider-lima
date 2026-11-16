@@ -7,6 +7,15 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+// testImage returns a base InstanceImage for acceptance tests.
+func testImage() lima.InstanceImage {
+	return lima.InstanceImage{
+		Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+		Arch:     lima.ArchAARCH64,
+		Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+	}
+}
+
 // ── Instance Lifecycle Acceptance Tests ───────────────────────────────────────
 // These tests verify real Lima integration for instance operations:
 // clone, rename, start/stop, protect/unprotect, and autostart.
@@ -25,6 +34,7 @@ func TestAccInstanceClone(t *testing.T) {
 	sourceName := "tf-lima-instance-" + suffix + "-src"
 
 	err := svc.CreateInstance(t.Context(), sourceName, &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
 		Memory: "2GiB",
 		Disk:   "20GiB",
@@ -42,6 +52,7 @@ func TestAccInstanceClone(t *testing.T) {
 	cloneName := "tf-lima-instance-" + suffix + "-clone"
 
 	err = svc.CloneInstance(t.Context(), sourceName, cloneName, &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   2,
 		Memory: "4GiB",
 		Disk:   "30GiB",
@@ -109,6 +120,7 @@ func TestAccInstanceRename(t *testing.T) {
 
 	// ── 1. Create instance ────────────────────────────────────────────────
 	err := svc.CreateInstance(t.Context(), oldName, &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
 		Memory: "2GiB",
 		Disk:   "20GiB",
@@ -160,6 +172,7 @@ func TestAccInstanceStartStop(t *testing.T) {
 
 	// ── 1. Create instance ────────────────────────────────────────────────
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
+		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           1,
 		Memory:         "2GiB",
 		Disk:           "20GiB",
@@ -232,6 +245,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 
 	// ── 1. Create instance ────────────────────────────────────────────────
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
 		Memory: "2GiB",
 		Disk:   "20GiB",
@@ -311,6 +325,7 @@ func TestAccInstanceAutostart(t *testing.T) {
 
 	// ── 1. Create instance ────────────────────────────────────────────────
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
 		Memory: "2GiB",
 		Disk:   "20GiB",
@@ -352,6 +367,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	// ── 1. Create instance ────────────────────────────────────────────────
 	baseName := "tf-lima-instance-" + suffix
 	createCfg := &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
 		Memory: "2GiB",
 		Disk:   "20GiB",
@@ -369,6 +385,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 
 	// ── 2. Edit instance ──────────────────────────────────────────────────
 	editCfg := &lima.InstanceConfig{
+		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           2,
 		Memory:         "4GiB",
 		Disk:           "30GiB",
@@ -397,6 +414,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	cloneName := "tf-lima-instance-" + suffix + "-clone"
 
 	err = svc.CloneInstance(t.Context(), baseName, cloneName, &lima.InstanceConfig{
+		Images: []lima.InstanceImage{testImage()},
 		CPUs:   4,
 		Memory: "8GiB",
 		Disk:   "50GiB",

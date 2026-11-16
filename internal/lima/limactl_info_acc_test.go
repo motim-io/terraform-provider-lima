@@ -320,6 +320,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	instName := "tf-lima-instance-" + suffix
 
 	err = svc.CreateInstance(t.Context(), instName, &lima.InstanceConfig{
+		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           1,
 		Memory:         "2GiB",
 		Disk:           "20GiB",

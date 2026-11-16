@@ -94,6 +94,13 @@ func TestAccMultiVMCluster(t *testing.T) {
 
 		// Create VM with typed config
 		vmCfg := &lima.InstanceConfig{
+			Images: []lima.InstanceImage{
+				{
+					Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+					Arch:     lima.ArchAARCH64,
+					Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				},
+			},
 			CPUs:   2,
 			Memory: "4GiB",
 			Disk:   "50GiB",
@@ -256,6 +263,13 @@ func TestAccNetworkIsolation(t *testing.T) {
 
 	// ── 2. Create VMs on each network ─────────────────────────────────────
 	vmCfg := &lima.InstanceConfig{
+		Images: []lima.InstanceImage{
+			{
+				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Arch:     lima.ArchAARCH64,
+				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+			},
+		},
 		CPUs:   1,
 		Memory: "2GiB",
 		Disk:   "20GiB",
@@ -312,6 +326,13 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 
 	// ── 1. Test with typed config only (via Service.CreateInstance) ───────
 	typedCfg := &lima.InstanceConfig{
+		Images: []lima.InstanceImage{
+			{
+				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Arch:     lima.ArchAARCH64,
+				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+			},
+		},
 		CPUs:   2,
 		Memory: "4GiB",
 		Disk:   "50GiB",
@@ -335,8 +356,9 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 cpus: 4
 memory: 8GiB
 images:
-  - location: https://example.com/image.qcow2
-    arch: x86_64
+  - location: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2
+    arch: aarch64
+    digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c
 `
 	if err := os.WriteFile(templatePath, []byte(templateContent), 0o600); err != nil {
 		t.Fatalf("failed to create template file: %v", err)
@@ -385,6 +407,13 @@ func TestAccInstanceEdit(t *testing.T) {
 
 	// ── 1. Create instance ────────────────────────────────────────────────
 	cfg := &lima.InstanceConfig{
+		Images: []lima.InstanceImage{
+			{
+				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Arch:     lima.ArchAARCH64,
+				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+			},
+		},
 		CPUs:   2,
 		Memory: "4GiB",
 		Disk:   "50GiB",
