@@ -59,7 +59,7 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 				return ErrEmptyConfig
 			}
 
-			if !hasImages(doc) {
+			if !HasImages(doc) {
 				return ErrInstanceRequiresImages
 			}
 		}

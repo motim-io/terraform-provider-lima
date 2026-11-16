@@ -267,14 +267,14 @@ func BuildFlags(cfg InstanceConfig) []string {
 	return flags
 }
 
-// parseSizeToGiB converts a size string like "20GiB" or "4096MiB" to a float
+// ParseSizeToGiB converts a size string like "20GiB" or "4096MiB" to a float
 // representing GiB. If the string is already a number, it's treated as GiB.
 // Returns the original string if parsing fails.
 //
 // Delegates to helpers.ParseSize + helpers.GiBFlagValue for correct float32
 // precision checking — sizes that would lose precision in Lima's 32-bit float
 // flags are rejected to prevent permanent drift on resize.
-func parseSizeToGiB(size string) string {
+func ParseSizeToGiB(size string) string {
 	// Try parsing with unit suffix via helpers (case-sensitive, IEC units).
 	if bytes, err := helpers.ParseSize(size); err == nil && bytes > 0 {
 		if gibStr, err := helpers.GiBFlagValue(bytes); err == nil {
@@ -349,11 +349,11 @@ func BuildOverrideFlags(cfg InstanceConfig) []string {
 	}
 
 	if cfg.Disk != "" {
-		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
+		flags = append(flags, "--disk="+ParseSizeToGiB(cfg.Disk))
 	}
 
 	if cfg.Memory != "" {
-		flags = append(flags, "--memory="+parseSizeToGiB(cfg.Memory))
+		flags = append(flags, "--memory="+ParseSizeToGiB(cfg.Memory))
 	}
 
 	if cfg.MountType != "" {
@@ -654,9 +654,9 @@ func BuildSrcByName(src []any) (map[string]any, []string) {
 	return srcByName, orderedNames
 }
 
-// hasImages reports whether a rendered document contains at least one image entry
+// HasImages reports whether a rendered document contains at least one image entry
 // with all required fields: location, arch, and digest.
-func hasImages(doc map[string]any) bool {
+func HasImages(doc map[string]any) bool {
 	images, ok := doc["images"]
 	if !ok {
 		return false
