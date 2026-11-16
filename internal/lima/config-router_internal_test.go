@@ -1,7 +1,12 @@
 package lima
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
 )
@@ -280,4 +285,567 @@ func TestHasImages(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ── RunWithStdin ────────────────────────────────────────────────────────────
+
+func TestRunWithStdin(t *testing.T) {
+	t.Parallel()
+
+	// Test with empty stdin — should succeed.
+	client := Controller{
+		Path: "echo",
+	}
+
+	out, err := client.RunWithStdin(context.Background(), []string{"hello"}, strings.NewReader(""))
+	if err != nil {
+		t.Errorf("RunWithStdin() error = %v", err)
+	}
+
+	_ = out // output varies by platform
+}
+
+func TestRunWithStdin_Error(t *testing.T) {
+	t.Parallel()
+
+	// Test with a command that fails.
+	client := Controller{
+		Path: "false",
+	}
+
+	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader("input"))
+	if err == nil {
+		t.Fatal("RunWithStdin() expected error, got nil")
+	}
+}
+
+func TestRunWithStdin_StdinContent(t *testing.T) {
+	t.Parallel()
+
+	// Test that stdin content is passed through.
+	client := Controller{
+		Path: "cat",
+	}
+
+	input := "test stdin content"
+
+	out, err := client.RunWithStdin(context.Background(), nil, strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("RunWithStdin() error = %v", err)
+	}
+
+	if !strings.Contains(out, input) {
+		t.Errorf("RunWithStdin() output = %q, want to contain %q", out, input)
+	}
+}
+
+// ── SortedMap ───────────────────────────────────────────────────────────────
+
+func TestSortedMap_Empty(t *testing.T) {
+	t.Parallel()
+
+	result := SortedMap(map[string]string{})
+	if result != nil {
+		t.Errorf("SortedMap(empty) = %v, want nil", result)
+	}
+}
+
+func TestSortedMap_Entries(t *testing.T) {
+	t.Parallel()
+
+	input := map[string]string{
+		"z": "last",
+		"a": "first",
+		"m": "middle",
+	}
+
+	result := SortedMap(input)
+	if len(result) != 3 {
+		t.Fatalf("SortedMap() returned %d items, want 3", len(result))
+	}
+
+	// Verify sorted order.
+	if result[0] != "a=first" {
+		t.Errorf("SortedMap()[0] = %q, want %q", result[0], "a=first")
+	}
+
+	if result[1] != "m=middle" {
+		t.Errorf("SortedMap()[1] = %q, want %q", result[1], "m=middle")
+	}
+
+	if result[2] != "z=last" {
+		t.Errorf("SortedMap()[2] = %q, want %q", result[2], "z=last")
+	}
+}
+
+// ── ValidateSocketPath ──────────────────────────────────────────────────────
+
+func TestValidateSocketPath_TooLong(t *testing.T) {
+	t.Parallel()
+
+	// Create an instance name long enough to exceed UNIX_PATH_MAX.
+	longName := strings.Repeat("a", 200)
+
+	err := ValidateSocketPath(longName, "/tmp")
+	if err == nil {
+		t.Fatal("ValidateSocketPath() expected error for long name, got nil")
+	}
+}
+
+func TestValidateSocketPath_OK(t *testing.T) {
+	t.Parallel()
+
+	err := ValidateSocketPath("short-name", "/tmp")
+	if err != nil {
+		t.Errorf("ValidateSocketPath() error = %v, want nil", err)
+	}
+}
+
+// ── Disk.InUse ──────────────────────────────────────────────────────────────
+
+func TestDisk_InUse(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		disk Disk
+		want bool
+	}{
+		{
+			name: "not in use",
+			disk: Disk{Instance: ""},
+			want: false,
+		},
+		{
+			name: "in use",
+			disk: Disk{Instance: "my-vm"},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tc.disk.InUse()
+			if got != tc.want {
+				t.Errorf("Disk.InUse() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// ── ImageLocations (InstanceConfigView) ─────────────────────────────────────
+
+func TestInstanceConfigView_ImageLocations(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		view InstanceConfigView
+		want []string
+	}{
+		{
+			name: "empty",
+			view: InstanceConfigView{Images: nil},
+			want: []string{},
+		},
+		{
+			name: "with locations",
+			view: InstanceConfigView{Images: []Image{
+				{Location: "https://example.com/img1.qcow2", Arch: "x86_64"},
+				{Location: "https://example.com/img2.qcow2", Arch: "aarch64"},
+			}},
+			want: []string{
+				"https://example.com/img1.qcow2",
+				"https://example.com/img2.qcow2",
+			},
+		},
+		{
+			name: "empty location skipped",
+			view: InstanceConfigView{Images: []Image{
+				{Location: "", Arch: "x86_64"},
+				{Location: "https://example.com/img.qcow2", Arch: "x86_64"},
+			}},
+			want: []string{"https://example.com/img.qcow2"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tc.view.ImageLocations()
+			if len(got) != len(tc.want) {
+				t.Errorf("ImageLocations() = %v, want %v", got, tc.want)
+
+				return
+			}
+
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// ── IsDiskExists / IsDiskInUse / IsDiskShrink / IsNetworkReserved ───────────
+
+func TestIsDiskExists(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "ErrDiskExists",
+			err:  ErrDiskExists,
+			want: true,
+		},
+		{
+			name: "wrapped ErrDiskExists",
+			err:  fmt.Errorf("wrapped: %w", ErrDiskExists),
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := IsDiskExists(tc.err); got != tc.want {
+				t.Errorf("IsDiskExists() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsDiskInUse(t *testing.T) {
+	t.Parallel()
+
+	if got := IsDiskInUse(ErrDiskInUse); !got {
+		t.Error("IsDiskInUse(ErrDiskInUse) = false, want true")
+	}
+}
+
+func TestIsDiskShrink(t *testing.T) {
+	t.Parallel()
+
+	if got := IsDiskShrink(ErrDiskShrink); !got {
+		t.Error("IsDiskShrink(ErrDiskShrink) = false, want true")
+	}
+}
+
+func TestIsNetworkReserved(t *testing.T) {
+	t.Parallel()
+
+	if got := IsNetworkReserved(ErrNetworkReserved); !got {
+		t.Error("IsNetworkReserved(ErrNetworkReserved) = false, want true")
+	}
+}
+
+// ── UnsupportedLimactlVersionError ──────────────────────────────────────────
+
+func TestUnsupportedLimactlVersionError(t *testing.T) {
+	t.Parallel()
+
+	err := UnsupportedLimactlVersionError("2.3.0", "2.2.0")
+	if err == nil {
+		t.Fatal("UnsupportedLimactlVersionError() expected error, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "2.3.0") {
+		t.Errorf("Error = %q, want to contain %q", err.Error(), "2.3.0")
+	}
+
+	if !strings.Contains(err.Error(), "2.2.0") {
+		t.Errorf("Error = %q, want to contain %q", err.Error(), "2.2.0")
+	}
+}
+
+// ── LogLine.String ──────────────────────────────────────────────────────────
+
+func TestLogLine_String(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		line LogLine
+		want string
+	}{
+		{
+			name: "empty level",
+			line: LogLine{Level: "", Message: "message"},
+			want: "message",
+		},
+		{
+			name: "info level",
+			line: LogLine{Level: "info", Message: "message"},
+			want: "message",
+		},
+		{
+			name: "error level",
+			line: LogLine{Level: "error", Message: "error message"},
+			want: "error: error message",
+		},
+		{
+			name: "fatal level",
+			line: LogLine{Level: "fatal", Message: "fatal message"},
+			want: "fatal: fatal message",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tc.line.String()
+			if got != tc.want {
+				t.Errorf("LogLine.String() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// ── PollError.Error ─────────────────────────────────────────────────────────
+
+func TestPollError_Error(t *testing.T) {
+	t.Parallel()
+
+	err := &PollError{
+		Operation:     "poll disk",
+		LastState:     "absent",
+		Timeout:       30 * time.Second,
+		Elapsed:       25 * time.Second,
+		LastAttemptAt: time.Now(),
+	}
+
+	msg := err.Error()
+	if !strings.Contains(msg, "poll disk") {
+		t.Errorf("Error() = %q, want to contain %q", msg, "poll disk")
+	}
+
+	if !strings.Contains(msg, "absent") {
+		t.Errorf("Error() = %q, want to contain %q", msg, "absent")
+	}
+}
+
+// ── ExponentialDelay ────────────────────────────────────────────────────────
+
+func TestExponentialDelay(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		delay    time.Duration
+		initial  time.Duration
+		ceiling  time.Duration
+		expected time.Duration
+	}{
+		{
+			name:     "zero uses initial",
+			delay:    0,
+			initial:  time.Second,
+			ceiling:  time.Minute,
+			expected: time.Second,
+		},
+		{
+			name:     "double",
+			delay:    time.Second,
+			initial:  time.Second,
+			ceiling:  time.Minute,
+			expected: 2 * time.Second,
+		},
+		{
+			name:     "capped at ceiling",
+			delay:    time.Hour,
+			initial:  time.Second,
+			ceiling:  30 * time.Second,
+			expected: 30 * time.Second,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := ExponentialDelay(tc.delay, tc.initial, tc.ceiling)
+			if got != tc.expected {
+				t.Errorf("ExponentialDelay(%v, %v, %v) = %v, want %v",
+					tc.delay, tc.initial, tc.ceiling, got, tc.expected)
+			}
+		})
+	}
+}
+
+// ── TimeoutError ────────────────────────────────────────────────────────────
+
+func TestTimeoutError(t *testing.T) {
+	t.Parallel()
+
+	start := time.Now()
+
+	err := TimeoutError(30*time.Second, "last state", start)
+	if err == nil {
+		t.Fatal("TimeoutError() expected error, got nil")
+	}
+
+	if err.Operation != "poll" {
+		t.Errorf("Operation = %q, want %q", err.Operation, "poll")
+	}
+
+	if err.LastState != "last state" {
+		t.Errorf("LastState = %q, want %q", err.LastState, "last state")
+	}
+
+	if err.Timeout != 30*time.Second {
+		t.Errorf("Timeout = %v, want %v", err.Timeout, 30*time.Second)
+	}
+}
+
+// ── Poll ────────────────────────────────────────────────────────────────────
+
+func TestPoll(t *testing.T) {
+	t.Parallel()
+
+	poller := NewPoller(PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   10,
+		InitialDelay: 10 * time.Millisecond,
+		MaxDelay:     100 * time.Millisecond,
+	})
+
+	// Test successful poll.
+	callCount := 0
+
+	err := poller.Poll(context.Background(), func(ctx context.Context) (bool, string, error) {
+		callCount++
+		if callCount >= 3 {
+			return true, "ready", nil
+		}
+
+		return false, "waiting", nil
+	})
+	if err != nil {
+		t.Errorf("Poll() error = %v", err)
+	}
+
+	if callCount != 3 {
+		t.Errorf("Poll() callCount = %d, want 3", callCount)
+	}
+}
+
+// ── WithTimeout / WithRetries / WithInitialDelay ────────────────────────────
+
+func TestPollOptions(t *testing.T) {
+	t.Parallel()
+
+	// Test WithTimeout.
+	p := NewPoller(PollerOptions{}, WithTimeout(5*time.Second))
+	if p.Options.Timeout != 5*time.Second {
+		t.Errorf("WithTimeout() = %v, want 5s", p.Options.Timeout)
+	}
+
+	// Test WithRetries.
+	p = NewPoller(PollerOptions{}, WithRetries(20))
+	if p.Options.MaxRetries != 20 {
+		t.Errorf("WithRetries() = %d, want 20", p.Options.MaxRetries)
+	}
+
+	// Test WithInitialDelay.
+	p = NewPoller(PollerOptions{}, WithInitialDelay(50*time.Millisecond))
+	if p.Options.InitialDelay != 50*time.Millisecond {
+		t.Errorf("WithInitialDelay() = %v, want 50ms", p.Options.InitialDelay)
+	}
+}
+
+// ── CommandError.Details ────────────────────────────────────────────────────
+
+func TestCommandError_Details(t *testing.T) {
+	t.Parallel()
+
+	// Create a CommandError with lots of stderr lines.
+	var stderr strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&stderr, "time=\"2026-01-01T00:00:00+00:00\" level=info msg=\"line %d\"\n", i)
+	}
+
+	err := &CommandError{
+		Binary:   "limactl",
+		Args:     []string{"create", "test"},
+		ExitCode: 1,
+		Stderr:   stderr.String(),
+	}
+
+	details := err.Details()
+	lines := strings.Split(details, "\n")
+
+	// Should be capped at MaxCommandErrorDetailsLines (20).
+	if len(lines) > 20 {
+		t.Errorf("Details() = %d lines, want <= 20", len(lines))
+	}
+}
+
+// ── VerifyTemplate ──────────────────────────────────────────────────────────
+
+// mockTemplateClientForVerify is a minimal TemplateClient for VerifyTemplate tests.
+type mockTemplateClientForVerify struct{}
+
+func (m *mockTemplateClientForVerify) ResolveTemplate(_ context.Context, _ string) (Template, error) {
+	return Template{Images: []TemplateImage{{Location: "https://example.com/img.qcow2", Arch: "x86_64"}}}, nil
+}
+
+func TestVerifyTemplate(t *testing.T) {
+	t.Parallel()
+
+	// Test with invalid JSON config.
+	inst := Instance{Config: json.RawMessage(`not valid json`)}
+
+	client := &mockTemplateClientForVerify{}
+
+	match, err := VerifyTemplate(context.Background(), client, "template:default", inst)
+	if err == nil {
+		t.Fatal("VerifyTemplate() expected error for invalid JSON, got nil")
+	}
+
+	_ = match
+}
+
+func TestVerifyTemplate_NoInstanceImages(t *testing.T) {
+	t.Parallel()
+
+	inst := Instance{Config: json.RawMessage(`{"images":[]}`)}
+
+	client := &mockTemplateClientForVerify{}
+
+	match, err := VerifyTemplate(context.Background(), client, "template:default", inst)
+	if err != nil {
+		t.Errorf("VerifyTemplate() error = %v, want nil", err)
+	}
+
+	if match != TemplateUnknown {
+		t.Errorf("VerifyTemplate() = %v, want TemplateUnknown", match)
+	}
+}
+
+// ── Service.VerifyTemplate ─────────────────────────────────────────────────
+
+func TestServiceVerifyTemplate(t *testing.T) {
+	t.Parallel()
+
+	// Create a minimal service.
+	ctrl := &Controller{}
+	svc := NewService(ctrl, nil, nil, nil, 0, 0, ServiceOptions{})
+
+	inst := Instance{Config: json.RawMessage(`{"images":[{"location":"/img.qcow2","arch":"x86_64"}]}`)}
+
+	// This will fail because the controller has no real limactl, but we just
+	// want to verify the wrapper path is exercised.
+	_, err := svc.VerifyTemplate(context.Background(), "template:default", inst)
+	// Error is expected (no real controller), but the method should be callable.
+	_ = err
 }
