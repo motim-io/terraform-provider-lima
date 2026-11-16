@@ -27,8 +27,6 @@ func UnsupportedLimactlVersionError(installed, minimum string) error {
 }
 
 // Controller wraps the Limactl CLI so resources never build exec calls inline.
-//
-//exhaustruct:optional
 type Controller struct {
 	Path          string
 	Home          string
@@ -41,8 +39,6 @@ type Controller struct {
 }
 
 // ControllerOptions holds configuration for the Controller CLI wrapper.
-//
-//exhaustruct:optional
 type ControllerOptions struct {
 	// Path is the limactl binary path or name.
 	Path string

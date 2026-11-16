@@ -6,8 +6,6 @@ import (
 
 // KeyedLock provides keyed mutual exclusion for Lima operations.
 // Locks are ordered: home → instance → disk to prevent deadlocks.
-//
-//exhaustruct:optional
 type KeyedLock struct {
 	Parent   sync.Mutex
 	Children map[string]*sync.Mutex

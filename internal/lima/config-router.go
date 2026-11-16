@@ -23,8 +23,6 @@ type ConfigRouter struct {
 }
 
 // ConfigRouterOptions holds configuration for the ConfigRouter.
-//
-//exhaustruct:optional
 type ConfigRouterOptions struct {
 	// Client resolves Lima templates. Pass nil for raw config only.
 	Controller TemplateClient
@@ -48,8 +46,6 @@ type ResolvedConfig struct {
 }
 
 // InstanceImage is one disk image entry in a Lima instance configuration.
-//
-//exhaustruct:optional
 type InstanceImage struct {
 	// Location is the URL of the disk image.
 	Location string `yaml:"location"`

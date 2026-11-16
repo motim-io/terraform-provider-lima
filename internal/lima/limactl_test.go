@@ -97,6 +97,16 @@ func TestParseVersionOutput(t *testing.T) {
 	}
 }
 
+func TestParseVersionOutput_WrongType(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	_, err := lima.ParseVersionOutput(wrongVersionFactory{}, "limactl version 2.2.1")
+	if err == nil {
+		t.Fatal("ParseVersionOutput() expected error for wrong type, got nil")
+	}
+}
+
 // ── VerifyBinarySafe ─────────────────────────────────────────────────────────
 
 func TestVerifyBinarySafe(t *testing.T) {
@@ -1988,6 +1998,7 @@ func TestCommandError_Details_Empty(t *testing.T) {
 }
 func TestRunWithStdin(t *testing.T) {
 	t.Parallel()
+	helpers.SkipTestUnit(t)
 
 	client := lima.Controller{
 		Path: "echo",

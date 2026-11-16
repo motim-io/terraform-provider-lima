@@ -9,8 +9,6 @@ import (
 )
 
 // GoVersion wraps hashicorp/go-version.Version with typed comparison methods.
-//
-//exhaustruct:optional
 type GoVersion struct {
 	parser *version.Version
 }

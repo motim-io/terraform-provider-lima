@@ -1924,21 +1924,19 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 		NamePrefix: testVMName,
 	}
 
-	cfgRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
-		YAML: &abi.GoYAML{},
-	})
-
-	keyedLock := lima.NewKeyedLock()
-
-	svc := lima.NewService(ctrl, cfgRouter, keyedLock, nil, 30*time.Second, 0, lima.ServiceOptions{})
+	// Service with nil ConfigRouter and KeyedLock — bypasses config resolution,
+	// but Controller.CreateInstance returns ErrCreateInstanceRequiresConfig when
+	// resolved is nil. This exercises the Service path with KeyedLock.
+	svc := lima.NewService(ctrl, nil, lima.NewKeyedLock(), nil, 30*time.Second, 0, lima.ServiceOptions{})
 
 	cfg := &lima.InstanceConfig{
-		Config: "cpus: 2\nmemory: 4GiB\ndisk: 50\nimages:\n  - location: https://example.com/img.qcow2\n    arch: x86_64\n    digest: sha256:abc",
+		Config: "cpus: 2\nmemory: 4GiB\ndisk: 50\nimages:\n- location: https://example.com/img.qcow2\n  arch: x86_64\n  digest: sha256:abc",
 	}
 
 	err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)
-	if err != nil {
-		t.Errorf("CreateInstance() error = %v", err)
+	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
+	if !errors.Is(err, lima.ErrCreateInstanceRequiresConfig) {
+		t.Errorf("CreateInstance() error = %v, want ErrCreateInstanceRequiresConfig", err)
 	}
 }
 

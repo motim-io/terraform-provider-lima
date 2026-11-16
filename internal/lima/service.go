@@ -13,8 +13,6 @@ import (
 //
 // Timeout-related values live on the Service as time.Duration.
 // This struct owns only the dependency configuration.
-//
-//exhaustruct:optional
 type ServiceOptions struct {
 	Controller   ControllerOptions
 	ConfigRouter ConfigRouterOptions
