@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,6 +74,55 @@ func NewController(opts ControllerOptions) *Controller {
 		MinVersion:    opts.MinVersion,
 		MaxVersion:    opts.MaxVersion,
 	}
+}
+
+// RunWithStdin executes Limactl with the given arguments and stdin content.
+func (l Controller) RunWithStdin(ctx context.Context, args []string, stdin io.Reader) (string, error) {
+	path := l.Path
+	if !filepath.IsAbs(path) {
+		var err error
+
+		path, err = exec.LookPath(path)
+		if err != nil {
+			return "", fmt.Errorf("limactl binary not found in PATH: %w", err)
+		}
+	}
+
+	resolvedPath, err := VerifyBinarySafe(path)
+	if err != nil {
+		return "", err
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	//nolint:gosec // resolvedPath is validated by VerifyBinarySafe (symlink resolved, regular file, not world-writable)
+	cmd := exec.CommandContext(ctx, resolvedPath, args...)
+
+	var env []string
+	if l.Home != "" {
+		env = append(env, "LIMA_HOME="+l.Home)
+	}
+
+	env = append(env, SortedMap(l.Environment)...)
+
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Env, env...)
+	}
+
+	cmd.Env = append(cmd.Env, os.Environ()...)
+	cmd.Env = append(cmd.Env, "PATH="+filepath.Dir(path)+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	cmd.Stdin = stdin
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.WaitDelay = l.WaitDelay
+
+	runErr := cmd.Run()
+	if runErr != nil {
+		return stdout.String(), BuildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
+	}
+
+	return stdout.String(), nil
 }
 
 // Run executes Limactl with the given arguments and returns stdout.

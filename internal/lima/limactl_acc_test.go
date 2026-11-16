@@ -21,7 +21,7 @@ func TestAccRunVersion(t *testing.T) {
 
 	path, err := exec.LookPath("limactl")
 	if err != nil {
-		t.Skipf("limactl not found in PATH: %v", err)
+		t.Fatalf("limactl not found in PATH: %v", err)
 	}
 
 	client := lima.Controller{
@@ -56,7 +56,7 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	path, err := exec.LookPath("limactl")
 	if err != nil {
-		t.Skipf("limactl not found in PATH: %v", err)
+		t.Fatalf("limactl not found in PATH: %v", err)
 	}
 
 	suffix := randomSuffix()
@@ -76,13 +76,13 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	err = client.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
 	if err != nil {
-		t.Skipf("CreateNetwork(%s) skipped (Lima may not support network creation): %v", networkName, err)
+		t.Fatalf("CreateNetwork(%s) error = %v", networkName, err)
 	}
 
 	// ── 2. Create disk ────────────────────────────────────────────────────
 	err = client.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
 	if err != nil {
-		t.Skipf("CreateDisk(%s) skipped (Lima may not support disk creation): %v", diskName, err)
+		t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
 	}
 
 	// ── 3. Create instance ────────────────────────────────────────────────
@@ -93,7 +93,7 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	err = client.CreateInstance(t.Context(), instanceName, resolvedCfg)
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", instanceName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 4. Verify all resources exist ─────────────────────────────────────

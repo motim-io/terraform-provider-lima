@@ -1473,6 +1473,9 @@ func TestServiceCreateInstanceConfigRouter(t *testing.T) {
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
+		c.Images = []lima.InstanceImage{
+			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+		}
 		c.CPUs = 2
 	})
 
@@ -1502,6 +1505,9 @@ func TestServiceCloneInstanceConfigRouter(t *testing.T) {
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
+		c.Images = []lima.InstanceImage{
+			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+		}
 		c.CPUs = 2
 	})
 
@@ -1531,6 +1537,9 @@ func TestServiceEditInstanceConfigRouter(t *testing.T) {
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
+		c.Images = []lima.InstanceImage{
+			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+		}
 		c.CPUs = 2
 	})
 

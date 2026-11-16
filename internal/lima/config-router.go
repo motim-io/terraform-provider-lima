@@ -42,6 +42,18 @@ type ResolvedConfig struct {
 	Hash string
 }
 
+// InstanceImage is one disk image entry in a Lima instance configuration.
+//
+//exhaustruct:optional
+type InstanceImage struct {
+	// Location is the URL of the disk image.
+	Location string `yaml:"location"`
+	// Arch is the target architecture (e.g. "aarch64", "x86_64").
+	Arch Arch `yaml:"arch"`
+	// Digest is the SHA-256 digest of the image for integrity verification.
+	Digest string `yaml:"digest"`
+}
+
 // InstanceConfig is the typed subset of Lima configuration the provider generates.
 //
 // Field names and YAML keys were taken from the resolved config object that
@@ -82,6 +94,9 @@ type InstanceConfig struct {
 
 	// AdditionalDisks are Lima disks to attach to the instance.
 	AdditionalDisks []AdditionalDisk
+
+	// Images are disk images for the instance. Required when no template is provided.
+	Images []InstanceImage
 
 	// Protected enables Lima deletion protection.
 	Protected bool
@@ -133,6 +148,12 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 	if !ConfiguresAnything(doc) {
 		return nil, ErrEmptyConfig
+	}
+
+	// Lima requires at least one disk image. When no template is provided,
+	// the user must supply images via the Config YAML field or Images slice.
+	if !hasImages(doc) && cfg.Template == "" && cfg.Config == "" && len(cfg.Images) == 0 {
+		return nil, ErrInstanceRequiresImages
 	}
 
 	out, err := router.MarshalDeterministic(doc)
@@ -488,6 +509,43 @@ func BuildSrcByName(src []any) (map[string]any, []string) {
 	}
 
 	return srcByName, orderedNames
+}
+
+// hasImages reports whether a rendered document contains at least one image entry
+// with all required fields: location, arch, and digest.
+func hasImages(doc map[string]any) bool {
+	images, ok := doc["images"]
+	if !ok {
+		return false
+	}
+
+	imgList, ok := images.([]any)
+	if !ok {
+		return false
+	}
+
+	for _, entry := range imgList {
+		img, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+
+		if _, locOK := img["location"]; !locOK {
+			continue
+		}
+
+		if _, archOK := img["arch"]; !archOK {
+			continue
+		}
+
+		if _, digestOK := img["digest"]; !digestOK {
+			continue
+		}
+
+		return true
+	}
+
+	return false
 }
 
 // ConfiguresAnything reports whether a rendered document sets anything at all.

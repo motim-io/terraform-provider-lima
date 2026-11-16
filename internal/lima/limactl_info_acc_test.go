@@ -22,7 +22,7 @@ func TestAccHostInfo(t *testing.T) {
 	// ── 1. Get host info ──────────────────────────────────────────────────
 	info, err := svc.Info(t.Context())
 	if err != nil {
-		t.Skipf("Info() skipped (Lima may not support info command): %v", err)
+		t.Fatalf("Info() error = %v", err)
 	}
 
 	// ── 2. Validate host info fields ──────────────────────────────────────
@@ -93,7 +93,7 @@ func TestAccResolveTemplate(t *testing.T) {
 
 	tmpl, err := svc.ResolveTemplate(t.Context(), tmplRef)
 	if err != nil {
-		t.Skipf("ResolveTemplate(%s) skipped (Lima may not support template resolution): %v", tmplRef, err)
+		t.Fatalf("ResolveTemplate(%s) error = %v", tmplRef, err)
 	}
 
 	// ── 2. Validate resolved template ─────────────────────────────────────
@@ -128,7 +128,7 @@ func TestAccVersionCheck(t *testing.T) {
 	// ── 1. Check version ──────────────────────────────────────────────────
 	warn, err := svc.CheckVersion(t.Context())
 	if err != nil {
-		t.Skipf("CheckVersion() skipped (Lima may not support version check): %v", err)
+		t.Fatalf("CheckVersion() error = %v", err)
 	}
 
 	// A warning is acceptable (e.g., version exceeds tested range)
@@ -138,7 +138,7 @@ func TestAccVersionCheck(t *testing.T) {
 	// ── 2. Get version string ─────────────────────────────────────────────
 	version, err := svc.Version(t.Context())
 	if err != nil {
-		t.Skipf("Version() skipped (Lima may not support version query): %v", err)
+		t.Fatalf("Version() error = %v", err)
 	}
 
 	if version == "" {
@@ -158,7 +158,7 @@ func TestAccNetworkList(t *testing.T) {
 	// ── 1. List all networks ──────────────────────────────────────────────
 	networks, err := svc.ListAllNetworks(t.Context())
 	if err != nil {
-		t.Skipf("ListAllNetworks() skipped (Lima may not support network listing): %v", err)
+		t.Fatalf("ListAllNetworks() error = %v", err)
 	}
 
 	// Lima typically has default networks (e.g., "lima")
@@ -178,6 +178,72 @@ func TestAccNetworkList(t *testing.T) {
 	}
 }
 
+// ── Network Create/Delete Scenario ─────────────────────────────────────────
+
+// TestAccNetworkCreateDelete creates a network, verifies it exists, and deletes it.
+func TestAccNetworkCreateDelete(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	t.Parallel()
+
+	suffix := randomSuffix()
+	svc := lima.NewDefaultService()
+
+	netName := "tf-lima-network-" + suffix
+
+	// ── 1. Create network ─────────────────────────────────────────────────
+	err := svc.CreateNetwork(t.Context(), netName, lima.NetworkModeCreateUserV2, "192.168.200.0/24", "")
+	if err != nil {
+		t.Fatalf("CreateNetwork(%s) error = %v", netName, err)
+	}
+
+	// Ensure network cleanup
+	defer func() {
+		_ = svc.DeleteNetwork(t.Context(), netName)
+	}()
+
+	// ── 2. Verify network exists via ListAllNetworks ───────────────────────
+	networks, err := svc.ListAllNetworks(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllNetworks() error = %v", err)
+	}
+
+	found := false
+
+	for _, net := range networks {
+		if net.Name == netName {
+			found = true
+
+			break
+		}
+	}
+
+	if !found {
+		t.Errorf("ListAllNetworks() did not find network %q", netName)
+	}
+
+	// ── 3. Verify network exists via ListNetwork ───────────────────────────
+	net, err := svc.ListNetwork(t.Context(), netName)
+	if err != nil {
+		t.Fatalf("ListNetwork(%s) error = %v", netName, err)
+	}
+
+	if net.Name != netName {
+		t.Errorf("ListNetwork(%s).Name = %q, want %q", netName, net.Name, netName)
+	}
+
+	// ── 4. Cleanup ────────────────────────────────────────────────────────
+	err = svc.DeleteNetwork(t.Context(), netName)
+	if err != nil {
+		t.Fatalf("DeleteNetwork(%s) error = %v", netName, err)
+	}
+
+	// ── 5. Verify network is gone ─────────────────────────────────────────
+	_, err = svc.ListNetwork(t.Context(), netName)
+	if err == nil {
+		t.Error("ListNetwork() after delete should return error")
+	}
+}
+
 // ── Complete Lima Integration Scenario ─────────────────────────────────────
 
 // TestAccLimaFullIntegration exercises all Lima operations through the Service:
@@ -193,7 +259,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	// ── 1. Get host info ──────────────────────────────────────────────────
 	info, err := svc.Info(t.Context())
 	if err != nil {
-		t.Skipf("Info() skipped: %v", err)
+		t.Fatalf("Info() error = %v", err)
 	}
 
 	t.Logf("Lima version: %s, host: %s/%s", info.Version, info.HostOS, info.HostArch)
@@ -201,7 +267,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	// ── 2. Check version ──────────────────────────────────────────────────
 	warn, err := svc.CheckVersion(t.Context())
 	if err != nil {
-		t.Logf("CheckVersion() warning: %v", err)
+		t.Fatalf("CheckVersion() error = %v", err)
 	}
 
 	if warn != "" {
@@ -213,7 +279,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	err = svc.CreateNetwork(t.Context(), netName, lima.NetworkModeCreateUserV2, "192.168.200.0/24", "")
 	if err != nil {
-		t.Skipf("CreateNetwork(%s) skipped: %v", netName, err)
+		t.Fatalf("CreateNetwork(%s) error = %v", netName, err)
 	}
 
 	// Ensure network cleanup
@@ -224,17 +290,17 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	// ── 4. List networks ──────────────────────────────────────────────────
 	networks, err := svc.ListAllNetworks(t.Context())
 	if err != nil {
-		t.Logf("ListAllNetworks() error: %v (continuing)", err)
-	} else {
-		t.Logf("Found %d networks", len(networks))
+		t.Fatalf("ListAllNetworks() error = %v", err)
 	}
+
+	t.Logf("Found %d networks", len(networks))
 
 	// ── 5. Create disk ────────────────────────────────────────────────────
 	diskName := "tf-lima-disk-" + suffix
 
 	err = svc.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
 	if err != nil {
-		t.Skipf("CreateDisk(%s) skipped: %v", diskName, err)
+		t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
 	}
 
 	// Ensure disk cleanup
@@ -245,10 +311,10 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	// ── 6. List disks ─────────────────────────────────────────────────────
 	disks, err := svc.ListAllDisks(t.Context())
 	if err != nil {
-		t.Logf("ListAllDisks() error: %v (continuing)", err)
-	} else {
-		t.Logf("Found %d disks", len(disks))
+		t.Fatalf("ListAllDisks() error = %v", err)
 	}
+
+	t.Logf("Found %d disks", len(disks))
 
 	// ── 7. Create instance ────────────────────────────────────────────────
 	instName := "tf-lima-instance-" + suffix
@@ -260,7 +326,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 		ContainerdMode: lima.ContainerdNone,
 	})
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped: %v", instName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", instName, err)
 	}
 
 	// Ensure instance cleanup
@@ -278,32 +344,44 @@ func TestAccLimaFullIntegration(t *testing.T) {
 		ContainerdMode: lima.ContainerdUser,
 	})
 	if err != nil {
-		t.Logf("EditInstance(%s) error: %v (continuing)", instName, err)
+		t.Fatalf("EditInstance(%s) error = %v", instName, err)
 	}
 
 	// ── 9. Start and stop ─────────────────────────────────────────────────
-	if err := svc.StartInstance(t.Context(), instName); err == nil {
-		_ = svc.StopInstance(t.Context(), instName)
+	err = svc.StartInstance(t.Context(), instName)
+	if err != nil {
+		t.Fatalf("StartInstance(%s) error = %v", instName, err)
+	}
+
+	err = svc.StopInstance(t.Context(), instName)
+	if err != nil {
+		t.Fatalf("StopInstance(%s) error = %v", instName, err)
 	}
 
 	// ── 10. Protect and unprotect ─────────────────────────────────────────
-	if err := svc.ProtectInstance(t.Context(), instName); err == nil {
-		_ = svc.UnprotectInstance(t.Context(), instName)
+	err = svc.ProtectInstance(t.Context(), instName)
+	if err != nil {
+		t.Fatalf("ProtectInstance(%s) error = %v", instName, err)
+	}
+
+	err = svc.UnprotectInstance(t.Context(), instName)
+	if err != nil {
+		t.Fatalf("UnprotectInstance(%s) error = %v", instName, err)
 	}
 
 	// ── 11. List instances ────────────────────────────────────────────────
 	instances, err := svc.ListAllInstances(t.Context())
 	if err != nil {
-		t.Logf("ListAllInstances() error: %v (continuing)", err)
-	} else {
-		t.Logf("Found %d instances", len(instances))
+		t.Fatalf("ListAllInstances() error = %v", err)
 	}
+
+	t.Logf("Found %d instances", len(instances))
 
 	// ── 12. Template resolution ───────────────────────────────────────────
 	tmpl, err := svc.ResolveTemplate(t.Context(), "template:default")
 	if err != nil {
-		t.Logf("ResolveTemplate() error: %v (continuing)", err)
-	} else {
-		t.Logf("Template 'default' has %d images", len(tmpl.Images))
+		t.Fatalf("ResolveTemplate() error = %v", err)
 	}
+
+	t.Logf("Template 'default' has %d images", len(tmpl.Images))
 }

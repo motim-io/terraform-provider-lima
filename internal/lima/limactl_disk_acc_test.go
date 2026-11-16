@@ -28,19 +28,15 @@ func TestAccDiskImport(t *testing.T) {
 
 	// ── 1. Create a qcow2 disk file ───────────────────────────────────────
 	// Use qemu-img to create a sparse qcow2 disk file
-	if _, err := exec.LookPath("qemu-img"); err != nil {
-		t.Skipf("qemu-img not found, skipping disk import test")
-	}
-
 	createOut, createErr := exec.CommandContext(t.Context(), "qemu-img", "create", "-f", "qcow2", diskPath, "1G").CombinedOutput()
 	if createErr != nil {
-		t.Skipf("qemu-img create failed, skipping disk import test: %v\noutput: %s", createErr, createOut)
+		t.Fatalf("qemu-img create error = %v\noutput: %s", createErr, createOut)
 	}
 
 	// ── 2. Import disk into Lima ──────────────────────────────────────────
 	err := svc.ImportDisk(t.Context(), importDiskName, diskPath)
 	if err != nil {
-		t.Skipf("ImportDisk(%s, %s) skipped (Lima may not support disk import): %v", importDiskName, diskPath, err)
+		t.Fatalf("ImportDisk(%s, %s) error = %v", importDiskName, diskPath, err)
 	}
 
 	// ── 3. Verify imported disk exists and has correct metadata ───────────

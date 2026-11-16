@@ -50,7 +50,7 @@ func TestAccMultiVMCluster(t *testing.T) {
 	for _, netName := range networks {
 		err := svc.CreateNetwork(t.Context(), netName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
 		if err != nil {
-			t.Skipf("CreateNetwork(%s) skipped (Lima may not support network creation): %v", netName, err)
+			t.Fatalf("CreateNetwork(%s) error = %v", netName, err)
 		}
 	}
 
@@ -101,7 +101,7 @@ func TestAccMultiVMCluster(t *testing.T) {
 
 		err := svc.CreateInstance(t.Context(), cfg.name, vmCfg)
 		if err != nil {
-			t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", cfg.name, err)
+			t.Fatalf("CreateInstance(%s) error = %v", cfg.name, err)
 		}
 
 		// Edit VM to configure with typed fields
@@ -187,7 +187,7 @@ func TestAccDiskLifecycle(t *testing.T) {
 	// ── 1. Create disk ────────────────────────────────────────────────────
 	err := svc.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
 	if err != nil {
-		t.Skipf("CreateDisk() skipped (Lima may not support disk creation): %v", err)
+		t.Fatalf("CreateDisk() error = %v", err)
 	}
 
 	// ── 2. Verify disk exists ─────────────────────────────────────────────
@@ -246,12 +246,12 @@ func TestAccNetworkIsolation(t *testing.T) {
 
 	err := svc.CreateNetwork(t.Context(), networkA, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
 	if err != nil {
-		t.Skipf("CreateNetwork(%s) skipped (Lima may not support network creation): %v", networkA, err)
+		t.Fatalf("CreateNetwork(%s) error = %v", networkA, err)
 	}
 
 	err = svc.CreateNetwork(t.Context(), networkB, lima.NetworkModeCreateUserV2, "192.168.200.0/24", "")
 	if err != nil {
-		t.Skipf("CreateNetwork(%s) skipped (Lima may not support network creation): %v", networkB, err)
+		t.Fatalf("CreateNetwork(%s) error = %v", networkB, err)
 	}
 
 	// ── 2. Create VMs on each network ─────────────────────────────────────
@@ -266,12 +266,12 @@ func TestAccNetworkIsolation(t *testing.T) {
 
 	err = svc.CreateInstance(t.Context(), vmA, vmCfg)
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", vmA, err)
+		t.Fatalf("CreateInstance(%s) error = %v", vmA, err)
 	}
 
 	err = svc.CreateInstance(t.Context(), vmB, vmCfg)
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", vmB, err)
+		t.Fatalf("CreateInstance(%s) error = %v", vmB, err)
 	}
 
 	// ── 3. Verify both VMs exist ──────────────────────────────────────────
@@ -321,7 +321,7 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 
 	err := svc.CreateInstance(t.Context(), typedName, typedCfg)
 	if err != nil {
-		t.Skipf("CreateInstance(typed config) skipped (Lima may not support instance creation): %v", err)
+		t.Fatalf("CreateInstance(typed config) error = %v", err)
 	}
 
 	// Cleanup
@@ -349,7 +349,7 @@ images:
 
 	err = svc.CreateInstance(t.Context(), templateName, templateCfg)
 	if err != nil {
-		t.Skipf("CreateInstance(template) skipped (Lima may not support instance creation): %v", err)
+		t.Fatalf("CreateInstance(template) error = %v", err)
 	}
 
 	// Cleanup
@@ -365,7 +365,7 @@ images:
 	err = svc.CreateInstance(t.Context(), limaName, limaCfg)
 	if err != nil {
 		// Lima may not have "template:default" — skip if so
-		t.Skipf("CreateInstance(lima template) skipped (Lima may not have this template): %v", err)
+		t.Fatalf("CreateInstance(lima template) error = %v", err)
 	}
 
 	// Cleanup
@@ -392,7 +392,7 @@ func TestAccInstanceEdit(t *testing.T) {
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
-		t.Skipf("CreateInstance() skipped (Lima may not support instance creation): %v", err)
+		t.Fatalf("CreateInstance() error = %v", err)
 	}
 
 	// ── 2. Edit instance ──────────────────────────────────────────────────

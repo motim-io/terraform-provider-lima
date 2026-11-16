@@ -34,6 +34,8 @@ var (
 	ErrNoTemplateClient = errors.New("template specified but no template client available")
 	// ErrEmptyConfig is returned when the rendered configuration contains no meaningful settings.
 	ErrEmptyConfig = errors.New("rendered an empty Lima configuration: set template, config, or at least one VM attribute")
+	// ErrInstanceRequiresImages is returned when an instance config has no template and no images specified.
+	ErrInstanceRequiresImages = errors.New("instance requires images: set a template or provide images in the config YAML")
 	// ErrYAMLInvalid is returned when YAML cannot be parsed.
 	ErrYAMLInvalid = errors.New("invalid YAML")
 	// ErrYAMLNotMapping is returned when YAML is not a mapping.

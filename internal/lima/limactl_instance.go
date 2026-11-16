@@ -1,6 +1,7 @@
 package lima
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,9 +54,9 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.Flags...)
-		cmdArgs = append(cmdArgs, "--config=-")
+		cmdArgs = append(cmdArgs, "-")
 
-		_, err := l.Run(ctx, cmdArgs...)
+		_, err := l.RunWithStdin(ctx, cmdArgs, bytes.NewReader(resolved.YAML))
 		if err != nil {
 			return err
 		}

@@ -30,7 +30,7 @@ func TestAccInstanceClone(t *testing.T) {
 		Disk:   "20GiB",
 	})
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", sourceName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", sourceName, err)
 	}
 
 	// Ensure cleanup of source instance
@@ -47,7 +47,7 @@ func TestAccInstanceClone(t *testing.T) {
 		Disk:   "30GiB",
 	})
 	if err != nil {
-		t.Skipf("CloneInstance(%s → %s) skipped (Lima may not support cloning): %v", sourceName, cloneName, err)
+		t.Fatalf("CloneInstance(%s, %s) error = %v", sourceName, cloneName, err)
 	}
 
 	// Ensure cleanup of clone instance
@@ -114,13 +114,13 @@ func TestAccInstanceRename(t *testing.T) {
 		Disk:   "20GiB",
 	})
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", oldName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", oldName, err)
 	}
 
 	// ── 2. Rename instance ────────────────────────────────────────────────
 	err = svc.RenameInstance(t.Context(), oldName, newName)
 	if err != nil {
-		t.Skipf("RenameInstance(%s → %s) skipped (Lima may not support renaming): %v", oldName, newName, err)
+		t.Fatalf("RenameInstance(%s, %s) error = %v", oldName, newName, err)
 	}
 
 	// ── 3. Verify old name no longer exists ───────────────────────────────
@@ -166,7 +166,7 @@ func TestAccInstanceStartStop(t *testing.T) {
 		ContainerdMode: lima.ContainerdNone,
 	})
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", instanceName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 2. Verify instance is created but not running ─────────────────────
@@ -181,7 +181,7 @@ func TestAccInstanceStartStop(t *testing.T) {
 	// ── 3. Start instance ─────────────────────────────────────────────────
 	err = svc.StartInstance(t.Context(), instanceName)
 	if err != nil {
-		t.Skipf("StartInstance(%s) skipped (Lima may not support starting): %v", instanceName, err)
+		t.Fatalf("StartInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 4. Verify instance is running ─────────────────────────────────────
@@ -197,7 +197,7 @@ func TestAccInstanceStartStop(t *testing.T) {
 	// ── 5. Stop instance ──────────────────────────────────────────────────
 	err = svc.StopInstance(t.Context(), instanceName)
 	if err != nil {
-		t.Skipf("StopInstance(%s) skipped (Lima may not support stopping): %v", instanceName, err)
+		t.Fatalf("StopInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 6. Verify instance is stopped ─────────────────────────────────────
@@ -237,7 +237,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 		Disk:   "20GiB",
 	})
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", instanceName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 2. Verify instance is not protected ───────────────────────────────
@@ -253,7 +253,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	// ── 3. Enable protection ──────────────────────────────────────────────
 	err = svc.ProtectInstance(t.Context(), instanceName)
 	if err != nil {
-		t.Skipf("ProtectInstance(%s) skipped (Lima may not support protection): %v", instanceName, err)
+		t.Fatalf("ProtectInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 4. Verify instance is protected ───────────────────────────────────
@@ -277,7 +277,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	// ── 6. Disable protection ─────────────────────────────────────────────
 	err = svc.UnprotectInstance(t.Context(), instanceName)
 	if err != nil {
-		t.Skipf("UnprotectInstance(%s) skipped (Lima may not support unprotection): %v", instanceName, err)
+		t.Fatalf("UnprotectInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 7. Verify instance is no longer protected ─────────────────────────
@@ -316,19 +316,19 @@ func TestAccInstanceAutostart(t *testing.T) {
 		Disk:   "20GiB",
 	})
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", instanceName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
 
 	// ── 2. Enable autostart ───────────────────────────────────────────────
 	err = svc.EnableAutostart(t.Context(), instanceName)
 	if err != nil {
-		t.Skipf("EnableAutostart(%s) skipped (Lima may not support autostart): %v", instanceName, err)
+		t.Fatalf("EnableAutostart(%s) error = %v", instanceName, err)
 	}
 
 	// ── 3. Disable autostart ──────────────────────────────────────────────
 	err = svc.DisableAutostart(t.Context(), instanceName)
 	if err != nil {
-		t.Skipf("DisableAutostart(%s) skipped (Lima may not support disabling autostart): %v", instanceName, err)
+		t.Fatalf("DisableAutostart(%s) error = %v", instanceName, err)
 	}
 
 	// ── 4. Cleanup ────────────────────────────────────────────────────────
@@ -359,7 +359,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 
 	err := svc.CreateInstance(t.Context(), baseName, createCfg)
 	if err != nil {
-		t.Skipf("CreateInstance(%s) skipped (Lima may not support instance creation): %v", baseName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", baseName, err)
 	}
 
 	// Ensure base instance is cleaned up
@@ -387,7 +387,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 
 	err = svc.RenameInstance(t.Context(), baseName, renameTarget)
 	if err != nil {
-		t.Skipf("RenameInstance(%s → %s) skipped: %v", baseName, renameTarget, err)
+		t.Fatalf("RenameInstance(%s, %s) error = %v", baseName, renameTarget, err)
 	}
 
 	// Update baseName to track the renamed instance
@@ -402,7 +402,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 		Disk:   "50GiB",
 	})
 	if err != nil {
-		t.Logf("CloneInstance(%s → %s) error = %v (continuing)", baseName, cloneName, err)
+		t.Fatalf("CloneInstance(%s, %s) error = %v", baseName, cloneName, err)
 	}
 
 	// Ensure clone is cleaned up
@@ -412,14 +412,24 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 
 	// ── 5. Start and stop ─────────────────────────────────────────────────
 	err = svc.StartInstance(t.Context(), baseName)
-	if err == nil {
-		_ = svc.StopInstance(t.Context(), baseName)
+	if err != nil {
+		t.Fatalf("StartInstance(%s) error = %v", baseName, err)
+	}
+
+	err = svc.StopInstance(t.Context(), baseName)
+	if err != nil {
+		t.Fatalf("StopInstance(%s) error = %v", baseName, err)
 	}
 
 	// ── 6. Protect and unprotect ──────────────────────────────────────────
 	err = svc.ProtectInstance(t.Context(), baseName)
-	if err == nil {
-		_ = svc.UnprotectInstance(t.Context(), baseName)
+	if err != nil {
+		t.Fatalf("ProtectInstance(%s) error = %v", baseName, err)
+	}
+
+	err = svc.UnprotectInstance(t.Context(), baseName)
+	if err != nil {
+		t.Fatalf("UnprotectInstance(%s) error = %v", baseName, err)
 	}
 
 	// ── 7. Cleanup ────────────────────────────────────────────────────────

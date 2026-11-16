@@ -118,6 +118,9 @@ func TestResolve_TypedOnly(t *testing.T) {
 
 	router := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
+	cfg.Images = []lima.InstanceImage{
+		{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+	}
 	cfg.CPUs = 8
 	cfg.Memory = "8GiB"
 	cfg.Disk = "50GiB"
