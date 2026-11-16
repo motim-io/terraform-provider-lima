@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 
 	abiInterfaces "github.com/motim/terraform-provider-lima/internal/abi/interfaces"
@@ -36,8 +37,11 @@ type ConfigRouterOptions struct {
 type ResolvedConfig struct {
 	// YAML is the final rendered Lima configuration document.
 	YAML []byte
-	// Flags are CLI flags not supported via YAML (e.g. --name, --tty).
-	Flags []string
+	// RequiredFlags are CLI flags that must be passed (e.g. --name, --tty=false).
+	RequiredFlags []string
+	// OverrideFlags are CLI flags that can override the base config (e.g. --cpus, --memory).
+	// Used for clone operations where we don't provide a full YAML.
+	OverrideFlags []string
 	// Hash is the SHA-256 digest of the rendered YAML for drift detection.
 	Hash string
 }
@@ -52,6 +56,17 @@ type InstanceImage struct {
 	Arch Arch `yaml:"arch"`
 	// Digest is the SHA-256 digest of the image for integrity verification.
 	Digest string `yaml:"digest"`
+}
+
+// ContainerdConfig configures Lima's built-in containerd installer.
+// Pointer fields allow distinguishing "not set" (nil) from "explicitly false".
+type ContainerdConfig struct {
+	// System enables system-wide (rootful) containerd.
+	System *bool `yaml:"system,omitempty"`
+
+	// User enables user-scoped (rootless) containerd.
+	// Default: true for Linux x86_64 and aarch64 guests, false otherwise.
+	User *bool `yaml:"user,omitempty"`
 }
 
 // InstanceConfig is the typed subset of Lima configuration the provider generates.
@@ -88,6 +103,11 @@ type InstanceConfig struct {
 
 	// ContainerdMode is the containerd installation mode.
 	ContainerdMode ContainerdMode
+
+	// Containerd configures Lima's built-in containerd installer.
+	// The built-in installer requires systemd and does not support Alpine.
+	// Lima default: system=false, user=true (for Linux x86_64 and aarch64).
+	Containerd ContainerdConfig
 
 	// NetworkMode is the networking mode.
 	NetworkMode NetworkMode
@@ -146,16 +166,6 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 		return nil, err
 	}
 
-	if !ConfiguresAnything(doc) {
-		return nil, ErrEmptyConfig
-	}
-
-	// Lima requires at least one disk image. When no template is provided,
-	// the user must supply images via the Config YAML field or Images slice.
-	if !hasImages(doc) && cfg.Template == "" && cfg.Config == "" && len(cfg.Images) == 0 {
-		return nil, ErrInstanceRequiresImages
-	}
-
 	out, err := router.MarshalDeterministic(doc)
 	if err != nil {
 		return nil, fmt.Errorf("serialising Lima configuration: %w", err)
@@ -167,9 +177,10 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 	}
 
 	return &ResolvedConfig{
-		YAML:  out,
-		Flags: BuildFlags(cfg),
-		Hash:  HashDocument(out),
+		YAML:          out,
+		RequiredFlags: BuildFlags(cfg),
+		OverrideFlags: BuildOverrideFlags(cfg),
+		Hash:          HashDocument(out),
 	}, nil
 }
 
@@ -215,6 +226,21 @@ func (router *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig)
 
 // ApplyOverrides merges typed fields and user overrides into the config.
 func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]any) error {
+	// Convert ContainerdMode convenience field to ContainerdConfig YAML fields.
+	// This ensures containerd settings go into the YAML, not as CLI flags.
+	if cfg.ContainerdMode != "" && (cfg.Containerd.System == nil || cfg.Containerd.User == nil) {
+		switch cfg.ContainerdMode {
+		case ContainerdNone:
+			cfg.Containerd = ContainerdConfig{System: new(false), User: new(false)}
+		case ContainerdUser:
+			cfg.Containerd = ContainerdConfig{System: new(false), User: new(true)}
+		case ContainerdSystem:
+			cfg.Containerd = ContainerdConfig{System: new(true), User: new(false)}
+		case ContainerdUserPlus:
+			cfg.Containerd = ContainerdConfig{System: new(true), User: new(true)}
+		}
+	}
+
 	typedTree, err := router.ToTypedTree(cfg)
 	if err != nil {
 		return fmt.Errorf("encoding typed attributes: %w", err)
@@ -224,6 +250,11 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 
 	return nil
 }
+
+// boolPtr returns a pointer to the given bool value.
+//
+//go:fix inline
+func boolPtr(b bool) *bool { return new(b) }
 
 // BuildFlags produces CLI flags that limactl needs but are not represented in YAML.
 func BuildFlags(cfg InstanceConfig) []string {
@@ -235,6 +266,105 @@ func BuildFlags(cfg InstanceConfig) []string {
 
 	if cfg.Autostart {
 		flags = append(flags, "--autostart")
+	}
+
+	return flags
+}
+
+// parseSizeToGiB converts a size string like "20GiB" or "4096MiB" to a float
+// representing GiB. If the string is already a number, it's treated as GiB.
+// Returns the original string if parsing fails.
+func parseSizeToGiB(size string) string {
+	const (
+		GiB = 1024 * 1024 * 1024
+		MiB = 1024 * 1024
+		KiB = 1024
+	)
+
+	var (
+		unit  string
+		value float64
+	)
+
+	// Try to parse with unit suffix
+	switch {
+	case strings.HasSuffix(size, "GiB"), strings.HasSuffix(size, "gib"), strings.HasSuffix(size, "GIB"):
+		unit = "GiB"
+	case strings.HasSuffix(size, "MiB"), strings.HasSuffix(size, "mib"), strings.HasSuffix(size, "MIB"):
+		unit = "MiB"
+	case strings.HasSuffix(size, "KiB"), strings.HasSuffix(size, "kib"), strings.HasSuffix(size, "KIB"):
+		unit = "KiB"
+	default:
+		unit = ""
+	}
+
+	if unit != "" {
+		numStr := strings.TrimSuffix(size, unit)
+		if _, err := fmt.Sscanf(numStr, "%f", &value); err == nil {
+			switch unit {
+			case "GiB":
+				return strconv.FormatFloat(value, 'f', -1, 32)
+			case "MiB":
+				return strconv.FormatFloat(value/1024, 'f', -1, 32)
+			case "KiB":
+				return strconv.FormatFloat(value/(1024*1024), 'f', -1, 32)
+			}
+		}
+	}
+
+	// Try parsing as plain number (treat as GiB)
+	if _, err := fmt.Sscanf(size, "%f", &value); err == nil {
+		return strconv.FormatFloat(value, 'f', -1, 32)
+	}
+
+	// Return original if parsing fails
+	return size
+}
+
+// BuildOverrideFlags produces CLI flags for limactl clone/create that override
+// the base config. These are used when cloning an instance and wanting to
+// change CPUs, memory, disk, etc. without writing a full YAML config.
+func BuildOverrideFlags(cfg InstanceConfig) []string {
+	var flags []string
+
+	if cfg.Arch != "" {
+		flags = append(flags, "--arch="+string(cfg.Arch))
+	}
+
+	if cfg.CPUs > 0 {
+		flags = append(flags, "--cpus="+strconv.Itoa(cfg.CPUs))
+	}
+
+	if cfg.Disk != "" {
+		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
+	}
+
+	if cfg.Memory != "" {
+		flags = append(flags, "--memory="+parseSizeToGiB(cfg.Memory))
+	}
+
+	if cfg.MountType != "" {
+		flags = append(flags, "--mount-type="+string(cfg.MountType))
+	}
+
+	if cfg.NetworkMode != "" {
+		flags = append(flags, "--network="+string(cfg.NetworkMode))
+	}
+
+	if cfg.Protected {
+		flags = append(flags, "--protected")
+	}
+
+	if cfg.Autostart {
+		flags = append(flags, "--autostart")
+	}
+
+	if cfg.VMType != "" {
+		flags = append(flags, "--vm-type="+string(cfg.VMType))
+	}
+
+	if cfg.Plain {
+		flags = append(flags, "--plain")
 	}
 
 	return flags

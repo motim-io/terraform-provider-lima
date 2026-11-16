@@ -86,6 +86,9 @@ const (
 
 	// DefaultSubCommandCreate is the Limactl subcommand for creating new resources.
 	DefaultSubCommandCreate = "create"
+
+	// DefaultSubCommandClone is the Limactl subcommand for cloning instances.
+	DefaultSubCommandClone = "clone"
 )
 
 // System limits.

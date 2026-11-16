@@ -33,8 +33,8 @@ func TestCreateInstance(t *testing.T) {
 	}
 
 	resolved := &lima.ResolvedConfig{
-		Flags: []string{"--cpus=2", "--memory=4"},
-		YAML:  []byte("test config"), Hash: testConfigHash,
+		RequiredFlags: []string{"--cpus=2", "--memory=4"},
+		YAML:          []byte("test config"), Hash: testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -88,8 +88,8 @@ func TestCreateInstance_Error(t *testing.T) {
 	}
 
 	resolved := &lima.ResolvedConfig{
-		Flags: []string{"--cpus=2"},
-		YAML:  []byte("config"), Hash: testConfigHash,
+		RequiredFlags: []string{"--cpus=2"},
+		YAML:          []byte("config"), Hash: testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -223,8 +223,8 @@ func TestEditInstance(t *testing.T) {
 	}
 
 	resolved := &lima.ResolvedConfig{
-		Flags: []string{"--cpus=4"},
-		YAML:  []byte("edited config"), Hash: testConfigHash,
+		RequiredFlags: []string{"--cpus=4"},
+		YAML:          []byte("edited config"), Hash: testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), "test-instance", resolved)
@@ -406,8 +406,8 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	}
 
 	resolved := &lima.ResolvedConfig{
-		Flags: []string{"--cpus=8"},
-		YAML:  []byte("cloned config"), Hash: testConfigHash,
+		RequiredFlags: []string{"--cpus=8"},
+		YAML:          []byte("cloned config"), Hash: testConfigHash,
 	}
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", resolved)
@@ -593,15 +593,14 @@ func TestListAllInstances(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	instancesJSON := `[` +
-		`{"name":"vm1","status":"running","dir":"/Users/test/.lima/vm1",` +
+	instancesJSON := `{"name":"vm1","status":"running","dir":"/Users/test/.lima/vm1",` +
 		`"vmType":"qemu","arch":"aarch64","cpus":2,"memory":4294967296,` +
 		`"disk":53687091200,"sshAddress":"192.168.56.2","sshConfigFile":"",` +
-		`"protected":false,"limaVersion":"2.2.1"},` +
+		`"protected":false,"limaVersion":"2.2.1"}` + "\n" +
 		`{"name":"vm2","status":"stopped","dir":"/Users/test/.lima/vm2",` +
 		`"vmType":"vz","arch":"aarch64","cpus":4,"memory":8589934592,` +
 		`"disk":107374182400,"sshAddress":"192.168.56.3","sshConfigFile":"",` +
-		`"protected":true,"limaVersion":"2.2.1"}]`
+		`"protected":true,"limaVersion":"2.2.1"}`
 
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
 		testListJSONKey: instancesJSON,

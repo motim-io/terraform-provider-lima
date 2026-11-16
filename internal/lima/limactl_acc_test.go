@@ -1,6 +1,7 @@
 package lima_test
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -65,9 +66,19 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	diskName := "tf-lima-disk-" + suffix
 
 	// ── 1. Create network ─────────────────────────────────────────────────
+	// Lima creates UNIX sockets at <home>/<instance>/ssh.sock.<pid>
+	// UNIX_PATH_MAX=104, so we need a short home path.
+	// t.TempDir() creates paths ~70 chars — too long. Use /tmp/lima-test-<suffix>.
+	testHome := "/tmp/lima-test-" + suffix
+	if err := os.MkdirAll(testHome, 0o755); err != nil {
+		t.Fatalf("MkdirAll(%s) error = %v", testHome, err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(testHome) })
+
 	client := lima.Controller{
 		Path:       path,
-		Home:       t.TempDir(),
+		Home:       testHome,
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testParsedMinVersion(),
@@ -87,8 +98,8 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	// ── 3. Create instance ────────────────────────────────────────────────
 	resolvedCfg := &lima.ResolvedConfig{
-		YAML:  []byte("cpus: 2\nmemory: 4GiB\ndisk: 50GiB\nnetworks:\n  - vswitch: NAT\nimages:\n  - location: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2\n    arch: aarch64\n    digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c\n"),
-		Flags: []string{"--tty=false"},
+		YAML:          []byte("cpus: 2\nmemory: 4GiB\ndisk: 50GiB\nnetworks:\n  - lima: tf-lima-network-" + suffix + "\nimages:\n  - location: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2\n    arch: aarch64\n    digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c\n"),
+		RequiredFlags: []string{"--tty=false"},
 	}
 
 	err = client.CreateInstance(t.Context(), instanceName, resolvedCfg)

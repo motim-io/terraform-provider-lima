@@ -50,10 +50,25 @@ type Instance struct {
 
 // CreateInstance runs `Limactl create` for a new instance.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
+	if resolved != nil && len(resolved.YAML) > 0 {
+		var doc map[string]any
+
+		err := yaml.Unmarshal(resolved.YAML, &doc)
+		if err == nil {
+			if !ConfiguresAnything(doc) {
+				return ErrEmptyConfig
+			}
+
+			if !hasImages(doc) {
+				return ErrInstanceRequiresImages
+			}
+		}
+	}
+
 	cmdArgs := []string{DefaultSubCommandCreate, DefaultTtyFalseFlag, "--name=" + name}
 
 	if resolved != nil {
-		cmdArgs = append(cmdArgs, resolved.Flags...)
+		cmdArgs = append(cmdArgs, resolved.RequiredFlags...)
 		cmdArgs = append(cmdArgs, "-")
 
 		_, err := l.RunWithStdin(ctx, cmdArgs, bytes.NewReader(resolved.YAML))
@@ -96,7 +111,7 @@ func (l Controller) EditInstance(ctx context.Context, name string, resolved *Res
 	cmdArgs := []string{"edit", DefaultTtyFalseFlag}
 
 	if resolved != nil {
-		cmdArgs = append(cmdArgs, resolved.Flags...)
+		cmdArgs = append(cmdArgs, resolved.RequiredFlags...)
 	}
 
 	cmdArgs = append(cmdArgs, name)
@@ -115,14 +130,14 @@ func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 
 // EnableAutostart runs `Limactl autostart enable`.
 func (l Controller) EnableAutostart(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "autostart", "enable", "--condition", "login", name)
+	_, err := l.Run(ctx, "autostart", "enable", name)
 
 	return err
 }
 
 // DisableAutostart runs `Limactl autostart disable`.
 func (l Controller) DisableAutostart(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "autostart", "disable", "--condition", "login", name)
+	_, err := l.Run(ctx, "autostart", "disable", name)
 
 	return err
 }
@@ -136,10 +151,10 @@ func (l Controller) RenameInstance(ctx context.Context, oldName, newName string)
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit config.
 func (l Controller) CloneInstance(ctx context.Context, from, name string, resolved *ResolvedConfig) error {
-	cmdArgs := []string{DefaultSubCommandCreate, DefaultTtyFalseFlag, from, name}
+	cmdArgs := []string{DefaultSubCommandClone, DefaultTtyFalseFlag, from, name}
 
 	if resolved != nil {
-		cmdArgs = append(cmdArgs, resolved.Flags...)
+		cmdArgs = append(cmdArgs, resolved.OverrideFlags...)
 	}
 
 	_, err := l.Run(ctx, cmdArgs...)
@@ -165,6 +180,10 @@ func (l Controller) UnprotectInstance(ctx context.Context, name string) error {
 func (l Controller) ListInstance(ctx context.Context, name string) (Instance, error) {
 	out, err := l.Run(ctx, "list", "--json", name)
 	if err != nil {
+		if strings.Contains(err.Error(), "unmatched instances") {
+			return Instance{}, ErrInstanceNotFound
+		}
+
 		return Instance{}, err
 	}
 
@@ -197,9 +216,20 @@ func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
 
 	var instances []Instance
 
-	err = json.Unmarshal([]byte(trimmed), &instances)
-	if err != nil {
-		return nil, fmt.Errorf("parse Limactl list output: %w: %s", err, trimmed)
+	for line := range strings.SplitSeq(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+
+		var inst Instance
+
+		err = json.Unmarshal([]byte(line), &inst)
+		if err != nil {
+			return nil, fmt.Errorf("parse Limactl list output: %w: %s", err, line)
+		}
+
+		instances = append(instances, inst)
 	}
 
 	return instances, nil

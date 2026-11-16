@@ -7,6 +7,11 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+// boolPtr returns a pointer to the given bool value.
+//
+//go:fix inline
+func boolPtr(b bool) *bool { return new(b) }
+
 // ── Info and Template Acceptance Tests ──────────────────────────────────────
 // These tests verify real Lima integration for info and template operations.
 
@@ -317,6 +322,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	t.Logf("Found %d disks", len(disks))
 
 	// ── 7. Create instance ────────────────────────────────────────────────
+	// Alpine doesn't have systemd, so Lima's built-in containerd installer won't work.
 	instName := "tf-lima-instance-" + suffix
 
 	err = svc.CreateInstance(t.Context(), instName, &lima.InstanceConfig{
@@ -336,13 +342,14 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	}()
 
 	// ── 8. Edit instance ──────────────────────────────────────────────────
+	// Alpine doesn't have systemd, so Lima's built-in containerd installer won't work.
 	err = svc.EditInstance(t.Context(), instName, &lima.InstanceConfig{
 		CPUs:           2,
 		Memory:         "4GiB",
 		Disk:           "30GiB",
 		VMType:         lima.InstanceTypeQEMU,
 		MountType:      lima.MountTypeVirtioFS,
-		ContainerdMode: lima.ContainerdUser,
+		ContainerdMode: lima.ContainerdNone,
 	})
 	if err != nil {
 		t.Fatalf("EditInstance(%s) error = %v", instName, err)

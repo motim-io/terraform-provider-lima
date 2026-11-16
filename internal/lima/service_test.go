@@ -184,7 +184,7 @@ func TestServiceListAllInstances(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	listJSON := `[{"name":"inst1","status":"running"},{"name":"inst2","status":"stopped"}]`
+	listJSON := `{"name":"inst1","status":"running"}` + "\n" + `{"name":"inst2","status":"stopped"}`
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
 		"list --json": listJSON,
@@ -1662,8 +1662,9 @@ func TestServiceCreateInstanceConfigRouterResolveError(t *testing.T) {
 	}
 }
 
-// TestServiceCloneInstanceConfigRouterResolveError verifies CloneInstance when ConfigRouter.Resolve fails.
-func TestServiceCloneInstanceConfigRouterResolveError(t *testing.T) {
+// TestServiceCloneInstanceConfigRouterNoResolve verifies CloneInstance does not use
+// ConfigRouter.Resolve (uses BuildOverrideFlags instead).
+func TestServiceCloneInstanceConfigRouterNoResolve(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
@@ -1686,8 +1687,8 @@ func TestServiceCloneInstanceConfigRouterResolveError(t *testing.T) {
 	})
 
 	err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
-	if err == nil {
-		t.Fatal("CloneInstance() expected error from empty config, got nil")
+	if err != nil {
+		t.Fatalf("CloneInstance() unexpected error = %v", err)
 	}
 }
 
@@ -1703,20 +1704,20 @@ func TestServiceEditInstanceConfigRouterResolveError(t *testing.T) {
 
 	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
-		YAML:       abi.GoYAML{},
+		YAML: &mockYAML{
+			unmarshalErr: errMockUnmarshal,
+		},
 	})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
-	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
-		c.Config = ""
-	})
+	cfg := newTestInstanceConfig(nil)
 
 	err := svc.EditInstance(t.Context(), "test", cfg)
 	if err == nil {
-		t.Fatal("EditInstance() expected error from empty config, got nil")
+		t.Fatal("EditInstance() expected error from ConfigRouter.Resolve, got nil")
 	}
 }
 

@@ -1,7 +1,7 @@
 package lima_test
 
 import (
-	"os/exec"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -23,18 +23,27 @@ func TestAccDiskImport(t *testing.T) {
 	svc := lima.NewDefaultService()
 
 	tmpDir := t.TempDir()
-	diskPath := filepath.Join(tmpDir, "import-source.qcow2")
+	diskPath := filepath.Join(tmpDir, "import-source.img")
 	importDiskName := "tf-lima-disk-" + suffix + "-imported"
 
-	// ── 1. Create a qcow2 disk file ───────────────────────────────────────
-	// Use qemu-img to create a sparse qcow2 disk file
-	createOut, createErr := exec.CommandContext(t.Context(), "qemu-img", "create", "-f", "qcow2", diskPath, "1G").CombinedOutput()
-	if createErr != nil {
-		t.Fatalf("qemu-img create error = %v\noutput: %s", createErr, createOut)
+	// ── 1. Create a sparse disk file ──────────────────────────────────────
+	f, err := os.Create(diskPath)
+	if err != nil {
+		t.Fatalf("Create(%s) error = %v", diskPath, err)
+	}
+
+	err = f.Truncate(1 << 30) // 1 GiB
+	if err != nil {
+		t.Fatalf("Truncate error = %v", err)
+	}
+
+	err = f.Close()
+	if err != nil {
+		t.Fatalf("Close error = %v", err)
 	}
 
 	// ── 2. Import disk into Lima ──────────────────────────────────────────
-	err := svc.ImportDisk(t.Context(), importDiskName, diskPath)
+	err = svc.ImportDisk(t.Context(), importDiskName, diskPath)
 	if err != nil {
 		t.Fatalf("ImportDisk(%s, %s) error = %v", importDiskName, diskPath, err)
 	}

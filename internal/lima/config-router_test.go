@@ -188,7 +188,7 @@ func TestResolve_BuildFlags(t *testing.T) {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 
-	if len(resolved.Flags) == 0 {
+	if len(resolved.RequiredFlags) == 0 {
 		t.Error("Resolve() empty flags")
 	}
 }
@@ -208,23 +208,6 @@ func TestValidateInput_NoTemplateClient(t *testing.T) {
 
 	if !errors.Is(err, lima.ErrNoTemplateClient) {
 		t.Errorf("Resolve() error = %v, want ErrNoTemplateClient", err)
-	}
-}
-
-func TestResolve_EmptyConfig(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	router := lima.NewConfigRouter(defaultRouterOptions())
-	cfg := makeTestConfig()
-
-	_, err := router.Resolve(context.Background(), cfg)
-	if err == nil {
-		t.Fatal("Resolve() expected ErrEmptyConfig for empty config")
-	}
-
-	if !errors.Is(err, lima.ErrEmptyConfig) {
-		t.Errorf("Resolve() error = %v, want ErrEmptyConfig", err)
 	}
 }
 
@@ -1796,23 +1779,6 @@ func TestValidateYAML_UnmarshalError(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "invalid YAML") {
 		t.Errorf("ValidateYAML() error = %v, want 'invalid YAML'", err)
-	}
-}
-
-func TestResolve_ErrEmptyConfig(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	router := lima.NewConfigRouter(defaultRouterOptions())
-	cfg := makeTestConfig()
-
-	_, err := router.Resolve(context.Background(), cfg)
-	if err == nil {
-		t.Fatal("Resolve() expected ErrEmptyConfig")
-	}
-
-	if !errors.Is(err, lima.ErrEmptyConfig) {
-		t.Errorf("Resolve() error = %v, want ErrEmptyConfig", err)
 	}
 }
 

@@ -84,7 +84,7 @@ func TestAccMultiVMCluster(t *testing.T) {
 	for _, cfg := range vmConfigs {
 		// Create disks for this VM
 		for i := range cfg.diskCount {
-			diskName := fmt.Sprintf("tf-lima-disk-%s-%d", suffix, i+1)
+			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
 
 			err := svc.CreateDisk(t.Context(), diskName, 2048, lima.DiskFormatRaw)
 			if err != nil {
@@ -112,13 +112,14 @@ func TestAccMultiVMCluster(t *testing.T) {
 		}
 
 		// Edit VM to configure with typed fields
+		// Alpine doesn't have systemd, so disable containerd
 		editCfg := &lima.InstanceConfig{
 			CPUs:           4,
 			Memory:         "8GiB",
 			Disk:           "100GiB",
 			VMType:         lima.InstanceTypeQEMU,
 			MountType:      lima.MountTypeVirtioFS,
-			ContainerdMode: lima.ContainerdUser,
+			ContainerdMode: lima.ContainerdNone,
 			NetworkMode:    lima.NetworkShared,
 		}
 
@@ -162,7 +163,7 @@ func TestAccMultiVMCluster(t *testing.T) {
 	// Delete disks
 	for _, cfg := range vmConfigs {
 		for i := range cfg.diskCount {
-			diskName := fmt.Sprintf("tf-lima-disk-%s-%d", suffix, i+1)
+			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
 
 			err := svc.DeleteDisk(t.Context(), diskName)
 			if err != nil {
@@ -380,6 +381,13 @@ images:
 	// ── 3. Test with Lima template reference (via Service.CreateInstance) ──
 	limaCfg := &lima.InstanceConfig{
 		Template: "template:default",
+		Images: []lima.InstanceImage{
+			{
+				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Arch:     lima.ArchAARCH64,
+				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+			},
+		},
 	}
 
 	limaName := "tf-lima-instance-" + randomSuffix()

@@ -99,7 +99,7 @@ func TestAccInstanceClone(t *testing.T) {
 		t.Fatalf("ListInstance(%s) error = %v", cloneName, err)
 	}
 
-	// The clone should have been created with the edited config (CPUs=2, Memory=4GiB)
+	// The clone has the override config (CPUs=2, Memory=4GiB)
 	if clonedInst.CPUs != 2 {
 		t.Errorf("Cloned instance CPUs = %d, want 2", clonedInst.CPUs)
 	}
@@ -171,12 +171,19 @@ func TestAccInstanceStartStop(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	// ── 1. Create instance ────────────────────────────────────────────────
+	// Alpine doesn't have systemd, so Lima's built-in containerd installer won't work.
+	// Disable containerd to avoid degraded start.
+	falseVal := false
+
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
-		Images:         []lima.InstanceImage{testImage()},
-		CPUs:           1,
-		Memory:         "2GiB",
-		Disk:           "20GiB",
-		ContainerdMode: lima.ContainerdNone,
+		Images: []lima.InstanceImage{testImage()},
+		CPUs:   1,
+		Memory: "2GiB",
+		Disk:   "20GiB",
+		Containerd: lima.ContainerdConfig{
+			System: &falseVal,
+			User:   &falseVal,
+		},
 	})
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
@@ -367,10 +374,11 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	// ── 1. Create instance ────────────────────────────────────────────────
 	baseName := "tf-lima-instance-" + suffix
 	createCfg := &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   1,
-		Memory: "2GiB",
-		Disk:   "20GiB",
+		Images:         []lima.InstanceImage{testImage()},
+		CPUs:           1,
+		Memory:         "2GiB",
+		Disk:           "20GiB",
+		ContainerdMode: lima.ContainerdNone,
 	}
 
 	err := svc.CreateInstance(t.Context(), baseName, createCfg)
@@ -391,7 +399,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 		Disk:           "30GiB",
 		VMType:         lima.InstanceTypeQEMU,
 		MountType:      lima.MountTypeVirtioFS,
-		ContainerdMode: lima.ContainerdUser,
+		ContainerdMode: lima.ContainerdNone,
 	}
 
 	err = svc.EditInstance(t.Context(), baseName, editCfg)
