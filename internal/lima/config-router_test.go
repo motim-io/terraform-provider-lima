@@ -2293,3 +2293,51 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 		})
 	}
 }
+
+// ── RunWithStdin ───────────────────────────────────────────────────────────
+
+func TestRunWithStdin(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path: "echo",
+	}
+
+	out, err := client.RunWithStdin(context.Background(), []string{"hello"}, strings.NewReader(""))
+	if err != nil {
+		t.Errorf("RunWithStdin() error = %v", err)
+	}
+
+	_ = out
+}
+
+func TestRunWithStdin_Error(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path: "false",
+	}
+
+	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader("input"))
+	if err == nil {
+		t.Fatal("RunWithStdin() expected error, got nil")
+	}
+}
+
+func TestRunWithStdin_StdinContent(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path: "cat",
+	}
+
+	input := "test stdin content"
+	out, err := client.RunWithStdin(context.Background(), nil, strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("RunWithStdin() error = %v", err)
+	}
+
+	if !strings.Contains(out, input) {
+		t.Errorf("RunWithStdin() output = %q, want to contain %q", out, input)
+	}
+}
