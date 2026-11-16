@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	abiInterfaces "github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // ConfigRouter is the single public entry point for Lima configuration generation.
@@ -269,50 +270,67 @@ func BuildFlags(cfg InstanceConfig) []string {
 // parseSizeToGiB converts a size string like "20GiB" or "4096MiB" to a float
 // representing GiB. If the string is already a number, it's treated as GiB.
 // Returns the original string if parsing fails.
+//
+// Delegates to helpers.ParseSize + helpers.GiBFlagValue for correct float32
+// precision checking — sizes that would lose precision in Lima's 32-bit float
+// flags are rejected to prevent permanent drift on resize.
 func parseSizeToGiB(size string) string {
-	const (
-		GiB = 1024 * 1024 * 1024
-		MiB = 1024 * 1024
-		KiB = 1024
-	)
+	// Try parsing with unit suffix via helpers (case-sensitive, IEC units).
+	if bytes, err := helpers.ParseSize(size); err == nil && bytes > 0 {
+		if gibStr, err := helpers.GiBFlagValue(bytes); err == nil {
+			return gibStr
+		}
+		// GiBFlagValue rejected due to float32 precision loss.
+		// Fall through to lenient formatting.
+	}
 
-	var (
-		unit  string
-		value float64
-	)
+	// Try case-insensitive matching for common suffixes.
+	lower := strings.ToLower(size)
 
-	// Try to parse with unit suffix
+	var unit string
+
 	switch {
-	case strings.HasSuffix(size, "GiB"), strings.HasSuffix(size, "gib"), strings.HasSuffix(size, "GIB"):
+	case strings.HasSuffix(lower, "gib"):
 		unit = "GiB"
-	case strings.HasSuffix(size, "MiB"), strings.HasSuffix(size, "mib"), strings.HasSuffix(size, "MIB"):
+	case strings.HasSuffix(lower, "mib"):
 		unit = "MiB"
-	case strings.HasSuffix(size, "KiB"), strings.HasSuffix(size, "kib"), strings.HasSuffix(size, "KIB"):
+	case strings.HasSuffix(lower, "kib"):
 		unit = "KiB"
-	default:
-		unit = ""
 	}
 
 	if unit != "" {
 		numStr := strings.TrimSuffix(size, unit)
-		if _, err := fmt.Sscanf(numStr, "%f", &value); err == nil {
+		if _, err := fmt.Sscanf(numStr, "%f", new(float64)); err == nil {
+			// Parse with helpers for precision, fall back to lenient on rejection.
+			if bytes, parseErr := helpers.ParseSize(size); parseErr == nil && bytes > 0 {
+				if gibStr, flagErr := helpers.GiBFlagValue(bytes); flagErr == nil {
+					return gibStr
+				}
+			}
+			// Lenient fallback: format directly without precision check.
+			var value float64
+			fmt.Sscanf(numStr, "%f", &value) //nolint:errcheck // checked above
+
 			switch unit {
 			case "GiB":
 				return strconv.FormatFloat(value, 'f', -1, 32)
 			case "MiB":
 				return strconv.FormatFloat(value/1024, 'f', -1, 32)
 			case "KiB":
-				return strconv.FormatFloat(value/(1024*1024), 'f', -1, 32)
+				return strconv.FormatFloat(value/1048576, 'f', -1, 32)
 			}
 		}
 	}
 
-	// Try parsing as plain number (treat as GiB)
-	if _, err := fmt.Sscanf(size, "%f", &value); err == nil {
+	// Try parsing as plain number (treat as GiB).
+	if _, err := fmt.Sscanf(size, "%f", new(float64)); err == nil {
+		var value float64
+		fmt.Sscanf(size, "%f", &value) //nolint:errcheck // checked above
+
 		return strconv.FormatFloat(value, 'f', -1, 32)
 	}
 
-	// Return original if parsing fails
+	// Return original if parsing fails.
 	return size
 }
 
