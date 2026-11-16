@@ -2298,4 +2298,32 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 	}
 }
 
+// ── ParseSizeToGiB — case-insensitive fallback path ────────────────────────
+
+func TestParseSizeToGiB_caseInsensitive(t *testing.T) {
+	t.Parallel()
+
+	// helpers.ParseSize is case-sensitive (only "GiB", "MiB", "KiB" uppercase).
+	// Lowercase suffixes fall through to the case-insensitive block.
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"100gib", "100"},
+		{"50mib", "0.048828125"},
+		{"1kib", "0.0000009536743"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.input, func(t *testing.T) {
+			t.Parallel()
+
+			got := lima.ParseSizeToGiB(tc.input)
+			if got != tc.want {
+				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
 // ── RunWithStdin ───────────────────────────────────────────────────────────

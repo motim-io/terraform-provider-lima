@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,9 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
+
+// errYAMLParse is a static error for testing ConfigRouter.Resolve failures.
+var errYAMLParse error = errors.New("yaml parse error")
 
 // newFakeLimactl creates a fake limactl binary and returns a configured Controller.
 func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *lima.Controller {
@@ -1965,5 +1969,89 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 	err := svc.CloneInstance(ctx, "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
+	}
+}
+
+// ── Service CreateInstance/CloneInstance — ConfigRouter Resolve failure ────
+
+func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"create --tty=false --name=test": "created",
+	})
+
+	ctrl := &lima.Controller{
+		Path:       fakeLimactl,
+		Home:       tmpDir,
+		NamePrefix: testVMName,
+		WaitDelay:  5 * time.Second,
+	}
+
+	failingYAML := &mockYAML{unmarshalErr: errYAMLParse}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+	})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cfg := lima.InstanceConfig{CPUs: 2}
+
+	err := svc.CreateInstance(ctx, "test", &cfg)
+	if err == nil {
+		t.Fatal("expected error from ConfigRouter.Resolve failure")
+	}
+
+	if !strings.Contains(err.Error(), "resolve instance config") {
+		t.Errorf("CreateInstance() error = %v, want error containing 'resolve instance config'", err)
+	}
+}
+
+func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"clone --tty=false source dest": "cloned",
+	})
+
+	ctrl := &lima.Controller{
+		Path:       fakeLimactl,
+		Home:       tmpDir,
+		NamePrefix: testVMName,
+		WaitDelay:  5 * time.Second,
+	}
+
+	failingYAML := &mockYAML{unmarshalErr: errYAMLParse}
+	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+	})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cfg := lima.InstanceConfig{CPUs: 2}
+
+	err := svc.CloneInstance(ctx, "source", "dest", &cfg)
+	if err == nil {
+		t.Fatal("expected error from ConfigRouter.Resolve failure")
+	}
+
+	if !strings.Contains(err.Error(), "resolve clone config") {
+		t.Errorf("CloneInstance() error = %v, want error containing 'resolve clone config'", err)
 	}
 }

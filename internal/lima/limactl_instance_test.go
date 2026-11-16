@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -693,6 +695,40 @@ func TestListAllInstances_InvalidJSON(t *testing.T) {
 	}
 }
 
+func TestListAllInstances_EmptyLines(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		testListJSONKey: `{"name":"a","status":"running"}
+
+{"name":"b","status":"stopped"}` + "\n",
+	})
+
+	client := lima.Controller{
+		Path:       fakeLimactl,
+		Home:       tmpDir,
+		NamePrefix: testVMName,
+		WaitDelay:  30 * time.Second,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
+	}
+
+	instances, err := client.ListAllInstances(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllInstances() error = %v", err)
+	}
+
+	if len(instances) != 2 {
+		t.Errorf("ListAllInstances() returned %d instances, want 2", len(instances))
+	}
+
+	if instances[0].Name != "a" || instances[1].Name != "b" {
+		t.Errorf("ListAllInstances() names = %v, want [a b]", []string{instances[0].Name, instances[1].Name})
+	}
+}
+
 // ── ListAllInstances Error ───────────────────────────────────────────────────
 
 func TestListAllInstances_Error(t *testing.T) {
@@ -1101,15 +1137,22 @@ func TestListInstance_UnmatchedInstances(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"list --json my-inst": "",
-	})
+	// Create a custom fake that writes to stderr (not stdout).
+	binary := filepath.Join(tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path: fakeLimactl,
+	err := os.WriteFile(binary, []byte(`#!/bin/sh
+echo "unmatched instances" >&2
+exit 1
+`), 0o755)
+	if err != nil {
+		t.Fatalf("failed to create fake command: %v", err)
 	}
 
-	_, err := client.ListInstance(context.Background(), "my-inst")
+	client := lima.Controller{
+		Path: binary,
+	}
+
+	_, err = client.ListInstance(context.Background(), "my-inst")
 	if err == nil {
 		t.Fatal("ListInstance() expected error, got nil")
 	}
