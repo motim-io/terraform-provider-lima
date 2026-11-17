@@ -42,7 +42,6 @@ var (
 	IsDiskShrinkFunc             = isDiskShrink
 	IsInstanceProtectedFunc      = isInstanceProtected
 	IsNetworkReservedFunc        = isNetworkReserved
-	IsErrorReasonFunc            = isErrorReason
 	PollLoopFunc                 = PollLoop
 	ExponentialDelayFunc         = ExponentialDelay
 	NewPollerFunc                = NewPoller

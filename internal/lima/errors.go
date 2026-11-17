@@ -30,8 +30,6 @@ var (
 var (
 	// ErrNilInput is returned when a nil value is passed to a function that requires a non-nil input.
 	ErrNilInput = errors.New("nil input")
-	// ErrNoTemplateClient is returned when template resolution is requested without a client.
-	ErrNoTemplateClient = errors.New("template specified but no template client available")
 	// ErrEmptyConfig is returned when the rendered configuration contains no meaningful settings.
 	ErrEmptyConfig = errors.New("rendered an empty Lima configuration: set template, config, or at least one VM attribute")
 	// ErrInstanceRequiresImages is returned when an instance config has no template and no images specified.

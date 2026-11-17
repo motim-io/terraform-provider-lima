@@ -1768,28 +1768,6 @@ func TestAccMarshalDeterministic(t *testing.T) {
 	}
 }
 
-// ── Acceptance Test: Service with ValidateInput ──────────────────────────────
-
-// TestAccValidateInput verifies ValidateInput validates config.
-func TestAccValidateInput(t *testing.T) {
-	helpers.SkipTestAcc(t)
-	t.Parallel()
-
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
-	if err != nil {
-		t.Fatalf("NewConfigRouter() error = %v", err)
-	}
-
-	cfg := lima.InstanceConfig{
-		Template: "template:default",
-	}
-
-	err = router.ValidateInput(cfg)
-	if err != nil {
-		t.Fatalf("ValidateInput() error = %v", err)
-	}
-}
-
 // ── Acceptance Test: Service with NewController ──────────────────────────────
 
 // TestAccNewController verifies NewController initializes correctly.

@@ -163,13 +163,6 @@ func NewConfigRouter(opts ConfigRouterOptions) (*ConfigRouter, error) {
 //
 //  5. Returns ResolvedConfig with final YAML, CLI flags, and hash.
 func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
-	err := router.ValidateInput(cfg)
-	// ValidateInput always returns nil because validation was moved to NewConfigRouter.
-	// The error branch is kept for future-proofing (defensive coding).
-	if err != nil {
-		return nil, err
-	}
-
 	doc, err := router.ResolveBase(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -199,10 +192,6 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 }
 
 // ValidateInput checks for configuration errors.
-func (router *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
-	return nil
-}
-
 // ResolveBase merges template and config into a single document.
 // Template is the base, config overlays on top.
 // Returns an empty map when neither is provided.

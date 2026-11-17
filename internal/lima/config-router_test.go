@@ -1278,35 +1278,6 @@ func TestDocImages_WrongType(t *testing.T) {
 	}
 }
 
-// ── ValidateInput ────────────────────────────────────────────────────
-
-func TestValidateInput_LocalTemplateNoClient(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	router, _ := lima.NewConfigRouter(defaultRouterOptions())
-	cfg := makeTestConfig()
-	cfg.Template = "/local/path/template.yaml"
-
-	err := router.ValidateInput(cfg)
-	if err != nil {
-		t.Errorf("ValidateInput() error = %v, want nil for local path", err)
-	}
-}
-
-func TestValidateInput_NoTemplate(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	router, _ := lima.NewConfigRouter(defaultRouterOptions())
-	cfg := makeTestConfig()
-
-	err := router.ValidateInput(cfg)
-	if err != nil {
-		t.Errorf("ValidateInput() error = %v, want nil", err)
-	}
-}
-
 // ── ToTypedTree ──────────────────────────────────────────────────────
 
 func TestToTypedTree_AllZero(t *testing.T) {
