@@ -2044,6 +2044,27 @@ func TestRunWithStdin_StdinContent(t *testing.T) {
 	}
 }
 
+func TestRunWithStdin_WithHome(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	client := lima.Controller{
+		Path:        "echo",
+		Home:        tmpDir,
+		Environment: map[string]string{"CUSTOM_KEY": "custom_value"},
+	}
+
+	out, err := client.RunWithStdin(context.Background(), []string{"LIMA_HOME_TEST"}, strings.NewReader(""))
+	if err != nil {
+		t.Fatalf("RunWithStdin() error = %v", err)
+	}
+
+	if !strings.Contains(out, "LIMA_HOME_TEST") {
+		t.Errorf("RunWithStdin() output = %q, want to contain %q", out, "LIMA_HOME_TEST")
+	}
+}
+
 func TestRunWithStdin_NonExistentBinary(t *testing.T) {
 	t.Parallel()
 
