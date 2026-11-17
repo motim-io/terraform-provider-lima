@@ -159,6 +159,8 @@ func NewConfigRouter(opts ConfigRouterOptions) (*ConfigRouter, error) {
 //  5. Retorna ResolvedConfig com YAML final, flags CLI e hash.
 func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
 	err := router.ValidateInput(cfg)
+	// ValidateInput always returns nil because validation was moved to NewConfigRouter.
+	// The error branch is kept for future-proofing (defensive coding).
 	if err != nil {
 		return nil, err
 	}
