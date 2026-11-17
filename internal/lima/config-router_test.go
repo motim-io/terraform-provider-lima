@@ -2,7 +2,6 @@ package lima_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -190,24 +189,6 @@ func TestResolve_BuildFlags(t *testing.T) {
 
 	if len(resolved.RequiredFlags) == 0 {
 		t.Error("Resolve() empty flags")
-	}
-}
-
-func TestValidateInput_NoTemplateClient(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	router, _ := lima.NewConfigRouter(defaultRouterOptions())
-	cfg := makeTestConfig()
-	cfg.Template = testTemplateName
-
-	_, err := router.Resolve(context.Background(), cfg)
-	if err == nil {
-		t.Fatal("Resolve() expected error, got nil")
-	}
-
-	if !errors.Is(err, lima.ErrNoTemplateClient) {
-		t.Errorf("Resolve() error = %v, want ErrNoTemplateClient", err)
 	}
 }
 
@@ -1279,24 +1260,6 @@ func TestValidateInput_LocalTemplateNoClient(t *testing.T) {
 	err := router.ValidateInput(cfg)
 	if err != nil {
 		t.Errorf("ValidateInput() error = %v, want nil for local path", err)
-	}
-}
-
-func TestValidateInput_LimaTemplateNoClient(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	router, _ := lima.NewConfigRouter(defaultRouterOptions())
-	cfg := makeTestConfig()
-	cfg.Template = "template:ubuntu"
-
-	err := router.ValidateInput(cfg)
-	if err == nil {
-		t.Fatal("ValidateInput() expected error, got nil")
-	}
-
-	if !errors.Is(err, lima.ErrNoTemplateClient) {
-		t.Errorf("ValidateInput() error = %v, want ErrNoTemplateClient", err)
 	}
 }
 

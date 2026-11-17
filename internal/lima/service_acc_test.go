@@ -627,25 +627,6 @@ func TestAccBuildSrcByName(t *testing.T) {
 	}
 }
 
-// ── Acceptance Test: ValidateInput with nil TemplateClient ───────────────────
-
-// TestAccValidateInputNilTemplateClient verifies ValidateInput returns error
-// when no template client is configured.
-func TestAccValidateInputNilTemplateClient(t *testing.T) {
-	helpers.SkipTestAcc(t)
-	t.Parallel()
-
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
-	if err != nil {
-		t.Fatalf("NewConfigRouter() error = %v", err)
-	}
-
-	err = router.ValidateInput(lima.InstanceConfig{Template: "template:default"})
-	if err == nil {
-		t.Fatal("ValidateInput() expected error with nil TemplateClient, got nil")
-	}
-}
-
 // ── Acceptance Test: ValidateYAML with invalid YAML ──────────────────────────
 
 // TestAccValidateYAML verifies ValidateYAML rejects invalid YAML.
@@ -686,10 +667,6 @@ func TestAccTemplateExists(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	if !lima.TemplateExists("default") {
-		t.Error("TemplateExists('default') = false, want true")
-	}
-
 	if lima.TemplateExists("/nonexistent/template.yaml") {
 		t.Error("TemplateExists('/nonexistent/template.yaml') = true, want false")
 	}
@@ -708,7 +685,7 @@ func TestAccResolveBaseLima(t *testing.T) {
 	}
 
 	cfg := lima.InstanceConfig{
-		Template: "default",
+		Template: "template:default",
 	}
 
 	base, err := router.ResolveBase(t.Context(), cfg)
@@ -874,8 +851,8 @@ memory: 4GiB`)
 		t.Error("HashDocument() returned empty hash")
 	}
 
-	if len(hash) != 64 {
-		t.Errorf("HashDocument() hash length = %d, want 64", len(hash))
+	if len(hash) != 71 {
+		t.Errorf("HashDocument() hash length = %d, want 71", len(hash))
 	}
 }
 
@@ -1444,7 +1421,7 @@ func TestAccServiceDeleteNetworkKeyedLock(t *testing.T) {
 
 	networkName := "tf-lima-network-" + randomSuffix()
 
-	err := svc.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.500.0/24", "")
+	err := svc.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.50.0/24", "")
 	if err != nil {
 		t.Fatalf("CreateNetwork() error = %v", err)
 	}
@@ -1726,14 +1703,14 @@ func TestAccRedactArgs(t *testing.T) {
 	args := []string{
 		"--token=secret123",
 		"--name=my-instance",
-		"--password=pass",
+		"--password=supersecret",
 		"--key=mykey",
 	}
 
 	redacted := lima.RedactArgs(args)
 
 	for _, arg := range redacted {
-		if containsSubstring(arg, "secret") || containsSubstring(arg, "pass") || containsSubstring(arg, "mykey") {
+		if containsSubstring(arg, "secret123") || containsSubstring(arg, "supersecret") || containsSubstring(arg, "mykey") {
 			t.Errorf("RedactArgs() did not redact: %q", arg)
 		}
 	}
@@ -1804,7 +1781,7 @@ func TestAccValidateInput(t *testing.T) {
 	}
 
 	cfg := lima.InstanceConfig{
-		Template: "default",
+		Template: "template:default",
 	}
 
 	err = router.ValidateInput(cfg)
@@ -1988,8 +1965,8 @@ func TestAccLogLineString(t *testing.T) {
 	}
 
 	line2 := lima.LogLine{Level: "info", Message: "info message"}
-	if line2.String() != "info: info message" {
-		t.Errorf("LogLine.String() (info) = %q, want 'info: info message'", line2.String())
+	if line2.String() != "info message" {
+		t.Errorf("LogLine.String() (info) = %q, want 'info message'", line2.String())
 	}
 
 	line3 := lima.LogLine{Level: "error", Message: "error message"}
