@@ -126,13 +126,16 @@ type InstanceConfig struct {
 }
 
 // NewConfigRouter creates a ConfigRouter from ConfigRouterOptions.
-// Pass nil Client to skip template resolution (raw config only).
 //
-// YAML is required — omitting it will cause a runtime error during
-// Resolve, ApplyOverrides, and any method that marshals or parses YAML.
+// Both YAML and Controller are required. YAML is used for serialization;
+// Controller is used for Lima template resolution.
 func NewConfigRouter(opts ConfigRouterOptions) (*ConfigRouter, error) {
 	if opts.YAML == nil {
 		return nil, ErrYAMLNotConfigured
+	}
+
+	if opts.Controller == nil {
+		return nil, ErrControllerNotConfigured
 	}
 
 	return &ConfigRouter{
@@ -190,10 +193,6 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 // ValidateInput checks for configuration errors.
 func (router *ConfigRouter) ValidateInput(cfg InstanceConfig) error {
-	if strings.HasPrefix(cfg.Template, "template:") && router.Opts.Controller == nil {
-		return ErrNoTemplateClient
-	}
-
 	return nil
 }
 
@@ -802,6 +801,7 @@ func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string)
 			doc["images"] = append(DocImages(doc), map[string]any{
 				"location": img.Location,
 				"arch":     img.Arch,
+				"digest":   img.Digest,
 			})
 		}
 	}

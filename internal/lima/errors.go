@@ -44,6 +44,8 @@ var (
 	ErrTemplateNotFound = errors.New("template does not exist")
 	// ErrYAMLNotConfigured is returned when the ConfigRouter is created without a YAML implementation.
 	ErrYAMLNotConfigured = errors.New("config-router: YAML is required")
+	// ErrControllerNotConfigured is returned when the ConfigRouter is created without a template controller.
+	ErrControllerNotConfigured = errors.New("config-router: Controller is required")
 )
 
 // CLI and binary errors.

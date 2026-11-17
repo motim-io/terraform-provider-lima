@@ -16,7 +16,7 @@ import (
 
 // defaultRouterOptions returns ConfigRouterOptions with default YAML implementation.
 func defaultRouterOptions() lima.ConfigRouterOptions {
-	return lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2}
+	return lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2}
 }
 
 // makeTestConfig returns a fully initialized InstanceConfig for tests.
@@ -1665,7 +1665,7 @@ func TestToTypedTree_MarshalError(t *testing.T) {
 		marshalErr:            errMockMarshal,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: nil,
-	}})
+	}, Controller: &mockTemplateClient{}})
 
 	cfg := makeTestConfig()
 	cfg.CPUs = 4
@@ -1688,7 +1688,7 @@ func TestToTypedTree_UnmarshalError(t *testing.T) {
 		marshalErr:            nil,
 		unmarshalErr:          errMockUnmarshal,
 		marshalWithOptionsErr: nil,
-	}})
+	}, Controller: &mockTemplateClient{}})
 
 	cfg := makeTestConfig()
 	cfg.CPUs = 4
@@ -1711,7 +1711,7 @@ func TestApplyOverrides_MarshalError(t *testing.T) {
 		marshalErr:            errMockMarshal,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: nil,
-	}})
+	}, Controller: &mockTemplateClient{}})
 	doc := map[string]any{testCPUsKey: 4}
 
 	cfg := makeTestConfig()
@@ -1735,7 +1735,7 @@ func TestMarshalDeterministic_Error(t *testing.T) {
 		marshalErr:            nil,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: errMockMarshalOpts,
-	}})
+	}, Controller: &mockTemplateClient{}})
 
 	_, err := router.MarshalDeterministic(map[string]any{testCPUsKey: 4})
 	if err == nil {
@@ -1755,7 +1755,7 @@ func TestParseMapping_UnmarshalError(t *testing.T) {
 		marshalErr:            nil,
 		unmarshalErr:          errMockUnmarshal,
 		marshalWithOptionsErr: nil,
-	}})
+	}, Controller: &mockTemplateClient{}})
 
 	_, err := router.ParseMapping(testConfigCPUs, "config")
 	if err == nil {
@@ -1775,7 +1775,7 @@ func TestValidateYAML_UnmarshalError(t *testing.T) {
 		marshalErr:            nil,
 		unmarshalErr:          errMockUnmarshal,
 		marshalWithOptionsErr: nil,
-	}})
+	}, Controller: &mockTemplateClient{}})
 
 	err := router.ValidateYAML([]byte(testConfigCPUs))
 	if err == nil {
@@ -1795,7 +1795,7 @@ func TestResolve_ApplyOverridesError(t *testing.T) {
 		marshalErr:            errMockMarshal,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: nil,
-	}})
+	}, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
@@ -1817,7 +1817,7 @@ func TestResolve_MarshalDeterministicError(t *testing.T) {
 		marshalErr:            nil,
 		unmarshalErr:          nil,
 		marshalWithOptionsErr: errMockMarshalOpts,
-	}})
+	}, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
@@ -1853,7 +1853,7 @@ func TestResolve_ValidateYAMLError(t *testing.T) {
 		},
 	}
 
-	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingUnmarshal})
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingUnmarshal, Controller: &mockTemplateClient{}})
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
@@ -2221,7 +2221,7 @@ func TestHasImages(t *testing.T) {
 func TestApplyOverrides_ContainerdMode(t *testing.T) {
 	t.Parallel()
 
-	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}})
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}})
 
 	tests := []struct {
 		name       string

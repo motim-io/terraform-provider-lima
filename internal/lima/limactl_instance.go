@@ -244,6 +244,7 @@ type Template struct {
 type TemplateImage struct {
 	Location string `json:"location"`
 	Arch     string `json:"arch"`
+	Digest   string `json:"digest"`
 }
 
 // ImageLocations returns the template's disk image URLs.
@@ -282,6 +283,8 @@ func (c InstanceConfigView) ImageLocations() []string {
 }
 
 // ResolveTemplate expands a template reference into its effective YAML configuration.
+//
+// The reference is passed through to limactl without transformation.
 func (l Controller) ResolveTemplate(ctx context.Context, ref string) (Template, error) {
 	out, err := l.Run(ctx, "template", "copy", "--fill", ref, "-")
 	if err != nil {
