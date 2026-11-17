@@ -1,0 +1,150 @@
+package abi
+
+import (
+	"testing"
+)
+
+func TestMarshal(t *testing.T) {
+	t.Parallel()
+
+	yaml := GoYAML{}
+
+	tests := []struct {
+		name  string
+		input any
+	}{
+		{
+			name:  "simple map",
+			input: map[string]any{"key": "value"},
+		},
+		{
+			name:  "empty map",
+			input: map[string]any{},
+		},
+		{
+			name:  "string",
+			input: "hello",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := yaml.Marshal(tt.input)
+			if err != nil {
+				t.Fatalf("Marshal() unexpected error: %v", err)
+			}
+
+			if len(data) == 0 {
+				t.Error("Marshal() returned empty data")
+			}
+		})
+	}
+}
+
+func TestUnmarshal(t *testing.T) {
+	t.Parallel()
+
+	yaml := GoYAML{}
+
+	tests := []struct {
+		name  string
+		input string
+		dest  any
+	}{
+		{
+			name:  "simple map",
+			input: "key: value\n",
+			dest:  &map[string]any{},
+		},
+		{
+			name:  "string",
+			input: "hello\n",
+			dest:  new(string),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := yaml.Unmarshal([]byte(tt.input), tt.dest)
+			if err != nil {
+				t.Fatalf("Unmarshal() error: %v", err)
+			}
+		})
+	}
+}
+
+func TestMarshalWithOptions(t *testing.T) {
+	t.Parallel()
+
+	yaml := GoYAML{}
+
+	data, err := yaml.MarshalWithOptions(map[string]any{"key": "value"}, yaml.Indent(4))
+	if err != nil {
+		t.Fatalf("MarshalWithOptions() error: %v", err)
+	}
+
+	if len(data) == 0 {
+		t.Error("MarshalWithOptions() returned empty data")
+	}
+}
+
+func TestIndent(t *testing.T) {
+	t.Parallel()
+
+	yaml := GoYAML{}
+
+	opt := yaml.Indent(4)
+	if opt == nil {
+		t.Error("Indent() returned nil")
+	}
+}
+
+func TestUseLiteralStyleIfMultiline(t *testing.T) {
+	t.Parallel()
+
+	yaml := GoYAML{}
+
+	opt := yaml.UseLiteralStyleIfMultiline(true)
+	if opt == nil {
+		t.Error("UseLiteralStyleIfMultiline() returned nil")
+	}
+}
+
+func TestToMapSlice(t *testing.T) {
+	t.Parallel()
+
+	yaml := GoYAML{}
+
+	tests := []struct {
+		name  string
+		input map[string]any
+	}{
+		{
+			name:  "simple map",
+			input: map[string]any{"b": 2, "a": 1},
+		},
+		{
+			name:  "nested map",
+			input: map[string]any{"outer": map[string]any{"inner": "value"}},
+		},
+		{
+			name:  "slice",
+			input: map[string]any{"items": []any{1, 2, 3}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			result := yaml.ToMapSlice(tt.input)
+			if result == nil {
+				t.Error("ToMapSlice() returned nil")
+			}
+		})
+	}
+}
