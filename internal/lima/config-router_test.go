@@ -2,6 +2,7 @@ package lima_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,35 @@ import (
 // defaultRouterOptions returns ConfigRouterOptions with default YAML implementation.
 func defaultRouterOptions() lima.ConfigRouterOptions {
 	return lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2}
+}
+
+func TestNewConfigRouter_YAMLLoadError(t *testing.T) {
+	t.Parallel()
+
+	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: nil})
+	if err == nil {
+		t.Fatal("NewConfigRouter() expected error for nil YAML, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrYAMLNotConfigured) {
+		t.Errorf("NewConfigRouter() error = %v, want ErrYAMLNotConfigured", err)
+	}
+}
+
+func TestNewConfigRouter_ControllerLoadError(t *testing.T) {
+	t.Parallel()
+
+	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: nil,
+	})
+	if err == nil {
+		t.Fatal("NewConfigRouter() expected error for nil Controller, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrControllerNotConfigured) {
+		t.Errorf("NewConfigRouter() error = %v, want ErrControllerNotConfigured", err)
+	}
 }
 
 // makeTestConfig returns a fully initialized InstanceConfig for tests.
