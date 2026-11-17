@@ -58,11 +58,11 @@ func (l Controller) Info(ctx context.Context) (HostInfo, error) {
 		return HostInfo{}, err
 	}
 
-	return ParseHostInfo(strings.NewReader(stdout))
+	return parseHostInfo(strings.NewReader(stdout))
 }
 
-// ParseHostInfo decodes `limactl info --json` output.
-func ParseHostInfo(r io.Reader) (HostInfo, error) {
+// parseHostInfo decodes `limactl info --json` output.
+func parseHostInfo(r io.Reader) (HostInfo, error) {
 	var info HostInfo
 
 	err := json.NewDecoder(r).Decode(&info)

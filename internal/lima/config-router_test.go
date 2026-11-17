@@ -341,7 +341,7 @@ func mergeMapsSameNameMerge(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -367,7 +367,7 @@ func mergeMapsDifferentNamesKeepBoth(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -394,7 +394,7 @@ func mergeMapsAddSrcElement(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -419,7 +419,7 @@ func mergeMapsFallbackNoName(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -444,7 +444,7 @@ func mergeMapsNestedObjectMerge(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -465,7 +465,7 @@ func mergeMapsNullRemovesKey(t *testing.T) {
 		testMountsKey: nil,
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -492,7 +492,7 @@ func mergeMapsMapMergePreservesUnrelated(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -515,7 +515,7 @@ func mergeMapsEmptyDstArrayReplaced(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -546,7 +546,7 @@ func mergeMapsDeepNestedMerge(t *testing.T) {
 		},
 	}
 
-	result := lima.MergeMaps(dst, src)
+	result := lima.MergeMapsFunc(dst, src)
 	if !equalAny(result, expected) {
 		t.Errorf("got %v, want %v", result, expected)
 	}
@@ -689,9 +689,9 @@ func TestBuildFlags_NoFlags(t *testing.T) {
 	cfg := makeTestConfig()
 	cfg.Config = testConfigCPUs
 
-	flags := lima.BuildFlags(cfg)
+	flags := lima.BuildFlagsFunc(cfg)
 	if len(flags) != 0 {
-		t.Errorf("lima.BuildFlags() = %v, want empty", flags)
+		t.Errorf("lima.BuildFlagsFunc() = %v, want empty", flags)
 	}
 }
 
@@ -705,9 +705,9 @@ func TestBuildFlags_AllFlags(t *testing.T) {
 	cfg.Autostart = true
 	cfg.Plain = true
 
-	flags := lima.BuildFlags(cfg)
+	flags := lima.BuildFlagsFunc(cfg)
 	if len(flags) != 2 {
-		t.Errorf("lima.BuildFlags() = %v, want 2 flags", flags)
+		t.Errorf("lima.BuildFlagsFunc() = %v, want 2 flags", flags)
 	}
 }
 
@@ -718,18 +718,18 @@ func TestHashDocument(t *testing.T) {
 	t.Parallel()
 
 	doc := []byte("cpus: 4\nmemory: 8GiB")
-	hash := lima.HashDocument(doc)
+	hash := lima.HashDocumentFunc(doc)
 
 	if hash == "" {
-		t.Error("lima.HashDocument() empty hash")
+		t.Error("lima.HashDocumentFunc() empty hash")
 	}
 
 	if len(hash) != len("sha256:")+64 {
-		t.Errorf("lima.HashDocument() length = %d, want %d", len(hash), len("sha256:")+64)
+		t.Errorf("lima.HashDocumentFunc() length = %d, want %d", len(hash), len("sha256:")+64)
 	}
 
 	if hash[:7] != "sha256:" {
-		t.Errorf("lima.HashDocument() prefix = %q, want sha256:", hash[:7])
+		t.Errorf("lima.HashDocumentFunc() prefix = %q, want sha256:", hash[:7])
 	}
 }
 
@@ -771,8 +771,8 @@ func TestConfiguresAnything_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if lima.ConfiguresAnything(map[string]any{}) {
-		t.Error("lima.ConfiguresAnything() = true, want false for empty doc")
+	if lima.ConfiguresAnythingFunc(map[string]any{}) {
+		t.Error("lima.ConfiguresAnythingFunc() = true, want false for empty doc")
 	}
 }
 
@@ -780,8 +780,8 @@ func TestConfiguresAnything_NilValues(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if lima.ConfiguresAnything(map[string]any{testKey: nil}) {
-		t.Error("lima.ConfiguresAnything() = true, want false for nil values")
+	if lima.ConfiguresAnythingFunc(map[string]any{testKey: nil}) {
+		t.Error("lima.ConfiguresAnythingFunc() = true, want false for nil values")
 	}
 }
 
@@ -789,8 +789,8 @@ func TestConfiguresAnything_HasValue(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.ConfiguresAnything(map[string]any{testCPUsKey: 4}) {
-		t.Error("lima.ConfiguresAnything() = false, want true")
+	if !lima.ConfiguresAnythingFunc(map[string]any{testCPUsKey: 4}) {
+		t.Error("lima.ConfiguresAnythingFunc() = false, want true")
 	}
 }
 
@@ -839,15 +839,15 @@ func TestNormalizeValue_MapStringAny(t *testing.T) {
 	t.Parallel()
 
 	input := map[string]any{testKey: testValue}
-	result := lima.NormalizeValue(input)
+	result := lima.NormalizeValueFunc(input)
 
 	normalized, ok := result.(map[string]any)
 	if !ok {
-		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
+		t.Fatalf("lima.NormalizeValueFunc() not map[string]any, got %T", result)
 	}
 
 	if normalized["key"] != testValue {
-		t.Errorf("lima.NormalizeValue() key = %v, want value", normalized["key"])
+		t.Errorf("lima.NormalizeValueFunc() key = %v, want value", normalized["key"])
 	}
 }
 
@@ -856,15 +856,15 @@ func TestNormalizeValue_MapAnyAny(t *testing.T) {
 	t.Parallel()
 
 	input := map[any]any{any("key"): testValue}
-	result := lima.NormalizeValue(input)
+	result := lima.NormalizeValueFunc(input)
 
 	normalized, ok := result.(map[string]any)
 	if !ok {
-		t.Fatalf("lima.NormalizeValue() not map[string]any, got %T", result)
+		t.Fatalf("lima.NormalizeValueFunc() not map[string]any, got %T", result)
 	}
 
 	if normalized["key"] != testValue {
-		t.Errorf("lima.NormalizeValue() key = %v, want value", normalized["key"])
+		t.Errorf("lima.NormalizeValueFunc() key = %v, want value", normalized["key"])
 	}
 }
 
@@ -872,9 +872,9 @@ func TestNormalizeValue_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := lima.NormalizeValue(42)
+	result := lima.NormalizeValueFunc(42)
 	if result != 42 {
-		t.Errorf("lima.NormalizeValue() = %v, want 42", result)
+		t.Errorf("lima.NormalizeValueFunc() = %v, want 42", result)
 	}
 }
 
@@ -883,15 +883,15 @@ func TestNormalizeValue_Slice(t *testing.T) {
 	t.Parallel()
 
 	input := []any{1, "two", map[string]any{"three": 3}}
-	result := lima.NormalizeValue(input)
+	result := lima.NormalizeValueFunc(input)
 
 	slice, ok := result.([]any)
 	if !ok {
-		t.Fatalf("lima.NormalizeValue() not []any, got %T", result)
+		t.Fatalf("lima.NormalizeValueFunc() not []any, got %T", result)
 	}
 
 	if len(slice) != 3 {
-		t.Errorf("lima.NormalizeValue() slice len = %d, want 3", len(slice))
+		t.Errorf("lima.NormalizeValueFunc() slice len = %d, want 3", len(slice))
 	}
 }
 
@@ -903,20 +903,20 @@ func TestDeepCopy_Map(t *testing.T) {
 
 	input := map[string]any{"key": testValue, "nested": map[string]any{"a": 1}}
 
-	result, assertionOk := lima.DeepCopy(input).(map[string]any)
+	result, assertionOk := lima.DeepCopyFunc(input).(map[string]any)
 	if !assertionOk {
-		t.Fatalf("DeepCopy() returned %T, want map[string]any", lima.DeepCopy(input))
+		t.Fatalf("DeepCopy() returned %T, want map[string]any", lima.DeepCopyFunc(input))
 	}
 
 	// Verify it's a different map by mutating
 	result["key"] = "changed"
 
 	if input["key"] != testValue {
-		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
+		t.Error("lima.DeepCopyFunc() returned same reference — mutation affected original")
 	}
 
 	if result["key"] != "changed" {
-		t.Errorf("lima.DeepCopy() key = %v, want changed", result["key"])
+		t.Errorf("lima.DeepCopyFunc() key = %v, want changed", result["key"])
 	}
 
 	nested, assertionOk := result["nested"].(map[string]any)
@@ -932,7 +932,7 @@ func TestDeepCopy_Map(t *testing.T) {
 	}
 
 	if originalNested["a"] != 1 {
-		t.Error("lima.DeepCopy() shallow — nested mutation affected original")
+		t.Error("lima.DeepCopyFunc() shallow — nested mutation affected original")
 	}
 }
 
@@ -942,22 +942,22 @@ func TestDeepCopy_Slice(t *testing.T) {
 
 	input := []any{1, "two", map[string]any{"three": 3}}
 
-	result, assertionOk := lima.DeepCopy(input).([]any)
+	result, assertionOk := lima.DeepCopyFunc(input).([]any)
 	if !assertionOk {
-		t.Fatalf("DeepCopy() returned %T, want []any", lima.DeepCopy(input))
+		t.Fatalf("DeepCopy() returned %T, want []any", lima.DeepCopyFunc(input))
 	}
 
 	// Verify it's a different slice by mutating
 	result[0] = 99
 
 	if input[0] != 1 {
-		t.Error("lima.DeepCopy() returned same reference — mutation affected original")
+		t.Error("lima.DeepCopyFunc() returned same reference — mutation affected original")
 	}
 
 	slice := result
 
 	if len(slice) != 3 {
-		t.Errorf("lima.DeepCopy() slice len = %d, want 3", len(slice))
+		t.Errorf("lima.DeepCopyFunc() slice len = %d, want 3", len(slice))
 	}
 
 	// Verify nested map is deep-copied
@@ -974,7 +974,7 @@ func TestDeepCopy_Slice(t *testing.T) {
 	}
 
 	if inputElem["three"] != 3 {
-		t.Error("lima.DeepCopy() shallow — nested mutation affected original")
+		t.Error("lima.DeepCopyFunc() shallow — nested mutation affected original")
 	}
 }
 
@@ -982,9 +982,9 @@ func TestDeepCopy_Scalar(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := lima.DeepCopy(testStringType)
+	result := lima.DeepCopyFunc(testStringType)
 	if result != testStringType {
-		t.Errorf("lima.DeepCopy() = %v, want string", result)
+		t.Errorf("lima.DeepCopyFunc() = %v, want string", result)
 	}
 }
 
@@ -999,18 +999,18 @@ func TestBuildSrcByName(t *testing.T) {
 		map[string]any{testNameKey: "b", testValue: 2},
 	}
 
-	srcByName, orderedNames := lima.BuildSrcByName(src)
+	srcByName, orderedNames := lima.BuildSrcByNameFunc(src)
 
 	if len(srcByName) != 2 {
-		t.Errorf("lima.BuildSrcByName() map len = %d, want 2", len(srcByName))
+		t.Errorf("lima.BuildSrcByNameFunc() map len = %d, want 2", len(srcByName))
 	}
 
 	if len(orderedNames) != 2 {
-		t.Errorf("lima.BuildSrcByName() ordered len = %d, want 2", len(orderedNames))
+		t.Errorf("lima.BuildSrcByNameFunc() ordered len = %d, want 2", len(orderedNames))
 	}
 
 	if orderedNames[0] != "a" || orderedNames[1] != "b" {
-		t.Errorf("lima.BuildSrcByName() ordered = %v, want [a b]", orderedNames)
+		t.Errorf("lima.BuildSrcByNameFunc() ordered = %v, want [a b]", orderedNames)
 	}
 }
 
@@ -1023,15 +1023,15 @@ func TestBuildSrcByName_NoName(t *testing.T) {
 		map[string]any{testValue: 2},
 	}
 
-	srcByName, orderedNames := lima.BuildSrcByName(src)
+	srcByName, orderedNames := lima.BuildSrcByNameFunc(src)
 
 	// Elements without testNameKey are indexed with "" key — second overwrites first
 	if len(srcByName) != 1 {
-		t.Errorf("lima.BuildSrcByName() map len = %d, want 1", len(srcByName))
+		t.Errorf("lima.BuildSrcByNameFunc() map len = %d, want 1", len(srcByName))
 	}
 
 	if len(orderedNames) != 0 {
-		t.Errorf("lima.BuildSrcByName() ordered = %v, want empty", orderedNames)
+		t.Errorf("lima.BuildSrcByNameFunc() ordered = %v, want empty", orderedNames)
 	}
 }
 
@@ -1044,11 +1044,11 @@ func TestMergeSlice_NoNameFallback(t *testing.T) {
 	dst := []any{map[string]any{testDirKey: testMountHome}}
 	src := []any{map[string]any{testDirKey: testDataPath}}
 
-	result := lima.MergeSlice(dst, src)
+	result := lima.MergeSliceFunc(dst, src)
 
 	// Without name, src replaces dst
 	if len(result) != 1 {
-		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeSliceFunc() len = %d, want 1", len(result))
 	}
 }
 
@@ -1059,10 +1059,10 @@ func TestMergeSlice_SameName(t *testing.T) {
 	dst := []any{map[string]any{testNameKey: testHomeName, testDirKey: testMountHome, testWritableKey: false}}
 	src := []any{map[string]any{testNameKey: testHomeName, testWritableKey: true}}
 
-	result := lima.MergeSlice(dst, src)
+	result := lima.MergeSliceFunc(dst, src)
 
 	if len(result) != 1 {
-		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeSliceFunc() len = %d, want 1", len(result))
 	}
 
 	elem, ok := result[0].(map[string]any)
@@ -1071,11 +1071,11 @@ func TestMergeSlice_SameName(t *testing.T) {
 	}
 
 	if elem[testDirKey] != testMountHome {
-		t.Errorf("lima.MergeSlice() dir = %v, want /home", elem[testDirKey])
+		t.Errorf("lima.MergeSliceFunc() dir = %v, want /home", elem[testDirKey])
 	}
 
 	if elem[testWritableKey] != true {
-		t.Errorf("lima.MergeSlice() writable = %v, want true", elem[testWritableKey])
+		t.Errorf("lima.MergeSliceFunc() writable = %v, want true", elem[testWritableKey])
 	}
 }
 
@@ -1086,10 +1086,10 @@ func TestMergeSlice_DifferentNames(t *testing.T) {
 	dst := []any{map[string]any{testNameKey: testHomeName, testDirKey: testMountHome}}
 	src := []any{map[string]any{testNameKey: testDiskName, testDirKey: testDataPath}}
 
-	result := lima.MergeSlice(dst, src)
+	result := lima.MergeSliceFunc(dst, src)
 
 	if len(result) != 2 {
-		t.Errorf("lima.MergeSlice() len = %d, want 2", len(result))
+		t.Errorf("lima.MergeSliceFunc() len = %d, want 2", len(result))
 	}
 }
 
@@ -1101,10 +1101,10 @@ func TestMergeSlice_NonMapElement(t *testing.T) {
 	dst := []any{map[string]any{testNameKey: "a", testValue: 1}}
 	src := []any{42, map[string]any{testNameKey: "a", testValue: 2}}
 
-	result := lima.MergeSlice(dst, src)
+	result := lima.MergeSliceFunc(dst, src)
 
 	if len(result) != 1 {
-		t.Errorf("lima.MergeSlice() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeSliceFunc() len = %d, want 1", len(result))
 	}
 
 	elem, ok := result[0].(map[string]any)
@@ -1127,10 +1127,10 @@ func TestMergeDstOverSrc_NonMapElement(t *testing.T) {
 	srcByName := map[string]any{"a": map[string]any{testValue: 2}}
 	matched := make(map[string]bool)
 
-	result := lima.MergeDstOverSrc(dst, srcByName, matched)
+	result := lima.MergeDstOverSrcFunc(dst, srcByName, matched)
 
 	if len(result) != 3 {
-		t.Errorf("lima.MergeDstOverSrc() len = %d, want 3", len(result))
+		t.Errorf("lima.MergeDstOverSrcFunc() len = %d, want 3", len(result))
 	}
 
 	// Non-map elements should be deep-copied as-is
@@ -1166,10 +1166,10 @@ func TestMergeDstOverSrc_SrcNotMap(t *testing.T) {
 	srcByName := map[string]any{"a": "not a map"}
 	matched := make(map[string]bool)
 
-	result := lima.MergeDstOverSrc(dst, srcByName, matched)
+	result := lima.MergeDstOverSrcFunc(dst, srcByName, matched)
 
 	if len(result) != 1 {
-		t.Errorf("lima.MergeDstOverSrc() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeDstOverSrcFunc() len = %d, want 1", len(result))
 	}
 
 	// When src element is not a map, dst element should be deep-copied
@@ -1195,10 +1195,10 @@ func TestMergeDstOverSrc_NoMatch(t *testing.T) {
 	srcByName := map[string]any{"b": map[string]any{testValue: 2}}
 	matched := make(map[string]bool)
 
-	result := lima.MergeDstOverSrc(dst, srcByName, matched)
+	result := lima.MergeDstOverSrcFunc(dst, srcByName, matched)
 
 	if len(result) != 1 {
-		t.Errorf("lima.MergeDstOverSrc() len = %d, want 1", len(result))
+		t.Errorf("lima.MergeDstOverSrcFunc() len = %d, want 1", len(result))
 	}
 
 	// Dst element with no src match should be deep-copied
@@ -1240,13 +1240,13 @@ func TestDocImages_WithImages(t *testing.T) {
 		},
 	}
 
-	imgs := lima.DocImages(doc)
+	imgs := lima.DocImagesFunc(doc)
 	if imgs == nil {
-		t.Fatal("lima.DocImages() returned nil, want images slice")
+		t.Fatal("lima.DocImagesFunc() returned nil, want images slice")
 	}
 
 	if len(imgs) != 1 {
-		t.Errorf("lima.DocImages() len = %d, want 1", len(imgs))
+		t.Errorf("lima.DocImagesFunc() len = %d, want 1", len(imgs))
 	}
 }
 
@@ -1258,9 +1258,9 @@ func TestDocImages_Absent(t *testing.T) {
 		testCPUsKey: 4,
 	}
 
-	imgs := lima.DocImages(doc)
+	imgs := lima.DocImagesFunc(doc)
 	if imgs != nil {
-		t.Errorf("lima.DocImages() = %v, want nil", imgs)
+		t.Errorf("lima.DocImagesFunc() = %v, want nil", imgs)
 	}
 }
 
@@ -1272,9 +1272,9 @@ func TestDocImages_WrongType(t *testing.T) {
 		"images": "not a slice",
 	}
 
-	imgs := lima.DocImages(doc)
+	imgs := lima.DocImagesFunc(doc)
 	if imgs != nil {
-		t.Errorf("lima.DocImages() = %v, want nil", imgs)
+		t.Errorf("lima.DocImagesFunc() = %v, want nil", imgs)
 	}
 }
 
@@ -1475,9 +1475,9 @@ func TestIsZero_Int(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.IsZero(testCase.value)
+			got := lima.IsZeroFunc(testCase.value)
 			if got != testCase.want {
-				t.Errorf("lima.IsZero(%v) = %v, want %v", testCase.value, got, testCase.want)
+				t.Errorf("lima.IsZeroFunc(%v) = %v, want %v", testCase.value, got, testCase.want)
 			}
 		})
 	}
@@ -1487,12 +1487,12 @@ func TestIsZero_String(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZero("") {
-		t.Error("lima.IsZero(\"\") = false, want true")
+	if !lima.IsZeroFunc("") {
+		t.Error("lima.IsZeroFunc(\"\") = false, want true")
 	}
 
-	if lima.IsZero(testHello) {
-		t.Error("lima.IsZero(\"hello\") = true, want false")
+	if lima.IsZeroFunc(testHello) {
+		t.Error("lima.IsZeroFunc(\"hello\") = true, want false")
 	}
 }
 
@@ -1500,12 +1500,12 @@ func TestIsZero_Bool(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZero(false) {
-		t.Error("lima.IsZero(false) = false, want true")
+	if !lima.IsZeroFunc(false) {
+		t.Error("lima.IsZeroFunc(false) = false, want true")
 	}
 
-	if lima.IsZero(true) {
-		t.Error("lima.IsZero(true) = true, want false")
+	if lima.IsZeroFunc(true) {
+		t.Error("lima.IsZeroFunc(true) = true, want false")
 	}
 }
 
@@ -1513,12 +1513,12 @@ func TestIsZero_Map(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZero(map[string]any{}) {
-		t.Error("lima.IsZero(empty map) = false, want true")
+	if !lima.IsZeroFunc(map[string]any{}) {
+		t.Error("lima.IsZeroFunc(empty map) = false, want true")
 	}
 
-	if lima.IsZero(map[string]any{"key": testValue}) {
-		t.Error("lima.IsZero(non-empty map) = true, want false")
+	if lima.IsZeroFunc(map[string]any{"key": testValue}) {
+		t.Error("lima.IsZeroFunc(non-empty map) = true, want false")
 	}
 }
 
@@ -1526,12 +1526,12 @@ func TestIsZero_Slice(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZero([]any{}) {
-		t.Error("lima.IsZero(empty slice) = false, want true")
+	if !lima.IsZeroFunc([]any{}) {
+		t.Error("lima.IsZeroFunc(empty slice) = false, want true")
 	}
 
-	if lima.IsZero([]any{1, 2}) {
-		t.Error("lima.IsZero(non-empty slice) = true, want false")
+	if lima.IsZeroFunc([]any{1, 2}) {
+		t.Error("lima.IsZeroFunc(non-empty slice) = true, want false")
 	}
 }
 
@@ -1539,8 +1539,8 @@ func TestIsZero_Nil(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZero(nil) {
-		t.Error("lima.IsZero(nil) = false, want true")
+	if !lima.IsZeroFunc(nil) {
+		t.Error("lima.IsZeroFunc(nil) = false, want true")
 	}
 }
 
@@ -1560,28 +1560,28 @@ func TestFilterZeroValues(t *testing.T) {
 		"nilVal":      nil,
 	}
 
-	result := lima.FilterZeroValues(input)
+	result := lima.FilterZeroValuesFunc(input)
 
 	if len(result) != 3 {
-		t.Errorf("lima.FilterZeroValues() len = %d, want 3", len(result))
+		t.Errorf("lima.FilterZeroValuesFunc() len = %d, want 3", len(result))
 	}
 
 	for key, expected := range map[string]any{testNameKey: "test", "count": 4, "tags": []any{"a", "b"}} {
 		val, ok := result[key]
 		if !ok {
-			t.Errorf("lima.FilterZeroValues() missing key %q", key)
+			t.Errorf("lima.FilterZeroValuesFunc() missing key %q", key)
 
 			continue
 		}
 
 		if !equalAny(val, expected) {
-			t.Errorf("lima.FilterZeroValues(%q) = %v, want %v", key, val, expected)
+			t.Errorf("lima.FilterZeroValuesFunc(%q) = %v, want %v", key, val, expected)
 		}
 	}
 
 	for _, skip := range []string{testCPUsKey, testMemoryKey, "protected", "emptyMap", "emptySlice", "nilVal"} {
 		if _, ok := result[skip]; ok {
-			t.Errorf("lima.FilterZeroValues() should have filtered %q", skip)
+			t.Errorf("lima.FilterZeroValuesFunc() should have filtered %q", skip)
 		}
 	}
 }
@@ -2098,7 +2098,7 @@ func TestParseSizeToGiB(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ParseSizeToGiB(tc.input)
+			got := lima.ParseSizeToGiBFunc(tc.input)
 			if got != tc.want {
 				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
 			}
@@ -2123,7 +2123,7 @@ func TestParseSizeToGiB_precisionRejection(t *testing.T) {
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ParseSizeToGiB(tc.input)
+			got := lima.ParseSizeToGiBFunc(tc.input)
 			if got != tc.want {
 				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
 			}
@@ -2202,7 +2202,7 @@ func TestHasImages(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.HasImages(tc.doc)
+			got := lima.HasImagesFunc(tc.doc)
 			if got != tc.want {
 				t.Errorf("HasImages() = %v, want %v", got, tc.want)
 			}
@@ -2317,7 +2317,7 @@ func TestParseSizeToGiB_caseInsensitive(t *testing.T) {
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ParseSizeToGiB(tc.input)
+			got := lima.ParseSizeToGiBFunc(tc.input)
 			if got != tc.want {
 				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
 			}

@@ -497,7 +497,7 @@ func TestAccParseSizeToGiB(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		got := lima.ParseSizeToGiB(tc.input)
+		got := lima.ParseSizeToGiBFunc(tc.input)
 		if got != tc.want {
 			t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
 		}
@@ -525,7 +525,7 @@ func TestAccMergeMaps(t *testing.T) {
 		"mounts": []any{map[string]any{"name": "dst", "dir": "/dst"}},
 	}
 
-	merged := lima.MergeMaps(dst, src)
+	merged := lima.MergeMapsFunc(dst, src)
 
 	if merged["cpus"] != 4 {
 		t.Errorf("MergeMaps cpus = %v, want 4", merged["cpus"])
@@ -560,7 +560,7 @@ func TestAccMergeSlice(t *testing.T) {
 		map[string]any{"name": "c", "value": 3},
 	}
 
-	merged := lima.MergeSlice(dst, src)
+	merged := lima.MergeSliceFunc(dst, src)
 	if len(merged) != 3 {
 		t.Errorf("MergeSlice() length = %d, want 3", len(merged))
 	}
@@ -588,7 +588,7 @@ func TestAccMergeDstOverSrc(t *testing.T) {
 	srcByName := map[string]any{"cpus": map[string]any{"value": 4}, "disk": map[string]any{"value": "50GiB"}}
 	matched := map[string]bool{"cpus": true}
 
-	merged := lima.MergeDstOverSrc(dst, srcByName, matched)
+	merged := lima.MergeDstOverSrcFunc(dst, srcByName, matched)
 
 	if len(merged) != 2 {
 		t.Errorf("MergeDstOverSrc length = %d, want 2", len(merged))
@@ -608,7 +608,7 @@ func TestAccBuildSrcByName(t *testing.T) {
 		map[string]any{"name": "disk2", "size": 2048},
 	}
 
-	srcByName, matched := lima.BuildSrcByName(slice)
+	srcByName, matched := lima.BuildSrcByNameFunc(slice)
 	if len(srcByName) != 2 {
 		t.Fatalf("BuildSrcByName() length = %d, want 2", len(srcByName))
 	}
@@ -667,7 +667,7 @@ func TestAccTemplateExists(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	if lima.TemplateExists("/nonexistent/template.yaml") {
+	if lima.TemplateExistsFunc("/nonexistent/template.yaml") {
 		t.Error("TemplateExists('/nonexistent/template.yaml') = true, want false")
 	}
 }
@@ -714,21 +714,21 @@ func TestAccHasImages(t *testing.T) {
 			},
 		},
 	}
-	if !lima.HasImages(withImages) {
+	if !lima.HasImagesFunc(withImages) {
 		t.Error("HasImages(withImages) = false, want true")
 	}
 
 	withoutImages := map[string]any{
 		"cpus": 2,
 	}
-	if lima.HasImages(withoutImages) {
+	if lima.HasImagesFunc(withoutImages) {
 		t.Error("HasImages(withoutImages) = true, want false")
 	}
 
 	emptyImages := map[string]any{
 		"images": []any{},
 	}
-	if lima.HasImages(emptyImages) {
+	if lima.HasImagesFunc(emptyImages) {
 		t.Error("HasImages(empty slice) = true, want false")
 	}
 }
@@ -741,7 +741,7 @@ func TestAccConfiguresAnything(t *testing.T) {
 	t.Parallel()
 
 	empty := make(map[string]any)
-	if lima.ConfiguresAnything(empty) {
+	if lima.ConfiguresAnythingFunc(empty) {
 		t.Error("ConfiguresAnything(empty) = true, want false")
 	}
 
@@ -754,7 +754,7 @@ func TestAccConfiguresAnything(t *testing.T) {
 			},
 		},
 	}
-	if !lima.ConfiguresAnything(withImages) {
+	if !lima.ConfiguresAnythingFunc(withImages) {
 		t.Error("ConfiguresAnything(withImages) = false, want true")
 	}
 }
@@ -775,7 +775,7 @@ func TestAccFilterZeroValues(t *testing.T) {
 		"zero_slice": []any{},
 	}
 
-	filtered := lima.FilterZeroValues(m)
+	filtered := lima.FilterZeroValuesFunc(m)
 
 	if _, ok := filtered["empty_str"]; ok {
 		t.Error("FilterZeroValues() kept empty_str")
@@ -797,19 +797,19 @@ func TestAccIsZero(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	if !lima.IsZero(nil) {
+	if !lima.IsZeroFunc(nil) {
 		t.Error("IsZero(nil) = false, want true")
 	}
 
-	if !lima.IsZero("") {
+	if !lima.IsZeroFunc("") {
 		t.Error("IsZero(\"\") = false, want true")
 	}
 
-	if !lima.IsZero(0) {
+	if !lima.IsZeroFunc(0) {
 		t.Error("IsZero(0) = false, want true")
 	}
 
-	if lima.IsZero("hello") {
+	if lima.IsZeroFunc("hello") {
 		t.Error("IsZero(\"hello\") = true, want false")
 	}
 }
@@ -823,14 +823,14 @@ func TestAccNormalizeValue(t *testing.T) {
 
 	m := map[string]any{"key": "value"}
 
-	result := lima.NormalizeValue(m)
+	result := lima.NormalizeValueFunc(m)
 	if result == nil {
 		t.Error("NormalizeValue(map) returned nil")
 	}
 
 	s := []any{1, 2, 3}
 
-	result = lima.NormalizeValue(s)
+	result = lima.NormalizeValueFunc(s)
 	if result == nil {
 		t.Error("NormalizeValue(slice) returned nil")
 	}
@@ -846,7 +846,7 @@ func TestAccHashDocument(t *testing.T) {
 	doc := []byte(`cpus: 2
 memory: 4GiB`)
 
-	hash := lima.HashDocument(doc)
+	hash := lima.HashDocumentFunc(doc)
 	if hash == "" {
 		t.Error("HashDocument() returned empty hash")
 	}
@@ -912,7 +912,7 @@ func TestAccBuildFlags(t *testing.T) {
 		NetworkMode: lima.NetworkVZ,
 	}
 
-	flags := lima.BuildFlags(cfg)
+	flags := lima.BuildFlagsFunc(cfg)
 
 	flagStr := string(flags[0])
 	if !containsSubstring(flagStr, "--arch") {
@@ -1204,7 +1204,7 @@ func TestAccDiskSentinelErrors(t *testing.T) {
 		t.Fatal("CreateDisk(duplicate) expected error, got nil")
 	}
 
-	if !lima.IsDiskExists(err) && !containsSubstring(err.Error(), "already exists") {
+	if !lima.IsDiskExistsFunc(err) && !containsSubstring(err.Error(), "already exists") {
 		t.Logf("CreateDisk(duplicate) error = %v (expected IsDiskExists)", err)
 	}
 
@@ -1214,7 +1214,7 @@ func TestAccDiskSentinelErrors(t *testing.T) {
 		t.Fatal("ResizeDisk(shrink) expected error, got nil")
 	}
 
-	if !lima.IsDiskShrink(err) && !containsSubstring(err.Error(), "shrinking") {
+	if !lima.IsDiskShrinkFunc(err) && !containsSubstring(err.Error(), "shrinking") {
 		t.Logf("ResizeDisk(shrink) error = %v (expected IsDiskShrink)", err)
 	}
 }
@@ -1235,7 +1235,7 @@ func TestAccNetworkSentinelError(t *testing.T) {
 		t.Fatal("CreateNetwork(reserved) expected error, got nil")
 	}
 
-	if !lima.IsNetworkReserved(err) && !containsSubstring(err.Error(), "conflicts with a lima default network") {
+	if !lima.IsNetworkReservedFunc(err) && !containsSubstring(err.Error(), "conflicts with a lima default network") {
 		t.Logf("CreateNetwork(reserved) error = %v (expected IsNetworkReserved)", err)
 	}
 }
@@ -1672,12 +1672,12 @@ func TestAccSortedMap(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	empty := lima.SortedMap(map[string]string{})
+	empty := lima.SortedMapFunc(map[string]string{})
 	if empty != nil {
 		t.Errorf("SortedMap(empty) = %v, want nil", empty)
 	}
 
-	populated := lima.SortedMap(map[string]string{
+	populated := lima.SortedMapFunc(map[string]string{
 		"ZEBRA":  "z",
 		"ALPHA":  "a",
 		"MIDDLE": "m",
@@ -1707,7 +1707,7 @@ func TestAccRedactArgs(t *testing.T) {
 		"--key=mykey",
 	}
 
-	redacted := lima.RedactArgs(args)
+	redacted := lima.RedactArgsFunc(args)
 
 	for _, arg := range redacted {
 		if containsSubstring(arg, "secret123") || containsSubstring(arg, "supersecret") || containsSubstring(arg, "mykey") {
@@ -1723,15 +1723,15 @@ func TestAccRedactEnvValue(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	if !lima.RedactEnvValue("TOKEN") {
+	if !lima.RedactEnvValueFunc("TOKEN") {
 		t.Error("RedactEnvValue('TOKEN') = false, want true")
 	}
 
-	if !lima.RedactEnvValue("PASSWORD") {
+	if !lima.RedactEnvValueFunc("PASSWORD") {
 		t.Error("RedactEnvValue('PASSWORD') = false, want true")
 	}
 
-	if lima.RedactEnvValue("NORMAL_VAR") {
+	if lima.RedactEnvValueFunc("NORMAL_VAR") {
 		t.Error("RedactEnvValue('NORMAL_VAR') = true, want false")
 	}
 }
@@ -1937,7 +1937,7 @@ func TestAccTimeoutError(t *testing.T) {
 	start := time.Now()
 	timeout := 100 * time.Millisecond
 
-	err := lima.TimeoutError(timeout, "last state", start)
+	err := lima.TimeoutErrorFunc(timeout, "last state", start)
 	if err == nil {
 		t.Fatal("TimeoutError() expected error, got nil")
 	}
@@ -1985,7 +1985,7 @@ func TestAccValidateSocketPath(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	longName := "tf-lima-" + string(make([]byte, 200))
 
-	err := lima.ValidateSocketPath(longName, home)
+	err := lima.ValidateSocketPathFunc(longName, home)
 	if err == nil {
 		t.Fatal("ValidateSocketPath() expected error for long name, got nil")
 	}
@@ -1998,7 +1998,7 @@ func TestAccUnsupportedLimactlVersionError(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	err := lima.UnsupportedLimactlVersionError("1.0.0", "2.0.0")
+	err := lima.UnsupportedLimactlVersionErr("1.0.0", "2.0.0")
 	if err == nil {
 		t.Fatal("UnsupportedLimactlVersionError() expected error, got nil")
 	}
@@ -2016,7 +2016,7 @@ func TestAccHasCommandErrorReason(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	err := lima.BuildCommandError(
+	err := lima.BuildCommandErrorFunc(
 		context.Background(),
 		"limactl",
 		[]string{"version"},
@@ -2025,7 +2025,7 @@ func TestAccHasCommandErrorReason(t *testing.T) {
 		errors.New("exit status 1"),
 	)
 
-	if !lima.HasCommandErrorReason(err, "protected") {
+	if !lima.HasCommandErrorReasonFunc(err, "protected") {
 		t.Error("HasCommandErrorReason(err, 'protected') = false, want true")
 	}
 }
@@ -2042,7 +2042,7 @@ time="2026-07-27T07:54:15+02:00" level=info msg="Retrying"
 plain line without format
 `
 
-	lines := lima.SanitizeStderrLines(stderr)
+	lines := lima.SanitizeStderrLinesFunc(stderr)
 	if len(lines) == 0 {
 		t.Error("SanitizeStderrLines() returned empty lines")
 	}
@@ -2057,14 +2057,14 @@ func TestAccUnquoteMessage(t *testing.T) {
 
 	quoted := `"hello world"`
 
-	decoded := lima.UnquoteMessage(quoted)
+	decoded := lima.UnquoteMessageFunc(quoted)
 	if decoded != "hello world" {
 		t.Errorf("UnquoteMessage(%q) = %q, want 'hello world'", quoted, decoded)
 	}
 
 	unquoted := `plain message`
 
-	decoded = lima.UnquoteMessage(unquoted)
+	decoded = lima.UnquoteMessageFunc(unquoted)
 	if decoded != unquoted {
 		t.Errorf("UnquoteMessage(%q) = %q, want %q", unquoted, decoded, unquoted)
 	}
@@ -2077,7 +2077,7 @@ func TestAccCommandError(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	err := lima.BuildCommandError(
+	err := lima.BuildCommandErrorFunc(
 		context.Background(),
 		"limactl",
 		[]string{"version"},
@@ -2099,7 +2099,7 @@ func TestAccCommandErrorMessage(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	err := lima.BuildCommandError(
+	err := lima.BuildCommandErrorFunc(
 		context.Background(),
 		"limactl",
 		[]string{"version"},

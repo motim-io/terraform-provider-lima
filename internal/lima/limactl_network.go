@@ -12,7 +12,7 @@ import (
 // interface are omitted from the command line.
 func (l Controller) CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
 	bridgeAddress, iface string) error {
-	cmdArgs := []string{"network", DefaultSubCommandCreate, DefaultTtyFalseFlag, name}
+	cmdArgs := []string{"network", defaultSubCommandCreate, defaultTtyFalseFlag, name}
 	if mode != "" {
 		cmdArgs = append(cmdArgs, "--mode="+string(mode))
 	}
@@ -32,7 +32,7 @@ func (l Controller) CreateNetwork(ctx context.Context, name string, mode Network
 
 // DeleteNetwork runs `Limactl network delete`.
 func (l Controller) DeleteNetwork(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "network", "delete", "--force", DefaultTtyFalseFlag, name)
+	_, err := l.Run(ctx, "network", "delete", "--force", defaultTtyFalseFlag, name)
 
 	return err
 }
@@ -95,10 +95,10 @@ type Network struct {
 }
 
 // IsNetworkReserved reports whether err indicates a reserved network name.
-func IsNetworkReserved(err error) bool {
+func isNetworkReserved(err error) bool {
 	if errors.Is(err, ErrNetworkReserved) {
 		return true
 	}
 
-	return HasCommandErrorReason(err, "conflicts with a lima default network")
+	return hasCommandErrorReason(err, "conflicts with a lima default network")
 }

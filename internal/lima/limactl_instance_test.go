@@ -144,7 +144,7 @@ func TestIsInstanceProtected(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.IsInstanceProtected(testCase.err)
+			got := lima.IsInstanceProtectedFunc(testCase.err)
 			if got != testCase.want {
 				t.Errorf("IsInstanceProtected() = %v, want %v", got, testCase.want)
 			}
@@ -1063,7 +1063,7 @@ func runVerifyTemplate(t *testing.T, configBytes json.RawMessage, tmpl lima.Temp
 	inst := newTestInstance(configBytes)
 	client := &mockTemplateClientWithTemplate{tmpl: tmpl}
 
-	result, err := lima.VerifyTemplate(t.Context(), client, "ubuntu", inst)
+	result, err := lima.VerifyTemplateFunc(t.Context(), client, "ubuntu", inst)
 	if err != nil {
 		t.Fatalf("VerifyTemplate() error = %v", err)
 	}
@@ -1097,7 +1097,7 @@ func TestVerifyTemplate_InvalidConfig(t *testing.T) {
 	inst := newTestInstance([]byte(`not valid json {`))
 	client := &mockTemplateClient{}
 
-	_, err := lima.VerifyTemplate(t.Context(), client, "ubuntu", inst)
+	_, err := lima.VerifyTemplateFunc(t.Context(), client, "ubuntu", inst)
 	if err == nil {
 		t.Fatal("VerifyTemplate() expected error for invalid config JSON, got nil")
 	}
@@ -1124,7 +1124,7 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 
 	client := &mockTemplateClientError{}
 
-	_, err := lima.VerifyTemplate(t.Context(), client, "ubuntu", inst)
+	_, err := lima.VerifyTemplateFunc(t.Context(), client, "ubuntu", inst)
 	if err == nil {
 		t.Fatal("VerifyTemplate() expected error for template resolve failure, got nil")
 	}

@@ -55,17 +55,17 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 
 		err := yaml.Unmarshal(resolved.YAML, &doc)
 		if err == nil {
-			if !ConfiguresAnything(doc) {
+			if !configuresAnything(doc) {
 				return ErrEmptyConfig
 			}
 
-			if !HasImages(doc) {
+			if !hasImages(doc) {
 				return ErrInstanceRequiresImages
 			}
 		}
 	}
 
-	cmdArgs := []string{DefaultSubCommandCreate, DefaultTtyFalseFlag, "--name=" + name}
+	cmdArgs := []string{defaultSubCommandCreate, defaultTtyFalseFlag, "--name=" + name}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.RequiredFlags...)
@@ -83,12 +83,12 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 }
 
 // IsInstanceProtected reports whether err indicates a protected instance.
-func IsInstanceProtected(err error) bool {
+func isInstanceProtected(err error) bool {
 	if errors.Is(err, ErrInstanceProtected) {
 		return true
 	}
 
-	return HasCommandErrorReason(err, "protected")
+	return hasCommandErrorReason(err, "protected")
 }
 
 // StartInstance runs `Limactl start`.
@@ -108,7 +108,7 @@ func (l Controller) StopInstance(ctx context.Context, name string) error {
 
 // EditInstance runs `Limactl edit` with the given resolved config.
 func (l Controller) EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
-	cmdArgs := []string{"edit", DefaultTtyFalseFlag}
+	cmdArgs := []string{"edit", defaultTtyFalseFlag}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.RequiredFlags...)
@@ -123,7 +123,7 @@ func (l Controller) EditInstance(ctx context.Context, name string, resolved *Res
 
 // DeleteInstance runs `Limactl delete`.
 func (l Controller) DeleteInstance(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "delete", "--force", DefaultTtyFalseFlag, name)
+	_, err := l.Run(ctx, "delete", "--force", defaultTtyFalseFlag, name)
 
 	return err
 }
@@ -151,7 +151,7 @@ func (l Controller) RenameInstance(ctx context.Context, oldName, newName string)
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit config.
 func (l Controller) CloneInstance(ctx context.Context, from, name string, resolved *ResolvedConfig) error {
-	cmdArgs := []string{DefaultSubCommandClone, DefaultTtyFalseFlag, from, name}
+	cmdArgs := []string{defaultSubCommandClone, defaultTtyFalseFlag, from, name}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.OverrideFlags...)
@@ -308,7 +308,7 @@ type TemplateMatch int
 // comparing their disk image locations. A match is never proof (templates that
 // share a base image cannot be distinguished), but a mismatch is definite
 // evidence that the instance did not come from the claimed template.
-func VerifyTemplate(ctx context.Context, client TemplateClient, ref string, inst Instance) (TemplateMatch, error) {
+func verifyTemplate(ctx context.Context, client TemplateClient, ref string, inst Instance) (TemplateMatch, error) {
 	var config InstanceConfigView
 
 	configErr := json.Unmarshal(inst.Config, &config)

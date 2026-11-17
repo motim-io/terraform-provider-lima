@@ -58,21 +58,21 @@ func NewService(controller *Controller, configRouter *ConfigRouter,
 // without exposing Controller to external packages.
 func NewDefaultService() *Service {
 	optsPoller := PollerOptions{
-		Timeout:      DefaultPollTimeout,
-		MaxRetries:   DefaultPollMaxRetries,
-		InitialDelay: DefaultPollInitialDelay,
-		MaxDelay:     DefaultPollMaxDelay,
+		Timeout:      defaultPollTimeout,
+		MaxRetries:   defaultPollMaxRetries,
+		InitialDelay: defaultPollInitialDelay,
+		MaxDelay:     defaultPollMaxDelay,
 	}
 	poller := NewPoller(optsPoller)
 
 	versionFactory := abi.GoVersion{}
-	minVer, _ := versionFactory.Parse(MinLimactlVersion)
-	maxVer, _ := versionFactory.Parse(MaxTestedLimactlVersion)
+	minVer, _ := versionFactory.Parse(minLimactlVersion)
+	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
 
 	optsController := ControllerOptions{
-		Path:          DefaultLimactlBinary,
-		Home:          DefaultLimaHome,
-		WaitDelay:     LimactlWaitDelay,
+		Path:          defaultLimactlBinary,
+		Home:          defaultLimaHome,
+		WaitDelay:     limactlWaitDelay,
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,
 		VersionParser: versionFactory,
@@ -82,13 +82,13 @@ func NewDefaultService() *Service {
 	optsConfigRouter := ConfigRouterOptions{
 		Controller: controller,
 		YAML:       abi.GoYAML{},
-		Indent:     DefaultYAMLIndent,
+		Indent:     defaultYAMLIndent,
 	}
 
 	configRouter, _ := NewConfigRouter(optsConfigRouter)
 
 	optsKeyedLock := KeyedLockOptions{
-		DefaultSharedSetupKey: DefaultSharedSetupKey,
+		DefaultSharedSetupKey: defaultSharedSetupKey,
 	}
 
 	keyedLock := NewKeyedLock()
@@ -105,8 +105,8 @@ func NewDefaultService() *Service {
 		configRouter,
 		keyedLock,
 		poller,
-		DefaultServiceTimeout,
-		DefaultStartInstanceTimeout,
+		defaultServiceTimeout,
+		defaultStartInstanceTimeout,
 		opts,
 	)
 }
@@ -397,7 +397,7 @@ func (s *Service) Version(ctx context.Context) (string, error) {
 
 // VerifyTemplate checks whether an instance plausibly came from a template.
 func (s *Service) VerifyTemplate(ctx context.Context, ref string, inst Instance) (TemplateMatch, error) {
-	return VerifyTemplate(ctx, s.Controller, ref, inst)
+	return verifyTemplate(ctx, s.Controller, ref, inst)
 }
 
 // ResolveTemplate expands a template reference into its effective configuration.
@@ -481,13 +481,13 @@ func (s *Service) waitForAbsence(ctx context.Context, name string) error {
 		_, listErr := s.Controller.ListInstance(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrInstanceNotFound) {
-				return true, StatusAbsent, nil
+				return true, statusAbsent, nil
 			}
 
 			return false, "", fmt.Errorf("list instance %q: %w", name, listErr)
 		}
 
-		return false, StatusPresent, nil
+		return false, statusPresent, nil
 	})
 }
 
@@ -497,13 +497,13 @@ func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
 		_, listErr := s.Controller.ListDisk(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrDiskNotFound) {
-				return true, StatusAbsent, nil
+				return true, statusAbsent, nil
 			}
 
 			return false, "", fmt.Errorf("list disk %q: %w", name, listErr)
 		}
 
-		return false, StatusPresent, nil
+		return false, statusPresent, nil
 	})
 }
 
@@ -513,13 +513,13 @@ func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
 		_, listErr := s.Controller.ListDisk(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrDiskNotFound) {
-				return false, StatusAbsent, nil
+				return false, statusAbsent, nil
 			}
 
 			return false, "", fmt.Errorf("list disk %q: %w", name, listErr)
 		}
 
-		return true, StatusPresent, nil
+		return true, statusPresent, nil
 	})
 }
 
@@ -529,13 +529,13 @@ func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error 
 		_, listErr := s.Controller.ListNetwork(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrNetworkNotFound) {
-				return true, StatusAbsent, nil
+				return true, statusAbsent, nil
 			}
 
 			return false, "", fmt.Errorf("list network %q: %w", name, listErr)
 		}
 
-		return false, StatusPresent, nil
+		return false, statusPresent, nil
 	})
 }
 

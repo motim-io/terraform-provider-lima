@@ -89,7 +89,7 @@ func TestParseVersionOutput(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := lima.ParseVersionOutput(abi.GoVersion{}, testCase.input)
+			_, err := lima.ParseVersionOutputFunc(abi.GoVersion{}, testCase.input)
 			if (err != nil) != testCase.wantErr {
 				t.Errorf("ParseVersionOutput() error = %v, wantErr %v", err, testCase.wantErr)
 			}
@@ -101,7 +101,7 @@ func TestParseVersionOutput_WrongType(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := lima.ParseVersionOutput(wrongVersionFactory{}, "limactl version 2.2.1")
+	_, err := lima.ParseVersionOutputFunc(wrongVersionFactory{}, "limactl version 2.2.1")
 	if err == nil {
 		t.Fatal("ParseVersionOutput() expected error for wrong type, got nil")
 	}
@@ -156,7 +156,7 @@ func TestVerifyBinarySafe(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			resolvedPath, err := lima.VerifyBinarySafe(testCase.path)
+			resolvedPath, err := lima.VerifyBinarySafeFunc(testCase.path)
 			if !testCase.wantErr {
 				if err != nil {
 					t.Errorf("VerifyBinarySafe() unexpected error = %v", err)
@@ -201,7 +201,7 @@ func TestVerifyBinarySafe_WorldWritableSymlink(t *testing.T) {
 		t.Fatalf("failed to chmod symlink: %v", chmodErr)
 	}
 
-	_, err := lima.VerifyBinarySafe(symlink)
+	_, err := lima.VerifyBinarySafeFunc(symlink)
 	if err == nil {
 		t.Fatal("VerifyBinarySafe() expected error for world-writable symlink, got nil")
 	}
@@ -232,7 +232,7 @@ func TestVerifyBinarySafe_SymlinkRelativeTarget(t *testing.T) {
 		t.Fatalf("failed to create relative symlink: %v", symErr)
 	}
 
-	resolved, err := lima.VerifyBinarySafe(symlink)
+	resolved, err := lima.VerifyBinarySafeFunc(symlink)
 	if err != nil {
 		t.Fatalf("VerifyBinarySafe() error = %v", err)
 	}
@@ -412,7 +412,7 @@ func TestRedactArgs(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.RedactArgs(testCase.input)
+			got := lima.RedactArgsFunc(testCase.input)
 			if len(got) != len(testCase.want) {
 				t.Errorf("RedactArgs() length = %d, want %d\ngot:  %v\nwant: %v", len(got), len(testCase.want), got, testCase.want)
 
@@ -476,7 +476,7 @@ func TestValidateSocketPath(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := lima.ValidateSocketPath(testCase.instanceName, testCase.home)
+			err := lima.ValidateSocketPathFunc(testCase.instanceName, testCase.home)
 			if (err != nil) != testCase.wantErr {
 				t.Errorf("ValidateSocketPath() error = %v, wantErr %v", err, testCase.wantErr)
 			}
@@ -530,7 +530,7 @@ func errorTests() []struct {
 	}{
 		{
 			name: "ErrUnsupportedLimactlVersion",
-			err:  lima.UnsupportedLimactlVersionError("1.0.0", "2.2.1"),
+			err:  lima.UnsupportedLimactlVersionErr("1.0.0", "2.2.1"),
 			want: "unsupported Limactl version",
 		},
 		{
@@ -696,7 +696,7 @@ func TestRedactEnvValue(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.RedactEnvValue(testCase.key)
+			got := lima.RedactEnvValueFunc(testCase.key)
 			if got != testCase.want {
 				t.Errorf("RedactEnvValue(%q) = %v, want %v", testCase.key, got, testCase.want)
 			}
@@ -787,7 +787,7 @@ func TestControllerRunVersion(t *testing.T) {
 	}
 
 	// Verify output can be parsed and matches expected version.
-	ver, err := lima.ParseVersionOutput(abi.GoVersion{}, out)
+	ver, err := lima.ParseVersionOutputFunc(abi.GoVersion{}, out)
 	if err != nil {
 		t.Fatalf("ParseVersionOutput(%q) error = %v", out, err)
 	}
@@ -1297,7 +1297,7 @@ func TestBuildCommandError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	err := lima.BuildCommandError(
+	err := lima.BuildCommandErrorFunc(
 		t.Context(),
 		"limactl",
 		[]string{testSubCommandCreate, "vm"},
@@ -1321,7 +1321,7 @@ func TestBuildCommandError_ContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := lima.BuildCommandError(ctx, "limactl", []string{testSubCommandCreate}, "", "", nil)
+	err := lima.BuildCommandErrorFunc(ctx, "limactl", []string{testSubCommandCreate}, "", "", nil)
 	if err == nil {
 		t.Fatal("BuildCommandError() expected context error, got nil")
 	}
@@ -1349,7 +1349,7 @@ time="2026-07-27T07:54:14+02:00" level=trace msg="trace message"
 1.23 GiB / 4.00 GiB [====>-----] 30.00%
 raw line without format`
 
-	lines := lima.SanitizeStderrLines(input)
+	lines := lima.SanitizeStderrLinesFunc(input)
 
 	if len(lines) != 4 {
 		t.Errorf("SanitizeStderrLines() returned %d lines, want 4", len(lines))
@@ -1385,7 +1385,7 @@ func TestUnquoteMessage(t *testing.T) {
 	}
 
 	for _, testCase := range tests {
-		got := lima.UnquoteMessage(testCase.input)
+		got := lima.UnquoteMessageFunc(testCase.input)
 
 		if got != testCase.want {
 			t.Errorf("UnquoteMessage(%q) = %q, want %q", testCase.input, got, testCase.want)
@@ -1401,7 +1401,7 @@ func TestDecodeFallback(t *testing.T) {
 
 	input := `"hello\nworld`
 
-	result := lima.DecodeFallback(input)
+	result := lima.DecodeFallbackFunc(input)
 
 	if result == "" {
 		t.Error("DecodeFallback() returned empty string")
@@ -1423,11 +1423,11 @@ func TestHasCommandErrorReason(t *testing.T) {
 		Cause:    nil,
 	}
 
-	if !lima.HasCommandErrorReason(cmdErr, "already exists") {
+	if !lima.HasCommandErrorReasonFunc(cmdErr, "already exists") {
 		t.Error("HasCommandErrorReason() should return true for matching reason")
 	}
 
-	if lima.HasCommandErrorReason(cmdErr, "not found") {
+	if lima.HasCommandErrorReasonFunc(cmdErr, "not found") {
 		t.Error("HasCommandErrorReason() should return false for non-matching reason")
 	}
 }
@@ -1444,7 +1444,7 @@ func TestSortedMap(t *testing.T) {
 		"m": "2",
 	}
 
-	result := lima.SortedMap(input)
+	result := lima.SortedMapFunc(input)
 
 	if len(result) != 3 {
 		t.Fatalf("SortedMap() returned %d keys, want 3", len(result))
@@ -1608,7 +1608,7 @@ func TestResolveSymlink(t *testing.T) {
 	t.Parallel()
 
 	// Test with non-existent path (Readlink error)
-	_, err := lima.ResolveSymlink("/nonexistent/symlink/path")
+	_, err := lima.ResolveSymlinkFunc("/nonexistent/symlink/path")
 	if err == nil {
 		t.Fatal("ResolveSymlink() expected error for non-existent path, got nil")
 	}
@@ -1646,7 +1646,7 @@ func TestVerifyBinarySafe_SymlinkTargetDeleted(t *testing.T) {
 		t.Fatalf("failed to delete target: %v", deleteErr)
 	}
 
-	_, err := lima.VerifyBinarySafe(symlink)
+	_, err := lima.VerifyBinarySafeFunc(symlink)
 	if err == nil {
 		t.Fatal("VerifyBinarySafe() expected error for deleted symlink target, got nil")
 	}
@@ -1666,7 +1666,7 @@ func TestSanitizeStderrLines_ProgressNoise(t *testing.T) {
 0.50 GiB / 4.00 GiB [===>--------] 12.50%
 raw line`
 
-	lines := lima.SanitizeStderrLines(input)
+	lines := lima.SanitizeStderrLinesFunc(input)
 
 	if len(lines) != 1 {
 		t.Errorf("SanitizeStderrLines() returned %d lines, want 1 (progress lines should be filtered)", len(lines))
@@ -1683,7 +1683,7 @@ func TestSanitizeStderrLines_ProgressNoiseWithCarriageReturn(t *testing.T) {
 
 	input := "downloading...\r\nnormal line"
 
-	lines := lima.SanitizeStderrLines(input)
+	lines := lima.SanitizeStderrLinesFunc(input)
 
 	if len(lines) != 1 {
 		t.Errorf("SanitizeStderrLines() returned %d lines, want 1 (carriage return line should be filtered)", len(lines))
@@ -1703,7 +1703,7 @@ func TestUnquoteMessage_TruncatedQuote(t *testing.T) {
 	// Truncated quote forces DecodeFallback branch
 	input := `"hello`
 
-	result := lima.UnquoteMessage(input)
+	result := lima.UnquoteMessageFunc(input)
 
 	if result != testHello {
 		t.Errorf("UnquoteMessage(%q) = %q, want %q", input, result, testHello)
@@ -1767,7 +1767,7 @@ func TestDecodeFallback_Escapes(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.DecodeFallback(testCase.input)
+			got := lima.DecodeFallbackFunc(testCase.input)
 			if got != testCase.want {
 				t.Errorf("DecodeFallback(%q) = %q, want %q", testCase.input, got, testCase.want)
 			}
@@ -1876,7 +1876,7 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 	}
 
 	// Test with ~ in home path - should expand to actual home dir
-	err = lima.ValidateSocketPath(testInstanceName, "~/some/lima/home")
+	err = lima.ValidateSocketPathFunc(testInstanceName, "~/some/lima/home")
 
 	// The expanded path would be: homeDir + "/some/lima/home" + ...
 	// which should be well under 104 chars, so no error expected
@@ -1888,7 +1888,7 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 	// Use a long instance name with ~ expansion to trigger the path-too-long branch
 	longName := "this-is-a-very-long-instance-name-that-exceeds-reasonable-limits-and-should-fail-validation"
 
-	err = lima.ValidateSocketPath(longName, "~/")
+	err = lima.ValidateSocketPathFunc(longName, "~/")
 	if err == nil {
 		t.Error("ValidateSocketPath(~ expansion with long name) expected error, got nil")
 	}
@@ -1911,7 +1911,7 @@ func TestValidateSocketPath_EqualToLimit(t *testing.T) {
 	longHome := "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z"
 	longName := "this-is-a-very-long-instance-name-that-exceeds" // 48 chars
 
-	err := lima.ValidateSocketPath(longName, longHome)
+	err := lima.ValidateSocketPathFunc(longName, longHome)
 
 	total := len(longHome) + 1 + len(longName) + 1 + len(lima.DefaultSSHSockSuffix) + lima.DefaultSSHSockRandomLen
 
@@ -1934,7 +1934,7 @@ func TestSortedMap_Nil(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := lima.SortedMap(nil)
+	result := lima.SortedMapFunc(nil)
 
 	if result != nil {
 		t.Errorf("SortedMap(nil) = %v, want nil", result)
@@ -1945,7 +1945,7 @@ func TestSortedMap_Empty(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	result := lima.SortedMap(map[string]string{})
+	result := lima.SortedMapFunc(map[string]string{})
 
 	if result != nil {
 		t.Errorf("SortedMap(empty) = %v, want nil", result)

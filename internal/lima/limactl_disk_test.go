@@ -364,7 +364,7 @@ func TestIsDiskExists(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	testIsFunc(t, lima.IsDiskExists, lima.ErrDiskExists, "disk already exists")
+	testIsFunc(t, lima.IsDiskExistsFunc, lima.ErrDiskExists, "disk already exists")
 }
 
 // ── IsDiskInUse ──────────────────────────────────────────────────────────────
@@ -373,7 +373,7 @@ func TestIsDiskInUse(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	testIsFunc(t, lima.IsDiskInUse, lima.ErrDiskInUse, "disk is in use")
+	testIsFunc(t, lima.IsDiskInUseFunc, lima.ErrDiskInUse, "disk is in use")
 }
 
 // ── IsDiskShrink ─────────────────────────────────────────────────────────────
@@ -382,7 +382,7 @@ func TestIsDiskShrink(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	testIsFunc(t, lima.IsDiskShrink, lima.ErrDiskShrink, "shrinking not supported")
+	testIsFunc(t, lima.IsDiskShrinkFunc, lima.ErrDiskShrink, "shrinking not supported")
 }
 
 // ── Disk.InUse ───────────────────────────────────────────────────────────────

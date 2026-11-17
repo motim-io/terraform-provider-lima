@@ -291,7 +291,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	err = svc.DeleteInstance(t.Context(), instanceName)
 	if err == nil {
 		t.Error("DeleteInstance should fail on protected instance")
-	} else if !lima.IsInstanceProtected(err) {
+	} else if !lima.IsInstanceProtectedFunc(err) {
 		t.Errorf("DeleteInstance error should be InstanceProtected, got: %v", err)
 	}
 

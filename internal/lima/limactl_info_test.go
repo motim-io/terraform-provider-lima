@@ -53,7 +53,7 @@ func TestParseHostInfo(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := lima.ParseHostInfo(strings.NewReader(testCase.input))
+			_, err := lima.ParseHostInfoFunc(strings.NewReader(testCase.input))
 			if (err != nil) != testCase.wantErr {
 				t.Errorf("ParseHostInfo() error = %v, wantErr %v", err, testCase.wantErr)
 			}

@@ -13,7 +13,7 @@ import (
 // the CLI default (qcow2).
 func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error {
 	args := []string{
-		"disk", DefaultSubCommandCreate, DefaultTtyFalseFlag,
+		"disk", defaultSubCommandCreate, defaultTtyFalseFlag,
 		name, "--size=" + strconv.FormatInt(sizeBytes, 10),
 	}
 
@@ -29,21 +29,21 @@ func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64
 // ResizeDisk runs `Limactl disk resize`. The CLI refuses to shrink a disk and
 // to resize a disk attached to a running instance.
 func (l Controller) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
-	_, err := l.Run(ctx, "disk", "resize", DefaultTtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
+	_, err := l.Run(ctx, "disk", "resize", defaultTtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
 
 	return err
 }
 
 // DeleteDisk runs `Limactl disk delete`.
 func (l Controller) DeleteDisk(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "disk", "delete", "--force", DefaultTtyFalseFlag, name)
+	_, err := l.Run(ctx, "disk", "delete", "--force", defaultTtyFalseFlag, name)
 
 	return err
 }
 
 // ImportDisk runs `Limactl disk import <name> <path>`.
 func (l Controller) ImportDisk(ctx context.Context, name, path string) error {
-	_, err := l.Run(ctx, "disk", "import", DefaultTtyFalseFlag, name, path)
+	_, err := l.Run(ctx, "disk", "import", defaultTtyFalseFlag, name, path)
 
 	return err
 }
@@ -96,30 +96,30 @@ func (l Controller) ListDisk(ctx context.Context, name string) (Disk, error) {
 }
 
 // IsDiskExists reports whether err indicates a disk name collision.
-func IsDiskExists(err error) bool {
+func isDiskExists(err error) bool {
 	if errors.Is(err, ErrDiskExists) {
 		return true
 	}
 
-	return HasCommandErrorReason(err, "already exists")
+	return hasCommandErrorReason(err, "already exists")
 }
 
 // IsDiskInUse reports whether err indicates a disk held by a running instance.
-func IsDiskInUse(err error) bool {
+func isDiskInUse(err error) bool {
 	if errors.Is(err, ErrDiskInUse) {
 		return true
 	}
 
-	return HasCommandErrorReason(err, "in use")
+	return hasCommandErrorReason(err, "in use")
 }
 
 // IsDiskShrink reports whether err is Lima refusing to shrink a disk.
-func IsDiskShrink(err error) bool {
+func isDiskShrink(err error) bool {
 	if errors.Is(err, ErrDiskShrink) {
 		return true
 	}
 
-	return HasCommandErrorReason(err, "shrinking")
+	return hasCommandErrorReason(err, "shrinking")
 }
 
 // InUse reports whether a running instance currently holds the disk.

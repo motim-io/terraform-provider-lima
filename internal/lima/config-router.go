@@ -187,9 +187,9 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 	return &ResolvedConfig{
 		YAML:          out,
-		RequiredFlags: BuildFlags(cfg),
-		OverrideFlags: BuildOverrideFlags(cfg),
-		Hash:          HashDocument(out),
+		RequiredFlags: buildFlags(cfg),
+		OverrideFlags: buildOverrideFlags(cfg),
+		Hash:          hashDocument(out),
 	}, nil
 }
 
@@ -219,7 +219,7 @@ func (router *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig)
 			return nil, err
 		}
 
-		doc = MergeMaps(doc, overlay)
+		doc = mergeMaps(doc, overlay)
 	}
 
 	if doc == nil {
@@ -251,13 +251,13 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 		return fmt.Errorf("encoding typed attributes: %w", err)
 	}
 
-	*doc = MergeMaps(*doc, typedTree)
+	*doc = mergeMaps(*doc, typedTree)
 
 	return nil
 }
 
-// BuildFlags produces CLI flags that limactl needs but are not represented in YAML.
-func BuildFlags(cfg InstanceConfig) []string {
+// buildFlags produces CLI flags that limactl needs but are not represented in YAML.
+func buildFlags(cfg InstanceConfig) []string {
 	var flags []string
 
 	if cfg.Protected {
@@ -278,7 +278,7 @@ func BuildFlags(cfg InstanceConfig) []string {
 // Delegates to helpers.ParseSize + helpers.GiBFlagValue for correct float32
 // precision checking — sizes that would lose precision in Lima's 32-bit float
 // flags are rejected to prevent permanent drift on resize.
-func ParseSizeToGiB(size string) string {
+func parseSizeToGiB(size string) string {
 	// Uppercase the input so the case-insensitive helpers.ParseSize matches
 	// all IEC/decimal suffix variations in a single path.
 	upper := strings.ToUpper(size)
@@ -308,7 +308,7 @@ func ParseSizeToGiB(size string) string {
 // BuildOverrideFlags produces CLI flags for limactl clone/create that override
 // the base config. These are used when cloning an instance and wanting to
 // change CPUs, memory, disk, etc. without writing a full YAML config.
-func BuildOverrideFlags(cfg InstanceConfig) []string {
+func buildOverrideFlags(cfg InstanceConfig) []string {
 	var flags []string
 
 	if cfg.Arch != "" {
@@ -320,11 +320,11 @@ func BuildOverrideFlags(cfg InstanceConfig) []string {
 	}
 
 	if cfg.Disk != "" {
-		flags = append(flags, "--disk="+ParseSizeToGiB(cfg.Disk))
+		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
 	}
 
 	if cfg.Memory != "" {
-		flags = append(flags, "--memory="+ParseSizeToGiB(cfg.Memory))
+		flags = append(flags, "--memory="+parseSizeToGiB(cfg.Memory))
 	}
 
 	if cfg.MountType != "" {
@@ -367,7 +367,7 @@ func (router *ConfigRouter) ParseMapping(src, field string) (map[string]any, err
 		return map[string]any{}, nil
 	}
 
-	m, ok := NormalizeValue(parsed).(map[string]any)
+	m, ok := normalizeValue(parsed).(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("%s: %w", field, ErrYAMLNotMapping)
 	}
@@ -395,23 +395,23 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 		return nil, fmt.Errorf("unmarshal typed config: %w", err)
 	}
 
-	decodedMap, ok := NormalizeValue(decoded).(map[string]any)
+	decodedMap, ok := normalizeValue(decoded).(map[string]any)
 	if !ok {
 		// coverage: NormalizeValue always returns map[string]any for YAML-decoded
 		// objects. This branch is unreachable with standard YAML decoding.
 		return map[string]any{}, nil
 	}
 
-	return FilterZeroValues(decodedMap), nil
+	return filterZeroValues(decodedMap), nil
 }
 
 // FilterZeroValues removes entries whose value is the zero value for its type.
 // This ensures typed overlays only touch fields the user explicitly set.
-func FilterZeroValues(m map[string]any) map[string]any {
+func filterZeroValues(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 
 	for key, value := range m {
-		if !IsZero(value) {
+		if !isZero(value) {
 			out[key] = value
 		}
 	}
@@ -422,7 +422,7 @@ func FilterZeroValues(m map[string]any) map[string]any {
 // IsZero reports whether a value is the zero value for its type.
 // Uses reflect to avoid cyclomatic complexity from switch-case.
 // Maps and slices: empty (len == 0) counts as zero.
-func IsZero(value any) bool {
+func isZero(value any) bool {
 	if value == nil {
 		return true
 	}
@@ -443,26 +443,26 @@ func IsZero(value any) bool {
 // map[string]any, recursively, so merging and marshalling have one shape to
 // handle. Scalars are returned untouched: no int is coerced to string and no
 // string to bool.
-func NormalizeValue(value any) any {
+func normalizeValue(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for key, val := range typed {
-			out[key] = NormalizeValue(val)
+			out[key] = normalizeValue(val)
 		}
 
 		return out
 	case map[any]any:
 		out := make(map[string]any, len(typed))
 		for key, val := range typed {
-			out[fmt.Sprint(key)] = NormalizeValue(val)
+			out[fmt.Sprint(key)] = normalizeValue(val)
 		}
 
 		return out
 	case []any:
 		out := make([]any, len(typed))
 		for idx, val := range typed {
-			out[idx] = NormalizeValue(val)
+			out[idx] = normalizeValue(val)
 		}
 
 		return out
@@ -480,10 +480,10 @@ func NormalizeValue(value any) any {
 // field the source sequence replaces the destination (no identity exists for a
 // meaningful merge). An explicit null removes the key, which is the only way to
 // unset something a template set.
-func MergeMaps(dst, src map[string]any) map[string]any {
+func mergeMaps(dst, src map[string]any) map[string]any {
 	out := make(map[string]any, len(dst)+len(src))
 	for key, value := range dst {
-		out[key] = DeepCopy(value)
+		out[key] = deepCopy(value)
 	}
 
 	for key, value := range src {
@@ -495,7 +495,7 @@ func MergeMaps(dst, src map[string]any) map[string]any {
 
 		existing, ok := out[key]
 		if !ok {
-			out[key] = DeepCopy(value)
+			out[key] = deepCopy(value)
 
 			continue
 		}
@@ -504,7 +504,7 @@ func MergeMaps(dst, src map[string]any) map[string]any {
 
 		srcMap, srcIsMap := value.(map[string]any)
 		if existingIsMap && srcIsMap {
-			out[key] = MergeMaps(existingMap, srcMap)
+			out[key] = mergeMaps(existingMap, srcMap)
 
 			continue
 		}
@@ -513,12 +513,12 @@ func MergeMaps(dst, src map[string]any) map[string]any {
 
 		srcSlice, srcIsSlice := value.([]any)
 		if existingIsSlice && srcIsSlice {
-			out[key] = MergeSlice(existingSlice, srcSlice)
+			out[key] = mergeSlice(existingSlice, srcSlice)
 
 			continue
 		}
 
-		out[key] = DeepCopy(value)
+		out[key] = deepCopy(value)
 	}
 
 	return out
@@ -530,7 +530,7 @@ func MergeMaps(dst, src map[string]any) map[string]any {
 // Elements present in both slices (matched by name) are deep-merged. Elements
 // present in only one slice are preserved. When any source element has no "name"
 // field the source replaces the destination entirely (no identity for merging).
-func MergeSlice(dst, src []any) []any {
+func mergeSlice(dst, src []any) []any {
 	// Check if any source element lacks a "name" field.
 	// If so, src replaces dst (fallback — no identity for merging).
 	for _, elem := range src {
@@ -540,9 +540,9 @@ func MergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			copied, assertionOk := DeepCopy(src).([]any)
+			copied, assertionOk := deepCopy(src).([]any)
 			if !assertionOk {
-				// coverage: DeepCopy([]any) always returns []any — unreachable branch.
+				// coverage: deepCopy([]any) always returns []any — unreachable branch.
 				return src
 			}
 
@@ -551,18 +551,18 @@ func MergeSlice(dst, src []any) []any {
 	}
 
 	// Build a map of source elements by name.
-	srcByName, orderedNames := BuildSrcByName(src)
+	srcByName, orderedNames := buildSrcByName(src)
 
 	// Track which src names have been matched.
 	matched := make(map[string]bool)
 
 	// Iterate over dst elements in order and merge.
-	result := MergeDstOverSrc(dst, srcByName, matched)
+	result := mergeDstOverSrc(dst, srcByName, matched)
 
 	// Append any unmatched src elements.
 	for _, name := range orderedNames {
 		if !matched[name] {
-			result = append(result, DeepCopy(srcByName[name]))
+			result = append(result, deepCopy(srcByName[name]))
 		}
 	}
 
@@ -570,13 +570,13 @@ func MergeSlice(dst, src []any) []any {
 }
 
 // MergeDstOverSrc iterates over dst elements, merging each with its src counterpart.
-func MergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]bool) []any {
+func mergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]bool) []any {
 	out := make([]any, 0, len(dst))
 
 	for _, elem := range dst {
 		elemMap, isMap := elem.(map[string]any)
 		if !isMap {
-			out = append(out, DeepCopy(elem))
+			out = append(out, deepCopy(elem))
 
 			continue
 		}
@@ -587,15 +587,15 @@ func MergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]boo
 
 			srcMap, ok := srcElem.(map[string]any)
 			if !ok {
-				out = append(out, DeepCopy(elem))
+				out = append(out, deepCopy(elem))
 
 				continue
 			}
 
-			merged := MergeMaps(elemMap, srcMap)
+			merged := mergeMaps(elemMap, srcMap)
 			out = append(out, merged)
 		} else {
-			out = append(out, DeepCopy(elem))
+			out = append(out, deepCopy(elem))
 		}
 	}
 
@@ -603,7 +603,7 @@ func MergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]boo
 }
 
 // BuildSrcByName builds a name-indexed map from a slice and preserves insertion order.
-func BuildSrcByName(src []any) (map[string]any, []string) {
+func buildSrcByName(src []any) (map[string]any, []string) {
 	srcByName := make(map[string]any)
 
 	var orderedNames []string
@@ -627,7 +627,7 @@ func BuildSrcByName(src []any) (map[string]any, []string) {
 
 // HasImages reports whether a rendered document contains at least one image entry
 // with all required fields: location, arch, and digest.
-func HasImages(doc map[string]any) bool {
+func hasImages(doc map[string]any) bool {
 	images, ok := doc["images"]
 	if !ok {
 		return false
@@ -663,7 +663,7 @@ func HasImages(doc map[string]any) bool {
 }
 
 // ConfiguresAnything reports whether a rendered document sets anything at all.
-func ConfiguresAnything(doc map[string]any) bool {
+func configuresAnything(doc map[string]any) bool {
 	for _, value := range doc {
 		if value != nil {
 			return true
@@ -674,19 +674,19 @@ func ConfiguresAnything(doc map[string]any) bool {
 }
 
 // DeepCopy creates a deep copy of a YAML tree.
-func DeepCopy(input any) any {
+func deepCopy(input any) any {
 	switch typed := input.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for key, val := range typed {
-			out[key] = DeepCopy(val)
+			out[key] = deepCopy(val)
 		}
 
 		return out
 	case []any:
 		out := make([]any, len(typed))
 		for idx, val := range typed {
-			out[idx] = DeepCopy(val)
+			out[idx] = deepCopy(val)
 		}
 
 		return out
@@ -728,7 +728,7 @@ func (router *ConfigRouter) ToOrdered(value any) any {
 }
 
 // DocImages returns the images slice from the doc, or nil if absent.
-func DocImages(doc map[string]any) []any {
+func docImages(doc map[string]any) []any {
 	if value, ok := doc["images"]; ok {
 		if imgs, ok := value.([]any); ok {
 			return imgs
@@ -739,7 +739,7 @@ func DocImages(doc map[string]any) []any {
 }
 
 // HashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
-func HashDocument(doc []byte) string {
+func hashDocument(doc []byte) string {
 	hash := sha256.Sum256(doc)
 
 	return "sha256:" + hex.EncodeToString(hash[:])
@@ -773,7 +773,7 @@ func (router *ConfigRouter) resolveTemplate(ctx context.Context, ref string) (ma
 
 // resolveLocalTemplate reads a local template file.
 func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, error) {
-	if !TemplateExists(path) {
+	if !templateExists(path) {
 		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
 	}
 
@@ -800,7 +800,7 @@ func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string)
 
 	for _, img := range tmpl.Images {
 		if img.Location != "" {
-			doc["images"] = append(DocImages(doc), map[string]any{
+			doc["images"] = append(docImages(doc), map[string]any{
 				"location": img.Location,
 				"arch":     img.Arch,
 				"digest":   img.Digest,
@@ -812,7 +812,7 @@ func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string)
 }
 
 // TemplateExists checks if a template file or directory exists.
-func TemplateExists(path string) bool {
+func templateExists(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil {
 		return false

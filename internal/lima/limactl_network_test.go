@@ -338,7 +338,7 @@ func TestIsNetworkReserved(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.IsNetworkReserved(testCase.err)
+			got := lima.IsNetworkReservedFunc(testCase.err)
 			if got != testCase.want {
 				t.Errorf("IsNetworkReserved() = %v, want %v", got, testCase.want)
 			}

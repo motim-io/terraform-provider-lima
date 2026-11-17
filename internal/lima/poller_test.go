@@ -197,7 +197,7 @@ func TestPollLoop_ContextCancelledDuringDelay(t *testing.T) {
 		cancel()
 	}()
 
-	_, err := lima.PollLoop(ctx, func(_ context.Context) (bool, string, error) {
+	_, err := lima.PollLoopFunc(ctx, func(_ context.Context) (bool, string, error) {
 		return false, testPollWaiting, nil
 	}, lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -220,7 +220,7 @@ func TestPollLoop_DelayFires(t *testing.T) {
 
 	callCount := 0
 
-	_, err := lima.PollLoop(t.Context(), func(_ context.Context) (bool, string, error) {
+	_, err := lima.PollLoopFunc(t.Context(), func(_ context.Context) (bool, string, error) {
 		callCount++
 		if callCount >= 2 {
 			return true, testPollReady, nil
@@ -242,7 +242,7 @@ func TestPollLoop_InvalidRetries(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := lima.PollLoop(t.Context(), func(_ context.Context) (bool, string, error) {
+	_, err := lima.PollLoopFunc(t.Context(), func(_ context.Context) (bool, string, error) {
 		return true, testPollReady, nil
 	}, lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -480,9 +480,9 @@ func TestExponentialDelay(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ExponentialDelay(testCase.delay, testCase.initial, testCase.ceiling)
+			got := lima.ExponentialDelayFunc(testCase.delay, testCase.initial, testCase.ceiling)
 			if got != testCase.expected {
-				t.Errorf("lima.ExponentialDelay() = %v, want %v", got, testCase.expected)
+				t.Errorf("lima.ExponentialDelayFunc() = %v, want %v", got, testCase.expected)
 			}
 		})
 	}

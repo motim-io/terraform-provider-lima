@@ -21,8 +21,8 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
-// UnsupportedLimactlVersionError returns a version mismatch error.
-func UnsupportedLimactlVersionError(installed, minimum string) error {
+// unsupportedLimactlVersionError returns a version mismatch error.
+func unsupportedLimactlVersionError(installed, minimum string) error {
 	return fmt.Errorf("%w: %q (need at least %q)", ErrUnsupportedLimactlVersion, installed, minimum)
 }
 
@@ -84,14 +84,14 @@ func (l Controller) RunWithStdin(ctx context.Context, args []string, stdin io.Re
 		}
 	}
 
-	resolvedPath, err := VerifyBinarySafe(path)
+	resolvedPath, err := verifyBinarySafe(path)
 	if err != nil {
 		return "", err
 	}
 
 	var stdout, stderr bytes.Buffer
 
-	//nolint:gosec // resolvedPath is validated by VerifyBinarySafe (symlink resolved, regular file, not world-writable)
+	//nolint:gosec // resolvedPath is validated by verifyBinarySafe (symlink resolved, regular file, not world-writable)
 	cmd := exec.CommandContext(ctx, resolvedPath, args...)
 
 	var env []string
@@ -99,7 +99,7 @@ func (l Controller) RunWithStdin(ctx context.Context, args []string, stdin io.Re
 		env = append(env, "LIMA_HOME="+l.Home)
 	}
 
-	env = append(env, SortedMap(l.Environment)...)
+	env = append(env, sortedMap(l.Environment)...)
 
 	if len(env) > 0 {
 		cmd.Env = append(cmd.Env, env...)
@@ -115,7 +115,7 @@ func (l Controller) RunWithStdin(ctx context.Context, args []string, stdin io.Re
 
 	runErr := cmd.Run()
 	if runErr != nil {
-		return stdout.String(), BuildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
+		return stdout.String(), buildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
 	}
 
 	return stdout.String(), nil
@@ -133,14 +133,14 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 		}
 	}
 
-	resolvedPath, err := VerifyBinarySafe(path)
+	resolvedPath, err := verifyBinarySafe(path)
 	if err != nil {
 		return "", err
 	}
 
 	var stdout, stderr bytes.Buffer
 
-	//nolint:gosec // resolvedPath is validated by VerifyBinarySafe (symlink resolved, regular file, not world-writable)
+	//nolint:gosec // resolvedPath is validated by verifyBinarySafe (symlink resolved, regular file, not world-writable)
 	cmd := exec.CommandContext(ctx, resolvedPath, args...)
 
 	var env []string
@@ -148,7 +148,7 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 		env = append(env, "LIMA_HOME="+l.Home)
 	}
 
-	env = append(env, SortedMap(l.Environment)...)
+	env = append(env, sortedMap(l.Environment)...)
 
 	if len(env) > 0 {
 		cmd.Env = append(cmd.Env, env...)
@@ -165,7 +165,7 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 
 	runErr := cmd.Run()
 	if runErr != nil {
-		return stdout.String(), BuildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
+		return stdout.String(), buildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
 	}
 
 	return stdout.String(), nil
@@ -178,7 +178,7 @@ func (l Controller) Version(ctx context.Context) (abi.GoVersion, error) {
 		return abi.GoVersion{}, err
 	}
 
-	return ParseVersionOutput(l.VersionParser, out)
+	return parseVersionOutput(l.VersionParser, out)
 }
 
 // CheckVersion validates the installed Limactl version against min and max tested constraints.
@@ -190,7 +190,7 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 	}
 
 	if installedVersion.LessThan(l.MinVersion) {
-		return "", UnsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion.Original())
+		return "", unsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion.Original())
 	}
 
 	if installedVersion.GreaterThan(l.MaxVersion) {
@@ -205,8 +205,8 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// ParseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
-func ParseVersionOutput(factory interfaces.VersionFactory, out string) (abi.GoVersion, error) {
+// parseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
+func parseVersionOutput(factory interfaces.VersionFactory, out string) (abi.GoVersion, error) {
 	fields := strings.Fields(strings.TrimSpace(out))
 	if len(fields) < 3 || !strings.EqualFold(fields[0], "limactl") || !strings.EqualFold(fields[1], "version") {
 		return abi.GoVersion{}, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
@@ -225,8 +225,8 @@ func ParseVersionOutput(factory interfaces.VersionFactory, out string) (abi.GoVe
 	return gv, nil
 }
 
-// ResolveSymlink follows a symlink and returns the absolute path of its target.
-func ResolveSymlink(path string) (string, error) {
+// resolveSymlink follows a symlink and returns the absolute path of its target.
+func resolveSymlink(path string) (string, error) {
 	target, err := os.Readlink(path)
 	if err != nil {
 		// coverage: os.Readlink on a valid symlink path never fails on macOS/Linux.
@@ -248,11 +248,11 @@ func ResolveSymlink(path string) (string, error) {
 	return resolved, nil
 }
 
-// VerifyBinarySafe checks that the given binary path is safe to execute:
+// verifyBinarySafe checks that the given binary path is safe to execute:
 // the file must exist, be a regular file, and not be world-writable.
 // If the path is a symlink, it resolves it and validates the target.
 // Returns the resolved path on success.
-func VerifyBinarySafe(path string) (string, error) {
+func verifyBinarySafe(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return "", fmt.Errorf("limactl binary %q not found: %w", path, err)
@@ -265,7 +265,7 @@ func VerifyBinarySafe(path string) (string, error) {
 			return path, ErrWorldWritableBinary
 		}
 
-		resolved, err := ResolveSymlink(path)
+		resolved, err := resolveSymlink(path)
 		if err != nil {
 			return "", err
 		}
@@ -287,11 +287,11 @@ func VerifyBinarySafe(path string) (string, error) {
 	return path, nil
 }
 
-// BuildCommandError creates a structured CommandError from a Lima command failure.
+// buildCommandError creates a structured CommandError from a Lima command failure.
 //
 // If the context was cancelled/timed out, the context error is returned
 // directly so callers can distinguish Lima failures from deadline exceeded.
-func BuildCommandError(ctx context.Context, binary string, args []string, stdout, stderr string, runErr error) error {
+func buildCommandError(ctx context.Context, binary string, args []string, stdout, stderr string, runErr error) error {
 	// Surface context cancellation directly.
 	ctxErr := ctx.Err()
 	if ctxErr != nil {
@@ -304,9 +304,9 @@ func BuildCommandError(ctx context.Context, binary string, args []string, stdout
 		exitCode = ee.ExitCode()
 	}
 
-	return &CommandError{
+	return &commandError{
 		Binary:   binary,
-		Args:     RedactArgs(args),
+		Args:     redactArgs(args),
 		ExitCode: exitCode,
 		Stdout:   stdout,
 		Stderr:   stderr,
@@ -322,13 +322,13 @@ func BuildCommandError(ctx context.Context, binary string, args []string, stdout
 // it must survive extraction intact.
 var logrusLine = regexp.MustCompile(`^time="[^"]*"\s+level=(\w+)\s+msg=(.*)$`)
 
-// LogLine is one parsed line of Lima's stderr output.
-type LogLine struct {
+// logLine is one parsed line of Lima's stderr output.
+type logLine struct {
 	Level   string
 	Message string
 }
 
-func (l LogLine) String() string {
+func (l logLine) String() string {
 	if l.Level == "" || l.Level == "info" {
 		return l.Message
 	}
@@ -336,11 +336,11 @@ func (l LogLine) String() string {
 	return l.Level + ": " + l.Message
 }
 
-// SanitizeStderrLines parses Lima stderr into structured lines, dropping
+// sanitizeStderrLines parses Lima stderr into structured lines, dropping
 // progress noise and decoding quoted messages. Lines that do not match Lima's
 // log format are passed through verbatim.
-func SanitizeStderrLines(stderr string) []LogLine {
-	var out []LogLine
+func sanitizeStderrLines(stderr string) []logLine {
+	var out []logLine
 
 	for raw := range strings.SplitSeq(stderr, "\n") {
 		line := strings.TrimRight(raw, "\r \t")
@@ -355,27 +355,27 @@ func SanitizeStderrLines(stderr string) []LogLine {
 				continue
 			}
 
-			out = append(out, LogLine{Level: "", Message: line})
+			out = append(out, logLine{Level: "", Message: line})
 
 			continue
 		}
 
 		level := match[1]
-		msg := UnquoteMessage(match[2])
+		msg := unquoteMessage(match[2])
 
 		if level == "debug" || level == "trace" {
 			continue
 		}
 
-		out = append(out, LogLine{Level: level, Message: msg})
+		out = append(out, logLine{Level: level, Message: msg})
 	}
 
 	return out
 }
 
-// UnquoteMessage decodes the Go-quoted msg= value. Lima escapes embedded
+// unquoteMessage decodes the Go-quoted msg= value. Lima escapes embedded
 // quotes, backticks are left as-is, and \n becomes a real newline.
-func UnquoteMessage(raw string) string {
+func unquoteMessage(raw string) string {
 	input := strings.TrimSpace(raw)
 	if len(input) < 2 || input[0] != '"' {
 		return input
@@ -387,12 +387,12 @@ func UnquoteMessage(raw string) string {
 		return strings.ReplaceAll(decoded, "\r", "")
 	}
 
-	return DecodeFallback(input)
+	return decodeFallback(input)
 }
 
-// DecodeFallback manually decodes a Go-quoted string up to the closing quote.
+// decodeFallback manually decodes a Go-quoted string up to the closing quote.
 // Used when strconv.Unquote fails (e.g., truncated log lines).
-func DecodeFallback(input string) string {
+func decodeFallback(input string) string {
 	var builder strings.Builder
 
 	for idx := 1; idx < len(input); idx++ {
@@ -430,11 +430,11 @@ func isProgressNoise(line string) bool {
 		strings.Contains(line, "[")
 }
 
-// CommandError describes a failed limactl invocation. It carries enough
+// commandError describes a failed limactl invocation. It carries enough
 // context to build an actionable diagnostic without leaking secrets: Args are
 // redacted at construction time and Stderr is sanitised of Lima's logrus
 // decoration.
-type CommandError struct {
+type commandError struct {
 	Binary   string
 	Args     []string
 	ExitCode int
@@ -443,7 +443,7 @@ type CommandError struct {
 	Cause    error
 }
 
-func (e *CommandError) Error() string {
+func (e *commandError) Error() string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "%s %s", e.Binary, strings.Join(e.Args, " "))
 
@@ -465,8 +465,8 @@ func (e *CommandError) Error() string {
 // Message returns the most useful single line Lima produced, with logrus
 // timestamps and level prefixes removed. Lima writes its fatal reason last, so
 // the final fatal/error line is preferred when present.
-func (e *CommandError) Message() string {
-	lines := SanitizeStderrLines(e.Stderr)
+func (e *commandError) Message() string {
+	lines := sanitizeStderrLines(e.Stderr)
 	if len(lines) == 0 {
 		return ""
 	}
@@ -482,13 +482,13 @@ func (e *CommandError) Message() string {
 
 // Details returns sanitised stderr suitable for embedding in a diagnostic,
 // capped so a runaway log cannot dominate the output.
-func (e *CommandError) Details() string {
-	const MaxCommandErrorDetailsLines = 20
+func (e *commandError) Details() string {
+	const maxCommandErrorDetailsLines = 20
 
-	lines := SanitizeStderrLines(e.Stderr)
+	lines := sanitizeStderrLines(e.Stderr)
 
-	if len(lines) > MaxCommandErrorDetailsLines {
-		lines = lines[len(lines)-MaxCommandErrorDetailsLines:]
+	if len(lines) > maxCommandErrorDetailsLines {
+		lines = lines[len(lines)-maxCommandErrorDetailsLines:]
 	}
 
 	out := make([]string, 0, len(lines))
@@ -500,12 +500,12 @@ func (e *CommandError) Details() string {
 }
 
 // Unwrap implements the error interface for CommandError.
-func (e *CommandError) Unwrap() error { return e.Cause }
+func (e *commandError) Unwrap() error { return e.Cause }
 
-// HasCommandErrorReason extracts the reason from a CommandError and checks
+// hasCommandErrorReason extracts the reason from a commandError and checks
 // whether it contains the given substring (case-insensitive).
-func HasCommandErrorReason(err error, reason string) bool {
-	var cmdErr *CommandError
+func hasCommandErrorReason(err error, reason string) bool {
+	var cmdErr *commandError
 	if !errors.As(err, &cmdErr) {
 		return false
 	}
@@ -524,8 +524,8 @@ func sensitiveKeyPatterns() []string {
 	}
 }
 
-// RedactEnvValue reports whether an environment key's value must be hidden.
-func RedactEnvValue(key string) bool {
+// redactEnvValue reports whether an environment key's value must be hidden.
+func redactEnvValue(key string) bool {
 	up := strings.ToUpper(key)
 	for _, pattern := range sensitiveKeyPatterns() {
 		if strings.Contains(up, pattern) {
@@ -536,15 +536,15 @@ func RedactEnvValue(key string) bool {
 	return false
 }
 
-// RedactArgs returns a loggable copy of an argument list.
+// redactArgs returns a loggable copy of an argument list.
 //
 // Any argument that looks like key=value with a sensitive key is masked.
-func RedactArgs(args []string) []string {
+func redactArgs(args []string) []string {
 	out := make([]string, len(args))
 	for idx, arg := range args {
 		k, _, ok := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if ok && RedactEnvValue(k) {
-			out[idx] = strings.SplitN(arg, "=", SensitiveArgSplitN)[0] + "=(redacted)"
+		if ok && redactEnvValue(k) {
+			out[idx] = strings.SplitN(arg, "=", sensitiveArgSplitN)[0] + "=(redacted)"
 
 			continue
 		}
@@ -555,9 +555,9 @@ func RedactArgs(args []string) []string {
 	return out
 }
 
-// SortedMap returns a sorted list of "key=value" strings from a map.
+// sortedMap returns a sorted list of "key=value" strings from a map.
 // This ensures deterministic environment variable ordering.
-func SortedMap(entries map[string]string) []string {
+func sortedMap(entries map[string]string) []string {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -577,12 +577,12 @@ func SortedMap(entries map[string]string) []string {
 	return result
 }
 
-// ValidateSocketPath checks that an instance name's SSH socket path will fit
+// validateSocketPath checks that an instance name's SSH socket path will fit
 // inside UNIX_PATH_MAX for the given LIMA_HOME.
 //
 // Lima only discovers this at create time and fails mid-apply; checking it up
 // front turns a confusing failure into an actionable plan-time error.
-func ValidateSocketPath(name, home string) error {
+func validateSocketPath(name, home string) error {
 	// Expand ~ to the real home directory if present.
 	if strings.HasPrefix(home, "~") {
 		expanded, err := os.UserHomeDir()
@@ -592,14 +592,14 @@ func ValidateSocketPath(name, home string) error {
 	}
 
 	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
-	// Counting characters: home + "/" + name + "/" + DefaultSSHSockSuffix + random(16)
-	total := len(home) + 1 + len(name) + 1 + len(DefaultSSHSockSuffix) + DefaultSSHSockRandomLen
-	if total >= DefaultUnixPathMax {
-		excess := total - DefaultUnixPathMax + 1
+	// Counting characters: home + "/" + name + "/" + defaultSSHSockSuffix + random(16)
+	total := len(home) + 1 + len(name) + 1 + len(defaultSSHSockSuffix) + defaultSSHSockRandomLen
+	if total >= defaultUnixPathMax {
+		excess := total - defaultUnixPathMax + 1
 
 		return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
 			"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
-			ErrSocketPathTooLong, name, home, total, DefaultUnixPathMax, excess)
+			ErrSocketPathTooLong, name, home, total, defaultUnixPathMax, excess)
 	}
 
 	return nil
