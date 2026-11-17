@@ -5,7 +5,7 @@ ADDRESS := registry.opentofu.org/$(HOSTNAME)/lima
 TARGET := $(shell go env GOOS)_$(shell go env GOARCH)
 INSTALL_DIR := $(HOME)/.local/share/opentofu/plugins/$(ADDRESS)/$(VERSION)/$(TARGET)
 
-.PHONY: build lint test_unit test cover_view install uninstall clean_lima clean_bin clean inspect_vm inspect_disk inspect_network inspect sweep clean_coverage
+.PHONY: build lint test_unit test cover_view install uninstall clean_lima clean_bin clean inspect_vm inspect_disk inspect_network inspect sweep clean_coverage clean_cache
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BINARY) .
