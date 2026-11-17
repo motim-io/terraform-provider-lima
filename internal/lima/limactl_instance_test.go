@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -25,14 +24,7 @@ func TestCreateInstance(t *testing.T) {
 		testSubCommandCreate: "instance created",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=2", "--memory=4"},
@@ -54,14 +46,7 @@ func TestCreateInstance_NoConfig(t *testing.T) {
 		testSubCommandCreate: "instance created",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.CreateInstance(t.Context(), "test-instance", nil)
 	if err == nil {
@@ -80,14 +65,7 @@ func TestCreateInstance_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=2"},
@@ -163,14 +141,7 @@ func TestStartInstance(t *testing.T) {
 		"start": "instance started",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.StartInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -189,14 +160,7 @@ func TestStopInstance(t *testing.T) {
 		"stop": "instance stopped",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.StopInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -215,14 +179,7 @@ func TestEditInstance(t *testing.T) {
 		"edit": "instance edited",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=4"},
@@ -244,14 +201,7 @@ func TestEditInstance_NoConfig(t *testing.T) {
 		"edit": "instance edited",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.EditInstance(t.Context(), "test-instance", nil)
 	if err != nil {
@@ -270,14 +220,7 @@ func TestDeleteInstance(t *testing.T) {
 		"delete": "instance deleted",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.DeleteInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -296,14 +239,7 @@ func TestEnableAutostart(t *testing.T) {
 		"autostart": "autostart enabled",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.EnableAutostart(t.Context(), "test-instance")
 	if err != nil {
@@ -322,14 +258,7 @@ func TestDisableAutostart(t *testing.T) {
 		"autostart": "autostart disabled",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.DisableAutostart(t.Context(), "test-instance")
 	if err != nil {
@@ -348,14 +277,7 @@ func TestRenameInstance(t *testing.T) {
 		"rename": "instance renamed",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.RenameInstance(t.Context(), "old-name", "new-name")
 	if err != nil {
@@ -374,14 +296,7 @@ func TestCloneInstance(t *testing.T) {
 		testSubCommandCreate: "instance cloned",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", nil)
 	if err != nil {
@@ -398,14 +313,7 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 		testSubCommandCreate: "instance cloned",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=8"},
@@ -429,14 +337,7 @@ func TestProtectInstance(t *testing.T) {
 		"protect": "instance protected",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.ProtectInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -455,14 +356,7 @@ func TestUnprotectInstance(t *testing.T) {
 		"unprotect": "instance unprotected",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.UnprotectInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -487,14 +381,7 @@ func TestListInstance(t *testing.T) {
 		testListJSONKey: instanceJSON,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	inst, err := client.ListInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -519,14 +406,7 @@ func TestListInstance_NotFound(t *testing.T) {
 		testListJSONKey: "",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListInstance(t.Context(), "nonexistent")
 	if err == nil {
@@ -547,14 +427,7 @@ func TestListInstance_InvalidJSON(t *testing.T) {
 		testListJSONKey: `not valid json {`,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListInstance(t.Context(), "test-instance")
 	if err == nil {
@@ -573,14 +446,7 @@ func TestListInstance_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListInstance(t.Context(), "test-instance")
 	if err == nil {
@@ -608,14 +474,7 @@ func TestListAllInstances(t *testing.T) {
 		testListJSONKey: instancesJSON,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
@@ -648,14 +507,7 @@ func TestListAllInstances_Empty(t *testing.T) {
 		testListJSONKey: "",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
@@ -676,14 +528,7 @@ func TestListAllInstances_InvalidJSON(t *testing.T) {
 		testListJSONKey: `not valid json {`,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListAllInstances(t.Context())
 	if err == nil {
@@ -706,14 +551,7 @@ func TestListAllInstances_EmptyLines(t *testing.T) {
 {"name":"b","status":"stopped"}` + "\n",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
@@ -738,14 +576,7 @@ func TestListAllInstances_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListAllInstances(t.Context())
 	if err == nil {
@@ -896,14 +727,7 @@ func TestResolveTemplate(t *testing.T) {
 		"template": yamlOutput,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	tmpl, err := client.ResolveTemplate(t.Context(), "ubuntu")
 	if err != nil {
@@ -932,14 +756,7 @@ func TestResolveTemplate_InvalidYAML(t *testing.T) {
 		"template": `not valid yaml: [`,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ResolveTemplate(t.Context(), "ubuntu")
 	if err == nil {
@@ -958,14 +775,7 @@ func TestResolveTemplate_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ResolveTemplate(t.Context(), "ubuntu")
 	if err == nil {

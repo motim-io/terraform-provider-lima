@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -21,14 +20,7 @@ func TestCreateNetwork(t *testing.T) {
 		testNetSubcommand: testNetOutputCreated,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateUserV2, "", "")
 	if err != nil {
@@ -45,14 +37,7 @@ func TestCreateNetwork_WithMode(t *testing.T) {
 		testNetSubcommand: testNetOutputCreated,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateShared, "", "")
 	if err != nil {
@@ -69,14 +54,7 @@ func TestCreateNetwork_WithBridge(t *testing.T) {
 		testNetSubcommand: testNetOutputCreated,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.CreateNetwork(t.Context(), "mynet", lima.NetworkModeCreateBridged, "192.168.1.1", "eth0")
 	if err != nil {
@@ -93,14 +71,7 @@ func TestCreateNetwork_Empty(t *testing.T) {
 		testNetSubcommand: testNetOutputCreated,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.CreateNetwork(t.Context(), "mynet", "", "", "")
 	if err != nil {
@@ -119,14 +90,7 @@ func TestDeleteNetwork(t *testing.T) {
 		testNetSubcommand: "network deleted",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	err := client.DeleteNetwork(t.Context(), "mynet")
 	if err != nil {
@@ -148,14 +112,7 @@ func TestListAllNetworks(t *testing.T) {
 		testNetListJSONKey: networkListJSON,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	networks, err := client.ListAllNetworks(t.Context())
 	if err != nil {
@@ -184,14 +141,7 @@ func TestListAllNetworks_Empty(t *testing.T) {
 		testNetListJSONKey: "",
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	networks, err := client.ListAllNetworks(t.Context())
 	if err != nil {
@@ -212,14 +162,7 @@ func TestListAllNetworks_InvalidJSON(t *testing.T) {
 		testNetListJSONKey: testInvalidJSON,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListAllNetworks(t.Context())
 	if err == nil {
@@ -245,14 +188,7 @@ func TestListNetwork(t *testing.T) {
 		testNetListJSONKey: networkListJSON,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	net, err := client.ListNetwork(t.Context(), "target-net")
 	if err != nil {
@@ -275,14 +211,7 @@ func TestListNetwork_NotFound(t *testing.T) {
 		testNetListJSONKey: networkListJSON,
 	})
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListNetwork(t.Context(), "nonexistent-net")
 	if err == nil {
@@ -355,14 +284,7 @@ func TestListAllNetworks_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListAllNetworks(t.Context())
 	if err == nil {
@@ -379,14 +301,7 @@ func TestListNetwork_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+	client := newTestController(t, tmpDir, fakeLimactl)
 
 	_, err := client.ListNetwork(t.Context(), "any-net")
 	if err == nil {

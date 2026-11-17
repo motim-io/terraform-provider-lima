@@ -2113,3 +2113,17 @@ type wrongVersion struct{}
 func (wrongVersion) LessThan(v interfaces.Version) bool    { return false }
 func (wrongVersion) GreaterThan(v interfaces.Version) bool { return false }
 func (wrongVersion) Original() string                      { return "0.0.0" }
+
+// newTestController creates a Controller configured for fake limactl tests.
+func newTestController(t *testing.T, tmpDir, fakeLimactl string) lima.Controller {
+	t.Helper()
+
+	return lima.Controller{
+		Path:       fakeLimactl,
+		Home:       tmpDir,
+		NamePrefix: testVMName,
+		WaitDelay:  30 * time.Second,
+		MinVersion: testParsedMinVersion(),
+		MaxVersion: testParsedMinVersion(),
+	}
+}
