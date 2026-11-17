@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 const gib = 1 << 30
 
-var sizePattern = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(KiB|MiB|GiB|TiB|PiB|EiB|KB|MB|GB|TB|PB|EB)$`)
+var sizePattern = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)?)\s*(KiB|MiB|GiB|TiB|PiB|EiB|KB|MB|GB|TB|PB|EB)$`)
 
 var errInvalidSizeFormat = errors.New("invalid size format, expected e.g. 50GiB")
 var errSizeOverflow = errors.New("size overflow")
@@ -39,9 +40,10 @@ func bytesForUnit(value float64, unit string) (int64, error) {
 }
 
 // isIECUnit returns true for binary (IEC) unit suffixes.
+// Matching is case-insensitive to accept variations like "KIB", "kib", "KiB".
 func isIECUnit(unit string) bool {
-	switch unit {
-	case "KiB", "MiB", "GiB", "TiB", "PiB", "EiB":
+	switch strings.ToUpper(unit) {
+	case "KIB", "MIB", "GIB", "TIB", "PIB", "EIB":
 		return true
 	}
 
@@ -52,18 +54,18 @@ func isIECUnit(unit string) bool {
 func iecBytes(value float64, unit string) (int64, error) {
 	var bytes int64
 
-	switch unit {
-	case "KiB":
+	switch strings.ToUpper(unit) {
+	case "KIB":
 		bytes = iecScaled(value, kib)
-	case "MiB":
+	case "MIB":
 		bytes = iecScaled(value, mib)
-	case "GiB":
+	case "GIB":
 		bytes = iecScaled(value, gib)
-	case "TiB":
+	case "TIB":
 		bytes = iecScaled(value, tib)
-	case "PiB":
+	case "PIB":
 		bytes = iecScaled(value, kib*mib)
-	case "EiB":
+	case "EIB":
 		bytes = iecScaled(value, gib*kib*kib)
 	}
 
@@ -183,7 +185,7 @@ func GiBFlagValue(bytes int64) (string, error) {
 		return "", fmt.Errorf("converting %s to GiB: %w", FormatSize(bytes), parseErr)
 	}
 
-	if int64(float64(float32(parsed))*gib) != bytes {
+	if float64(float32(parsed)) != parsed {
 		return "", fmt.Errorf(
 			"%s cannot be passed to Lima exactly: its --memory and --disk flags take GiB as a 32-bit float, "+
 				"and this value would be rounded. Use a size that is a whole number of MiB: %w",

@@ -2044,6 +2044,26 @@ func TestRunWithStdin_StdinContent(t *testing.T) {
 	}
 }
 
+func TestRunWithStdin_NonExistentBinary(t *testing.T) {
+	t.Parallel()
+
+	client := lima.Controller{
+		Path:       "nonexistent-binary-that-does-not-exist",
+		Home:       t.TempDir(),
+		NamePrefix: testVMName,
+		WaitDelay:  30 * time.Second,
+	}
+
+	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader(""))
+	if err == nil {
+		t.Fatal("RunWithStdin() expected error for non-existent binary, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "limactl binary not found in PATH") {
+		t.Errorf("RunWithStdin() error = %v, want error containing 'limactl binary not found in PATH'", err)
+	}
+}
+
 // wrongVersionFactory returns a non-GoVersion type that implements interfaces.Version.
 // This triggers the type assertion failure in ParseVersionOutput.
 type wrongVersionFactory struct{}

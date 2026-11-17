@@ -271,56 +271,23 @@ func BuildFlags(cfg InstanceConfig) []string {
 // precision checking — sizes that would lose precision in Lima's 32-bit float
 // flags are rejected to prevent permanent drift on resize.
 func ParseSizeToGiB(size string) string {
-	// Try parsing with unit suffix via helpers (case-sensitive, IEC units).
-	if bytes, err := helpers.ParseSize(size); err == nil && bytes > 0 {
+	// Uppercase the input so the case-insensitive helpers.ParseSize matches
+	// all IEC/decimal suffix variations in a single path.
+	upper := strings.ToUpper(size)
+
+	if bytes, err := helpers.ParseSize(upper); err == nil && bytes > 0 {
 		if gibStr, err := helpers.GiBFlagValue(bytes); err == nil {
 			return gibStr
 		}
+
 		// GiBFlagValue rejected due to float32 precision loss.
 		// Fall through to lenient formatting.
-	}
-
-	// Try case-insensitive matching for common suffixes.
-	lower := strings.ToLower(size)
-
-	var unit string
-
-	switch {
-	case strings.HasSuffix(lower, "gib"):
-		unit = "GiB"
-	case strings.HasSuffix(lower, "mib"):
-		unit = "MiB"
-	case strings.HasSuffix(lower, "kib"):
-		unit = "KiB"
-	}
-
-	if unit != "" {
-		numStr := strings.TrimSuffix(size, unit)
-		if _, err := fmt.Sscanf(numStr, "%f", new(float64)); err == nil {
-			// Parse with helpers for precision, fall back to lenient on rejection.
-			if bytes, parseErr := helpers.ParseSize(size); parseErr == nil && bytes > 0 {
-				if gibStr, flagErr := helpers.GiBFlagValue(bytes); flagErr == nil {
-					return gibStr
-				}
-			}
-			// Lenient fallback: format directly without precision check.
-			var value float64
-			fmt.Sscanf(numStr, "%f", &value) //nolint:errcheck // checked above
-
-			switch unit {
-			case "GiB":
-				return strconv.FormatFloat(value, 'f', -1, 32)
-			case "MiB":
-				return strconv.FormatFloat(value/1024, 'f', -1, 32)
-			case "KiB":
-				return strconv.FormatFloat(value/1048576, 'f', -1, 32)
-			}
-		}
 	}
 
 	// Try parsing as plain number (treat as GiB).
 	if _, err := fmt.Sscanf(size, "%f", new(float64)); err == nil {
 		var value float64
+
 		fmt.Sscanf(size, "%f", &value) //nolint:errcheck // checked above
 
 		return strconv.FormatFloat(value, 'f', -1, 32)
