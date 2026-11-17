@@ -2,9 +2,9 @@ package lima
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"strings"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // CreateNetwork runs `Limactl network create`. Empty mode, bridgeAddress and
@@ -45,22 +45,13 @@ func (l Controller) ListAllNetworks(ctx context.Context) ([]Network, error) {
 		return nil, err
 	}
 
-	var networks []Network
+	networks, err := helpers.ParseJSONLines[Network](out)
+	if err != nil {
+		return nil, fmt.Errorf("parse Limactl network list output: %w", err)
+	}
 
-	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-
-		var net Network
-
-		err := json.Unmarshal([]byte(line), &net)
-		if err != nil {
-			return nil, fmt.Errorf("parse Limactl network list output: %w: %s", err, line)
-		}
-
-		networks = append(networks, net)
+	if networks == nil {
+		return []Network{}, nil
 	}
 
 	return networks, nil

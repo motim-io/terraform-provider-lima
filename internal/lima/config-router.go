@@ -2,11 +2,8 @@ package lima
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -405,38 +402,17 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 	return filterZeroValues(decodedMap), nil
 }
 
-// FilterZeroValues removes entries whose value is the zero value for its type.
+// filterZeroValues removes entries whose value is the zero value for its type.
 // This ensures typed overlays only touch fields the user explicitly set.
 func filterZeroValues(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-
-	for key, value := range m {
-		if !isZero(value) {
-			out[key] = value
-		}
-	}
-
-	return out
+	return helpers.FilterZeroValues(m)
 }
 
-// IsZero reports whether a value is the zero value for its type.
+// isZero reports whether a value is the zero value for its type.
 // Uses reflect to avoid cyclomatic complexity from switch-case.
 // Maps and slices: empty (len == 0) counts as zero.
 func isZero(value any) bool {
-	if value == nil {
-		return true
-	}
-
-	switch val := value.(type) {
-	case map[string]any:
-		return len(val) == 0
-	case []any:
-		return len(val) == 0
-	}
-
-	rv := reflect.ValueOf(value)
-
-	return rv.IsZero()
+	return helpers.IsZero(value)
 }
 
 // NormalizeValue converts any map[any]any produced by the YAML decoder into
@@ -673,26 +649,9 @@ func configuresAnything(doc map[string]any) bool {
 	return false
 }
 
-// DeepCopy creates a deep copy of a YAML tree.
+// deepCopy creates a deep copy of a YAML tree.
 func deepCopy(input any) any {
-	switch typed := input.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, val := range typed {
-			out[key] = deepCopy(val)
-		}
-
-		return out
-	case []any:
-		out := make([]any, len(typed))
-		for idx, val := range typed {
-			out[idx] = deepCopy(val)
-		}
-
-		return out
-	default:
-		return input
-	}
+	return helpers.DeepCopy(input)
 }
 
 // MarshalDeterministic serialises a tree with sorted keys at every level.
@@ -738,11 +697,9 @@ func docImages(doc map[string]any) []any {
 	return nil
 }
 
-// HashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
+// hashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
 func hashDocument(doc []byte) string {
-	hash := sha256.Sum256(doc)
-
-	return "sha256:" + hex.EncodeToString(hash[:])
+	return helpers.HashDocument(doc)
 }
 
 // ValidateYAML checks that the document is valid YAML and is a mapping.
@@ -811,7 +768,7 @@ func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string)
 	return doc, nil
 }
 
-// TemplateExists checks if a template file or directory exists.
+// templateExists checks if a template file or directory exists.
 func templateExists(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil {

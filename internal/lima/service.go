@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // ── Interfaces ────────────────────────────────────────────────────────────────
@@ -689,9 +690,5 @@ func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error 
 // wrap wraps an error with an operation label for consistent error context.
 // Returns nil when err is nil.
 func (s *Service) wrap(err error, msg string) error {
-	if err == nil {
-		return nil
-	}
-
-	return fmt.Errorf("%s: %w", msg, err)
+	return helpers.Wrap(err, msg)
 }

@@ -2,10 +2,10 @@ package lima
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
-	"strings"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // CreateDisk runs `Limactl disk create`. An empty format is omitted, leaving
@@ -56,22 +56,13 @@ func (l Controller) ListAllDisks(ctx context.Context) ([]Disk, error) {
 		return nil, err
 	}
 
-	var disks []Disk
+	disks, err := helpers.ParseJSONLines[Disk](out)
+	if err != nil {
+		return nil, fmt.Errorf("parse Limactl disk list output: %w", err)
+	}
 
-	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-
-		var disk Disk
-
-		err := json.Unmarshal([]byte(line), &disk)
-		if err != nil {
-			return nil, fmt.Errorf("parse Limactl disk list output: %w: %s", err, line)
-		}
-
-		disks = append(disks, disk)
+	if disks == nil {
+		return []Disk{}, nil
 	}
 
 	return disks, nil

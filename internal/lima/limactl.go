@@ -19,6 +19,7 @@ import (
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // unsupportedLimactlVersionError returns a version mismatch error.
@@ -568,23 +569,7 @@ func redactArgs(args []string) []string {
 // sortedMap returns a sorted list of "key=value" strings from a map.
 // This ensures deterministic environment variable ordering.
 func sortedMap(entries map[string]string) []string {
-	if len(entries) == 0 {
-		return nil
-	}
-
-	keys := make([]string, 0, len(entries))
-	for k := range entries {
-		keys = append(keys, k)
-	}
-
-	slices.Sort(keys)
-
-	result := make([]string, 0, len(keys))
-	for _, k := range keys {
-		result = append(result, k+"="+entries[k])
-	}
-
-	return result
+	return helpers.SortedMap(entries)
 }
 
 // validateSocketPath checks that an instance name's SSH socket path will fit

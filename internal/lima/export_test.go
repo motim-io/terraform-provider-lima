@@ -1,5 +1,7 @@
 package lima
 
+import "github.com/motim/terraform-provider-lima/internal/helpers"
+
 // export_test.go exports internal symbols for use by lima_test package.
 // This file is in package lima (not lima_test) so it can access private symbols.
 
@@ -11,13 +13,13 @@ var (
 	BuildOverrideFlagsFunc       = buildOverrideFlags
 	BuildSrcByNameFunc           = buildSrcByName
 	ConfiguresAnythingFunc       = configuresAnything
-	DeepCopyFunc                 = deepCopy
+	DeepCopyFunc                 = helpers.DeepCopy
 	DocImagesFunc                = docImages
-	FilterZeroValuesFunc         = filterZeroValues
+	FilterZeroValuesFunc         = helpers.FilterZeroValues
 	HasCommandErrorReasonFunc    = hasCommandErrorReason
-	HashDocumentFunc             = hashDocument
+	HashDocumentFunc             = helpers.HashDocument
 	HasImagesFunc                = hasImages
-	IsZeroFunc                   = isZero
+	IsZeroFunc                   = helpers.IsZero
 	MergeDstOverSrcFunc          = mergeDstOverSrc
 	MergeMapsFunc                = mergeMaps
 	MergeSliceFunc               = mergeSlice
@@ -27,7 +29,8 @@ var (
 	RedactArgsFunc               = redactArgs
 	RedactEnvValueFunc           = redactEnvValue
 	SanitizeStderrLinesFunc      = sanitizeStderrLines
-	SortedMapFunc                = sortedMap
+	SortedMapFunc                = helpers.SortedMap
+	WrapFunc                     = helpers.Wrap
 	TemplateExistsFunc           = templateExists
 	UnquoteMessageFunc           = unquoteMessage
 	DecodeFallbackFunc           = decodeFallback

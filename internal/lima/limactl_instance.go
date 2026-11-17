@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // AdditionalDisk mirrors one entry of the additionalDisks list in the
@@ -204,27 +206,13 @@ func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
 		return nil, err
 	}
 
-	trimmed := strings.TrimSpace(out)
-	if trimmed == "" {
-		return []Instance{}, nil
+	instances, err := helpers.ParseJSONLines[Instance](out)
+	if err != nil {
+		return nil, fmt.Errorf("parse Limactl list output: %w", err)
 	}
 
-	var instances []Instance
-
-	for line := range strings.SplitSeq(trimmed, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-
-		var inst Instance
-
-		err = json.Unmarshal([]byte(line), &inst)
-		if err != nil {
-			return nil, fmt.Errorf("parse Limactl list output: %w: %s", err, line)
-		}
-
-		instances = append(instances, inst)
+	if instances == nil {
+		return []Instance{}, nil
 	}
 
 	return instances, nil
