@@ -515,6 +515,16 @@ func hasCommandErrorReason(err error, reason string) bool {
 	return strings.Contains(msg, reason)
 }
 
+// isErrorReason checks whether err matches a sentinel error or contains a
+// reason substring in its command error message.
+func isErrorReason(err error, sentinel error, reason string) bool {
+	if errors.Is(err, sentinel) {
+		return true
+	}
+
+	return hasCommandErrorReason(err, reason)
+}
+
 // sensitiveKeyPatterns are never written to logs or diagnostics. Matching is on
 // the uppercased key as substring, so LIMA_TOKEN and MY_API_KEY both match.
 // Defined as a function to avoid global variables.

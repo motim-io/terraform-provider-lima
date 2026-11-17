@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -82,13 +81,9 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 	return ErrCreateInstanceRequiresConfig
 }
 
-// IsInstanceProtected reports whether err indicates a protected instance.
+// isInstanceProtected reports whether err indicates a protected instance.
 func isInstanceProtected(err error) bool {
-	if errors.Is(err, ErrInstanceProtected) {
-		return true
-	}
-
-	return hasCommandErrorReason(err, "protected")
+	return isErrorReason(err, ErrInstanceProtected, "protected")
 }
 
 // StartInstance runs `Limactl start`.

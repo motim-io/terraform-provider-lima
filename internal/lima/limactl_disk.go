@@ -3,7 +3,6 @@ package lima
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -95,31 +94,19 @@ func (l Controller) ListDisk(ctx context.Context, name string) (Disk, error) {
 	return Disk{}, ErrDiskNotFound
 }
 
-// IsDiskExists reports whether err indicates a disk name collision.
+// isDiskExists reports whether err indicates a disk name collision.
 func isDiskExists(err error) bool {
-	if errors.Is(err, ErrDiskExists) {
-		return true
-	}
-
-	return hasCommandErrorReason(err, "already exists")
+	return isErrorReason(err, ErrDiskExists, "already exists")
 }
 
-// IsDiskInUse reports whether err indicates a disk held by a running instance.
+// isDiskInUse reports whether err indicates a disk held by a running instance.
 func isDiskInUse(err error) bool {
-	if errors.Is(err, ErrDiskInUse) {
-		return true
-	}
-
-	return hasCommandErrorReason(err, "in use")
+	return isErrorReason(err, ErrDiskInUse, "in use")
 }
 
-// IsDiskShrink reports whether err is Lima refusing to shrink a disk.
+// isDiskShrink reports whether err is Lima refusing to shrink a disk.
 func isDiskShrink(err error) bool {
-	if errors.Is(err, ErrDiskShrink) {
-		return true
-	}
-
-	return hasCommandErrorReason(err, "shrinking")
+	return isErrorReason(err, ErrDiskShrink, "shrinking")
 }
 
 // InUse reports whether a running instance currently holds the disk.
