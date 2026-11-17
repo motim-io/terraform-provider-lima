@@ -1874,15 +1874,26 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 	}
 }
 
-// ── waitForDiskAbsence/Presence — list error ≠ ErrDiskNotFound ────────────
+// ── waitForDiskAbsence/Presence — multi-poll stateful tests ───────────────
 
-func TestService_waitForDiskAbsence_ListError(t *testing.T) {
+func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"disk list --json disk1": "",
-	})
+	// Disk exists on first 2 polls, disappears on 3rd.
+	// Key matches "disk list --json" (no name) because ListDisk → ListAllDisks.
+	diskJSON := `{"name":"disk1","size":1024,"instance":""}`
+
+	fakeLimactl := helpers.CreateStatefulFakeCommand(t, tmpDir, "limactl", []helpers.StatefulCommand{
+		{
+			Key:            "disk list --json",
+			BeforeOutput:   diskJSON,
+			BeforeExitCode: 0,
+			AfterOutput:    "",
+			AfterExitCode:  0,
+			Transitions:    2,
+		},
+	}, 0)
 
 	ctrl := &lima.Controller{
 		Path: fakeLimactl,
@@ -1890,26 +1901,56 @@ func TestService_waitForDiskAbsence_ListError(t *testing.T) {
 	}
 
 	poller := lima.NewPoller(lima.PollerOptions{
-		Timeout:      500 * time.Millisecond,
-		MaxRetries:   3,
+		Timeout:      5 * time.Second,
+		MaxRetries:   5,
 		InitialDelay: 10 * time.Millisecond,
 		MaxDelay:     50 * time.Millisecond,
 	})
 
-	svc := lima.NewService(ctrl, nil, nil, poller, 0, 0, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
-	// This will fail because ListDisk returns ErrDiskNotFound (empty output),
-	// which triggers the "disk absent" path. We need a different error.
-	// The error path (listErr ≠ ErrDiskNotFound) is covered by acceptance tests.
-	_ = svc
+	err := svc.DeleteDisk(context.Background(), "disk1")
+	if err != nil {
+		t.Fatalf("DeleteDisk() error = %v", err)
+	}
 }
 
-func TestService_waitForDiskPresence_ListError(t *testing.T) {
+func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 	t.Parallel()
 
-	// The error path for waitForDiskPresence (listErr ≠ ErrDiskNotFound)
-	// is covered by acceptance tests (TestAccDiskLifecycle).
-	// Unit test coverage comes from the Service wrapper calling Poller.Poll.
+	tmpDir := t.TempDir()
+	// Disk does NOT exist on first 3 calls (1 ListDisk check + 2 polls),
+	// appears on 4th call.
+	// Key matches "disk list --json" (no name) because ListDisk → ListAllDisks.
+	fakeLimactl := helpers.CreateStatefulFakeCommand(t, tmpDir, "limactl", []helpers.StatefulCommand{
+		{
+			Key:            "disk list --json",
+			BeforeOutput:   "",
+			BeforeExitCode: 0,
+			AfterOutput:    `{"name":"disk1","size":1024,"instance":""}`,
+			AfterExitCode:  0,
+			Transitions:    3,
+		},
+	}, 0)
+
+	ctrl := &lima.Controller{
+		Path: fakeLimactl,
+		Home: tmpDir,
+	}
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   5,
+		InitialDelay: 10 * time.Millisecond,
+		MaxDelay:     50 * time.Millisecond,
+	})
+
+	svc := lima.NewService(ctrl, nil, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+
+	err := svc.CreateDisk(context.Background(), "disk1", 1024, lima.DiskFormatRaw)
+	if err != nil {
+		t.Fatalf("CreateDisk() error = %v", err)
+	}
 }
 
 // ── waitForDiskAbsence — list error ≠ ErrDiskNotFound ─────────────────────

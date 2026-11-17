@@ -158,6 +158,102 @@ type ExitCommand struct {
 	ExitCode int
 }
 
+// StatefulCommand defines a command that changes behavior after a number of calls.
+// BeforeTransitions calls return the Before output/exit code. After that, the
+// After output/exit code is returned. The command key must match the full command
+// arguments (e.g., "disk list --json").
+type StatefulCommand struct {
+	Key            string
+	BeforeOutput   string
+	BeforeExitCode int
+	AfterOutput    string
+	AfterExitCode  int
+	Transitions    int // number of calls before switching to After (minimum 1)
+}
+
+// CreateStatefulFakeCommand creates a fake CLI binary that changes output after
+// a command is called Transitions times. The first Transitions calls return
+// BeforeOutput/BeforeExitCode, subsequent calls return AfterOutput/AfterExitCode.
+// Uses a file-based counter to persist state across process invocations.
+func CreateStatefulFakeCommand(t *testing.T, tmpDir, binaryName string,
+	statefulCmds []StatefulCommand, defaultExitCode int,
+) string {
+	t.Helper()
+
+	binary := filepath.Join(tmpDir, binaryName)
+	counterFile := filepath.Join(tmpDir, ".counter")
+
+	var scriptBuilder strings.Builder
+
+	fmt.Fprintf(&scriptBuilder, "#!/bin/sh\n")
+	fmt.Fprintf(&scriptBuilder, "counter_file=\"%s\"\n", counterFile)
+	fmt.Fprintf(&scriptBuilder, "if [ -f \"$counter_file\" ]; then\n")
+	fmt.Fprintf(&scriptBuilder, "\teval counter=$(cat \"$counter_file\")\n")
+	fmt.Fprintf(&scriptBuilder, "else\n")
+	fmt.Fprintf(&scriptBuilder, "\tcounter=0\n")
+	fmt.Fprintf(&scriptBuilder, "fi\n")
+
+	for _, scmd := range statefulCmds {
+		parts := strings.Fields(scmd.Key)
+
+		var conditions strings.Builder
+
+		for idx, part := range parts {
+			if idx > 0 {
+				fmt.Fprintf(&conditions, " ] && [ ")
+			}
+
+			fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
+		}
+
+		// Escape outputs for shell
+		beforeEscaped := strings.ReplaceAll(scmd.BeforeOutput, `"`, `\"`)
+		afterEscaped := strings.ReplaceAll(scmd.AfterOutput, `"`, `\"`)
+
+		fmt.Fprintf(&scriptBuilder,
+			"if [ %s ]; then\n",
+			conditions.String(),
+		)
+		fmt.Fprintf(&scriptBuilder,
+			"\tcounter=$((counter+1))\n")
+		fmt.Fprintf(&scriptBuilder,
+			"\techo $counter > \"$counter_file\"\n")
+		fmt.Fprintf(&scriptBuilder,
+			"\tif [ $counter -le %d ]; then\n",
+			scmd.Transitions,
+		)
+		fmt.Fprintf(&scriptBuilder,
+			"\techo \"%s\"\n\texit %d\n",
+			beforeEscaped, scmd.BeforeExitCode,
+		)
+		fmt.Fprintf(&scriptBuilder,
+			"\telse\n")
+		fmt.Fprintf(&scriptBuilder,
+			"\techo \"%s\"\n\texit %d\n",
+			afterEscaped, scmd.AfterExitCode,
+		)
+		fmt.Fprintf(&scriptBuilder,
+			"\tfi\n")
+		fmt.Fprintf(&scriptBuilder,
+			"fi\n")
+	}
+
+	fmt.Fprintf(&scriptBuilder, "exit %d\n", defaultExitCode)
+
+	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
+	if writeErr != nil {
+		t.Fatalf("failed to create stateful fake command %q: %v", binaryName, writeErr)
+	}
+
+	// Initialize counter file
+	writeErr = os.WriteFile(counterFile, []byte("0"), 0o644)
+	if writeErr != nil {
+		t.Fatalf("failed to create counter file: %v", writeErr)
+	}
+
+	return binary
+}
+
 // TestFnName returns the type name of a value for test error messages.
 func TestFnName(v any) string {
 	return fmt.Sprintf("%T", v)
