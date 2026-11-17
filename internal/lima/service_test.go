@@ -1467,7 +1467,7 @@ func TestServiceCreateInstanceConfigRouter(t *testing.T) {
 		testCmdCreateConfig: testOutputCreated,
 	})
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1499,7 +1499,7 @@ func TestServiceCloneInstanceConfigRouter(t *testing.T) {
 		testCmdCreateClone: testOutputCloned,
 	})
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1531,7 +1531,7 @@ func TestServiceEditInstanceConfigRouter(t *testing.T) {
 		testCmdEditConfig: testOutputEdited,
 	})
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1563,7 +1563,7 @@ func TestServiceCreateInstanceConfigRouterError(t *testing.T) {
 	tmpDir := t.TempDir()
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1590,7 +1590,7 @@ func TestServiceCloneInstanceConfigRouterError(t *testing.T) {
 	tmpDir := t.TempDir()
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1617,7 +1617,7 @@ func TestServiceEditInstanceConfigRouterError(t *testing.T) {
 	tmpDir := t.TempDir()
 	ctrl := newFakeFailingLimactl(t, tmpDir)
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1646,7 +1646,7 @@ func TestServiceCreateInstanceConfigRouterResolveError(t *testing.T) {
 		testCmdCreateConfig: testOutputCreated,
 	})
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1677,7 +1677,7 @@ func TestServiceCloneInstanceConfigRouterNoResolve(t *testing.T) {
 		testCmdCreateClone: testOutputCloned,
 	})
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML:       abi.GoYAML{},
 	})
@@ -1706,7 +1706,7 @@ func TestServiceEditInstanceConfigRouterResolveError(t *testing.T) {
 		testCmdEditConfig: testOutputEdited,
 	})
 
-	configRouter := lima.NewConfigRouter(lima.ConfigRouterOptions{
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: nil,
 		YAML: &mockYAML{
 			unmarshalErr: errMockUnmarshal,
@@ -2031,7 +2031,7 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 	}
 
 	failingYAML := &mockYAML{unmarshalErr: errYAMLParse}
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML})
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML})
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -2072,7 +2072,7 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 	}
 
 	failingYAML := &mockYAML{unmarshalErr: errYAMLParse}
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML})
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML})
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,

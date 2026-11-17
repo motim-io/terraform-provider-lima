@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
@@ -528,12 +530,15 @@ func TestAccMergeMaps(t *testing.T) {
 	if merged["cpus"] != 4 {
 		t.Errorf("MergeMaps cpus = %v, want 4", merged["cpus"])
 	}
+
 	if merged["disk"] != "50GiB" {
 		t.Errorf("MergeMaps disk = %v, want '50GiB'", merged["disk"])
 	}
+
 	if merged["shared"] != "override" {
 		t.Errorf("MergeMaps shared = %v, want 'override'", merged["shared"])
 	}
+
 	if merged["memory"] != "4GiB" {
 		t.Errorf("MergeMaps kept dst memory = %v, want '4GiB'", merged["memory"])
 	}
@@ -607,6 +612,7 @@ func TestAccBuildSrcByName(t *testing.T) {
 	if len(srcByName) != 2 {
 		t.Fatalf("BuildSrcByName() length = %d, want 2", len(srcByName))
 	}
+
 	if len(matched) != 2 {
 		t.Fatalf("BuildSrcByName() matched = %d, want 2", len(matched))
 	}
@@ -629,9 +635,12 @@ func TestAccValidateInputNilTemplateClient(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
-	err := router.ValidateInput(lima.InstanceConfig{Template: "default"})
+	err = router.ValidateInput(lima.InstanceConfig{Template: "template:default"})
 	if err == nil {
 		t.Fatal("ValidateInput() expected error with nil TemplateClient, got nil")
 	}
@@ -644,7 +653,10 @@ func TestAccValidateYAML(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	validYAML := `
 cpus: 2
@@ -653,12 +665,14 @@ images:
   - location: https://example.com/image.qcow2
     arch: x86_64
 `
-	err := router.ValidateYAML([]byte(validYAML))
+
+	err = router.ValidateYAML([]byte(validYAML))
 	if err != nil {
 		t.Errorf("ValidateYAML(valid) error = %v", err)
 	}
 
 	invalidYAML := `:::invalid yaml{{{`
+
 	err = router.ValidateYAML([]byte(invalidYAML))
 	if err == nil {
 		t.Fatal("ValidateYAML(invalid) expected error, got nil")
@@ -688,7 +702,10 @@ func TestAccResolveBaseLima(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	cfg := lima.InstanceConfig{
 		Template: "default",
@@ -786,9 +803,11 @@ func TestAccFilterZeroValues(t *testing.T) {
 	if _, ok := filtered["empty_str"]; ok {
 		t.Error("FilterZeroValues() kept empty_str")
 	}
+
 	if _, ok := filtered["zero_int"]; ok {
 		t.Error("FilterZeroValues() kept zero_int")
 	}
+
 	if _, ok := filtered["cpus"]; !ok {
 		t.Error("FilterZeroValues() removed cpus")
 	}
@@ -804,12 +823,15 @@ func TestAccIsZero(t *testing.T) {
 	if !lima.IsZero(nil) {
 		t.Error("IsZero(nil) = false, want true")
 	}
+
 	if !lima.IsZero("") {
 		t.Error("IsZero(\"\") = false, want true")
 	}
+
 	if !lima.IsZero(0) {
 		t.Error("IsZero(0) = false, want true")
 	}
+
 	if lima.IsZero("hello") {
 		t.Error("IsZero(\"hello\") = true, want false")
 	}
@@ -823,12 +845,14 @@ func TestAccNormalizeValue(t *testing.T) {
 	t.Parallel()
 
 	m := map[string]any{"key": "value"}
+
 	result := lima.NormalizeValue(m)
 	if result == nil {
 		t.Error("NormalizeValue(map) returned nil")
 	}
 
 	s := []any{1, 2, 3}
+
 	result = lima.NormalizeValue(s)
 	if result == nil {
 		t.Error("NormalizeValue(slice) returned nil")
@@ -849,6 +873,7 @@ memory: 4GiB`)
 	if hash == "" {
 		t.Error("HashDocument() returned empty hash")
 	}
+
 	if len(hash) != 64 {
 		t.Errorf("HashDocument() hash length = %d, want 64", len(hash))
 	}
@@ -861,7 +886,10 @@ func TestAccParseMapping(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	validYAML := `
 cpus: 2
@@ -870,6 +898,7 @@ images:
   - location: https://example.com/image.qcow2
     arch: x86_64
 `
+
 	mapping, err := router.ParseMapping(validYAML, "test")
 	if err != nil {
 		t.Fatalf("ParseMapping() error = %v", err)
@@ -880,6 +909,7 @@ images:
 	}
 
 	invalidYAML := `:::invalid{{{`
+
 	_, err = router.ParseMapping(invalidYAML, "test")
 	if err == nil {
 		t.Fatal("ParseMapping(invalid) expected error, got nil")
@@ -911,6 +941,7 @@ func TestAccBuildFlags(t *testing.T) {
 	if !containsSubstring(flagStr, "--arch") {
 		t.Log("BuildFlags() missing --arch flag")
 	}
+
 	if !containsSubstring(flagStr, "--cpus") {
 		t.Log("BuildFlags() missing --cpus flag")
 	}
@@ -923,7 +954,10 @@ func TestAccToOrdered(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	m := map[string]any{
 		"z_field": "last",
@@ -943,14 +977,18 @@ func TestAccApplyOverridesNone(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	cfg := lima.InstanceConfig{
 		ContainerdMode: lima.ContainerdNone,
 	}
 
 	doc := map[string]any{"cpus": 2}
-	err := router.ApplyOverrides(cfg, &doc)
+
+	err = router.ApplyOverrides(cfg, &doc)
 	if err != nil {
 		t.Fatalf("ApplyOverrides(ContainerdMode=none) error = %v", err)
 	}
@@ -1306,6 +1344,7 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 	)
 
 	cloneName := "tf-lima-clone-" + suffix
+
 	err = svcWithLock.CloneInstance(t.Context(), instanceName, cloneName, nil)
 	if err != nil {
 		t.Fatalf("CloneInstance() with KeyedLock error = %v", err)
@@ -1669,7 +1708,7 @@ func TestAccSortedMap(t *testing.T) {
 		t.Fatalf("SortedMap(populated) length = %d, want 3", len(populated))
 	}
 
-	for i := 0; i < len(populated)-1; i++ {
+	for i := range len(populated) - 1 {
 		if populated[i] > populated[i+1] {
 			t.Errorf("SortedMap not sorted: %q > %q at index %d", populated[i], populated[i+1], i)
 		}
@@ -1709,9 +1748,11 @@ func TestAccRedactEnvValue(t *testing.T) {
 	if !lima.RedactEnvValue("TOKEN") {
 		t.Error("RedactEnvValue('TOKEN') = false, want true")
 	}
+
 	if !lima.RedactEnvValue("PASSWORD") {
 		t.Error("RedactEnvValue('PASSWORD') = false, want true")
 	}
+
 	if lima.RedactEnvValue("NORMAL_VAR") {
 		t.Error("RedactEnvValue('NORMAL_VAR') = true, want false")
 	}
@@ -1724,7 +1765,10 @@ func TestAccMarshalDeterministic(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	m := map[string]any{
 		"cpus":   2,
@@ -1753,13 +1797,16 @@ func TestAccValidateInput(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router := lima.NewConfigRouter(lima.ConfigRouterOptions{})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Indent: 2})
+	if err != nil {
+		t.Fatalf("NewConfigRouter() error = %v", err)
+	}
 
 	cfg := lima.InstanceConfig{
 		Template: "default",
 	}
 
-	err := router.ValidateInput(cfg)
+	err = router.ValidateInput(cfg)
 	if err != nil {
 		t.Fatalf("ValidateInput() error = %v", err)
 	}
@@ -1782,6 +1829,7 @@ func TestAccNewController(t *testing.T) {
 	if ctrl.Path != "limactl" {
 		t.Errorf("Controller.Path = %q, want 'limactl'", ctrl.Path)
 	}
+
 	if ctrl.Home != "/tmp/lima-test" {
 		t.Errorf("Controller.Home = %q, want '/tmp/lima-test'", ctrl.Home)
 	}
@@ -1804,6 +1852,7 @@ func TestAccNewPoller(t *testing.T) {
 	if poller.Options.Timeout != 30*time.Second {
 		t.Errorf("Poller.Timeout = %v, want 30s", poller.Options.Timeout)
 	}
+
 	if poller.Options.MaxRetries != 10 {
 		t.Errorf("Poller.MaxRetries = %d, want 10", poller.Options.MaxRetries)
 	}
@@ -1830,6 +1879,7 @@ func TestAccNewService(t *testing.T) {
 	t.Parallel()
 
 	ctrl := &lima.Controller{}
+
 	svc := lima.NewService(ctrl, nil, nil, nil, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
 	if svc == nil {
 		t.Fatal("NewService() returned nil")
@@ -1994,7 +2044,7 @@ func TestAccHasCommandErrorReason(t *testing.T) {
 		[]string{"version"},
 		"",
 		"time=\"2026-07-27T07:54:14+02:00\" level=error msg=\"protected\"",
-		fmt.Errorf("exit status 1"),
+		errors.New("exit status 1"),
 	)
 
 	if !lima.HasCommandErrorReason(err, "protected") {
@@ -2028,12 +2078,14 @@ func TestAccUnquoteMessage(t *testing.T) {
 	t.Parallel()
 
 	quoted := `"hello world"`
+
 	decoded := lima.UnquoteMessage(quoted)
 	if decoded != "hello world" {
 		t.Errorf("UnquoteMessage(%q) = %q, want 'hello world'", quoted, decoded)
 	}
 
 	unquoted := `plain message`
+
 	decoded = lima.UnquoteMessage(unquoted)
 	if decoded != unquoted {
 		t.Errorf("UnquoteMessage(%q) = %q, want %q", unquoted, decoded, unquoted)
@@ -2053,7 +2105,7 @@ func TestAccCommandError(t *testing.T) {
 		[]string{"version"},
 		"stdout",
 		"stderr message",
-		fmt.Errorf("exit status 1"),
+		errors.New("exit status 1"),
 	)
 
 	errMsg := err.Error()
@@ -2075,10 +2127,15 @@ func TestAccCommandErrorMessage(t *testing.T) {
 		[]string{"version"},
 		"stdout",
 		"time=\"2026-07-27T07:54:14+02:00\" level=error msg=\"test error msg\"",
-		fmt.Errorf("exit status 1"),
+		errors.New("exit status 1"),
 	)
 
-	msg := err.(*lima.CommandError).Message()
+	msg := func() *lima.CommandError {
+		target := &lima.CommandError{}
+		_ = errors.As(err, &target)
+
+		return target
+	}().Message()
 	if msg != "test error msg" {
 		t.Errorf("CommandError.Message() = %q, want 'test error msg'", msg)
 	}
@@ -2097,5 +2154,6 @@ func containsSubstringMiddle(s, substr string) bool {
 			return true
 		}
 	}
+
 	return false
 }

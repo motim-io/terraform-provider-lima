@@ -127,10 +127,17 @@ type InstanceConfig struct {
 
 // NewConfigRouter creates a ConfigRouter from ConfigRouterOptions.
 // Pass nil Client to skip template resolution (raw config only).
-func NewConfigRouter(opts ConfigRouterOptions) *ConfigRouter {
+//
+// YAML is required — omitting it will cause a runtime error during
+// Resolve, ApplyOverrides, and any method that marshals or parses YAML.
+func NewConfigRouter(opts ConfigRouterOptions) (*ConfigRouter, error) {
+	if opts.YAML == nil {
+		return nil, ErrYAMLNotConfigured
+	}
+
 	return &ConfigRouter{
 		Opts: opts,
-	}
+	}, nil
 }
 
 // Resolve produces the final Lima configuration from typed input.

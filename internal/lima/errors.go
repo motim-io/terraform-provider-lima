@@ -42,6 +42,8 @@ var (
 	ErrYAMLNotMapping = errors.New("YAML must be a mapping (key: value pairs)")
 	// ErrTemplateNotFound is returned when a template file does not exist.
 	ErrTemplateNotFound = errors.New("template does not exist")
+	// ErrYAMLNotConfigured is returned when the ConfigRouter is created without a YAML implementation.
+	ErrYAMLNotConfigured = errors.New("config-router: YAML is required")
 )
 
 // CLI and binary errors.

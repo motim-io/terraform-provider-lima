@@ -85,7 +85,7 @@ func NewDefaultService() *Service {
 		Indent:     DefaultYAMLIndent,
 	}
 
-	configRouter := NewConfigRouter(optsConfigRouter)
+	configRouter, _ := NewConfigRouter(optsConfigRouter)
 
 	optsKeyedLock := KeyedLockOptions{
 		DefaultSharedSetupKey: DefaultSharedSetupKey,
