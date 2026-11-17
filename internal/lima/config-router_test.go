@@ -22,7 +22,7 @@ func defaultRouterOptions() lima.ConfigRouterOptions {
 func TestNewConfigRouter_YAMLLoadError(t *testing.T) {
 	t.Parallel()
 
-	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: nil})
+	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: nil, Controller: &mockTemplateClient{}, Indent: 2})
 	if err == nil {
 		t.Fatal("NewConfigRouter() expected error for nil YAML, got nil")
 	}
@@ -38,6 +38,7 @@ func TestNewConfigRouter_ControllerLoadError(t *testing.T) {
 	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		YAML:       &abi.GoYAML{},
 		Controller: nil,
+		Indent:     2,
 	})
 	if err == nil {
 		t.Fatal("NewConfigRouter() expected error for nil Controller, got nil")
