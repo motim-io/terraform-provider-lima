@@ -69,10 +69,6 @@ clean_cache:
 .PHONY: clean
 clean: clean_bin clean_lima clean_coverage clean_cache
 
-.PHONY: sweep
-sweep:
-	go run ./cmd/sweep
-
 .PHONY: inspect_instance
 inspect_instance:
 	limactl list | grep -E 'tf-lima-|NAME' || true
