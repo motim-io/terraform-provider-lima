@@ -57,9 +57,6 @@ const (
 	// DefaultPollMaxDelay is the maximum polling delay.
 	defaultPollMaxDelay = 5 * time.Second
 
-	// DefaultMaxPollOptions is the maximum number of poll options the Service can set.
-	defaultMaxPollOptions = 3
-
 	// DefaultSharedSetupKey is the home-wide lock key for SSH keypair setup.
 	defaultSharedSetupKey = "_home"
 )
@@ -102,13 +99,6 @@ const (
 	// SensitiveArgSplitN is the number of parts to return from SplitN when masking
 	// a sensitive key=value argument.
 	sensitiveArgSplitN = 2
-)
-
-// commandError output limits.
-const (
-	// MaxCommandErrorDetailsLines is the maximum number of sanitized stderr
-	// lines returned by commandError.Details.
-	maxCommandErrorDetailsLines = 20
 )
 
 // TemplateMatch enum values.

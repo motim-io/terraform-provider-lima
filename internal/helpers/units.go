@@ -282,3 +282,15 @@ func SortedMap(entries map[string]string) []string {
 
 	return result
 }
+
+// ImageLocations returns the non-empty location strings from a slice of images.
+func ImageLocations[T any](images []T, location func(T) string) []string {
+	out := make([]string, 0, len(images))
+	for _, img := range images {
+		if loc := location(img); loc != "" {
+			out = append(out, loc)
+		}
+	}
+
+	return out
+}

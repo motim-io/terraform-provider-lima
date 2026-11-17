@@ -12,14 +12,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
-// AdditionalDisk mirrors one entry of the additionalDisks list in the
-// `Limactl list --json` output.
-type AdditionalDisk struct {
-	Name   string `json:"name"`
-	Format bool   `json:"format"`
-	FSType string `json:"fsType"`
-}
-
 // Instance mirrors one line of `Limactl list --json` output. Fields that
 // are only present while the instance is running are pointers. The network
 // key is singular in the CLI output, and the PIDs use uppercase "PID".
@@ -232,14 +224,7 @@ type TemplateImage struct {
 
 // ImageLocations returns the template's disk image URLs.
 func (t Template) ImageLocations() []string {
-	out := make([]string, 0, len(t.Images))
-	for _, img := range t.Images {
-		if img.Location != "" {
-			out = append(out, img.Location)
-		}
-	}
-
-	return out
+	return helpers.ImageLocations(t.Images, func(img TemplateImage) string { return img.Location })
 }
 
 // InstanceConfigView mirrors the config object from `limactl list --json` output.
@@ -255,14 +240,7 @@ type Image struct {
 
 // ImageLocations returns the instance's resolved disk image URLs.
 func (c InstanceConfigView) ImageLocations() []string {
-	out := make([]string, 0, len(c.Images))
-	for _, img := range c.Images {
-		if img.Location != "" {
-			out = append(out, img.Location)
-		}
-	}
-
-	return out
+	return helpers.ImageLocations(c.Images, func(img Image) string { return img.Location })
 }
 
 // ResolveTemplate expands a template reference into its effective YAML configuration.

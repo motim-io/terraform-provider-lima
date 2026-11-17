@@ -797,19 +797,19 @@ func TestAccIsZero(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	if !lima.IsZeroFunc(nil) {
+	if !helpers.IsZero(nil) {
 		t.Error("IsZero(nil) = false, want true")
 	}
 
-	if !lima.IsZeroFunc("") {
+	if !helpers.IsZero("") {
 		t.Error("IsZero(\"\") = false, want true")
 	}
 
-	if !lima.IsZeroFunc(0) {
+	if !helpers.IsZero(0) {
 		t.Error("IsZero(0) = false, want true")
 	}
 
-	if lima.IsZeroFunc("hello") {
+	if helpers.IsZero("hello") {
 		t.Error("IsZero(\"hello\") = true, want false")
 	}
 }

@@ -42,6 +42,14 @@ type ResolvedConfig struct {
 	Hash string
 }
 
+// AdditionalDisk mirrors one entry of the additionalDisks list in the
+// `Limactl list --json` output.
+type AdditionalDisk struct {
+	Name   string `json:"name"`
+	Format bool   `json:"format"`
+	FSType string `json:"fsType"`
+}
+
 // InstanceImage is one disk image entry in a Lima instance configuration.
 type InstanceImage struct {
 	// Location is the URL of the disk image.
@@ -144,16 +152,16 @@ func NewConfigRouter(opts ConfigRouterOptions) (*ConfigRouter, error) {
 //
 // Merge cascade (lowest → highest priority):
 //
-//  1. Template Lima — resolvido via TemplateClient ou lido do disco. Erro se inexistente.
+//  1. Lima template — resolved via TemplateClient or read from disk. Error if missing.
 //
-//  2. Config — YAML string ou path fornecido pelo usuário. Sobrescreve template.
+//  2. Config — YAML string or path provided by the user. Overrides template.
 //
-//  3. Typed fields — campos tipados de InstanceConfig (CPUs, Memory, etc.).
-//     Sobrescrevem template e config. Sempre aplicados.
+//  3. Typed fields — typed fields from InstanceConfig (CPUs, Memory, etc.).
+//     Override template and config. Always applied.
 //
-//  4. Validação YAML + hash SHA-256.
+//  4. YAML validation + SHA-256 hash.
 //
-//  5. Retorna ResolvedConfig com YAML final, flags CLI e hash.
+//  5. Returns ResolvedConfig with final YAML, CLI flags, and hash.
 func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
 	err := router.ValidateInput(cfg)
 	// ValidateInput always returns nil because validation was moved to NewConfigRouter.
@@ -406,13 +414,6 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 // This ensures typed overlays only touch fields the user explicitly set.
 func filterZeroValues(m map[string]any) map[string]any {
 	return helpers.FilterZeroValues(m)
-}
-
-// isZero reports whether a value is the zero value for its type.
-// Uses reflect to avoid cyclomatic complexity from switch-case.
-// Maps and slices: empty (len == 0) counts as zero.
-func isZero(value any) bool {
-	return helpers.IsZero(value)
 }
 
 // NormalizeValue converts any map[any]any produced by the YAML decoder into

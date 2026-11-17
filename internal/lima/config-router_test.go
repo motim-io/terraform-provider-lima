@@ -1475,9 +1475,9 @@ func TestIsZero_Int(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.IsZeroFunc(testCase.value)
+			got := helpers.IsZero(testCase.value)
 			if got != testCase.want {
-				t.Errorf("lima.IsZeroFunc(%v) = %v, want %v", testCase.value, got, testCase.want)
+				t.Errorf("helpers.IsZero(%v) = %v, want %v", testCase.value, got, testCase.want)
 			}
 		})
 	}
@@ -1487,12 +1487,12 @@ func TestIsZero_String(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZeroFunc("") {
-		t.Error("lima.IsZeroFunc(\"\") = false, want true")
+	if !helpers.IsZero("") {
+		t.Error("helpers.IsZero(\"\") = false, want true")
 	}
 
-	if lima.IsZeroFunc(testHello) {
-		t.Error("lima.IsZeroFunc(\"hello\") = true, want false")
+	if helpers.IsZero(testHello) {
+		t.Error("helpers.IsZero(\"hello\") = true, want false")
 	}
 }
 
@@ -1500,12 +1500,12 @@ func TestIsZero_Bool(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZeroFunc(false) {
-		t.Error("lima.IsZeroFunc(false) = false, want true")
+	if !helpers.IsZero(false) {
+		t.Error("helpers.IsZero(false) = false, want true")
 	}
 
-	if lima.IsZeroFunc(true) {
-		t.Error("lima.IsZeroFunc(true) = true, want false")
+	if helpers.IsZero(true) {
+		t.Error("helpers.IsZero(true) = true, want false")
 	}
 }
 
@@ -1513,12 +1513,12 @@ func TestIsZero_Map(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZeroFunc(map[string]any{}) {
-		t.Error("lima.IsZeroFunc(empty map) = false, want true")
+	if !helpers.IsZero(map[string]any{}) {
+		t.Error("helpers.IsZero(empty map) = false, want true")
 	}
 
-	if lima.IsZeroFunc(map[string]any{"key": testValue}) {
-		t.Error("lima.IsZeroFunc(non-empty map) = true, want false")
+	if helpers.IsZero(map[string]any{"key": testValue}) {
+		t.Error("helpers.IsZero(non-empty map) = true, want false")
 	}
 }
 
@@ -1526,12 +1526,12 @@ func TestIsZero_Slice(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZeroFunc([]any{}) {
-		t.Error("lima.IsZeroFunc(empty slice) = false, want true")
+	if !helpers.IsZero([]any{}) {
+		t.Error("helpers.IsZero(empty slice) = false, want true")
 	}
 
-	if lima.IsZeroFunc([]any{1, 2}) {
-		t.Error("lima.IsZeroFunc(non-empty slice) = true, want false")
+	if helpers.IsZero([]any{1, 2}) {
+		t.Error("helpers.IsZero(non-empty slice) = true, want false")
 	}
 }
 
@@ -1539,8 +1539,8 @@ func TestIsZero_Nil(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if !lima.IsZeroFunc(nil) {
-		t.Error("lima.IsZeroFunc(nil) = false, want true")
+	if !helpers.IsZero(nil) {
+		t.Error("helpers.IsZero(nil) = false, want true")
 	}
 }
 

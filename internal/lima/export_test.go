@@ -19,7 +19,6 @@ var (
 	HasCommandErrorReasonFunc    = hasCommandErrorReason
 	HashDocumentFunc             = helpers.HashDocument
 	HasImagesFunc                = hasImages
-	IsZeroFunc                   = helpers.IsZero
 	MergeDstOverSrcFunc          = mergeDstOverSrc
 	MergeMapsFunc                = mergeMaps
 	MergeSliceFunc               = mergeSlice
@@ -89,12 +88,10 @@ const (
 	DefaultPollMaxRetries       = defaultPollMaxRetries
 	DefaultPollInitialDelay     = defaultPollInitialDelay
 	DefaultPollMaxDelay         = defaultPollMaxDelay
-	DefaultMaxPollOptions       = defaultMaxPollOptions
 	DefaultSharedSetupKey       = defaultSharedSetupKey
 	StatusAbsent                = statusAbsent
 	StatusPresent               = statusPresent
 	SensitiveArgSplitN          = sensitiveArgSplitN
-	MaxCommandErrorDetailsLines = maxCommandErrorDetailsLines
 	MinLimactlVersion           = minLimactlVersion
 	MaxTestedLimactlVersion     = maxTestedLimactlVersion
 )
