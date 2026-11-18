@@ -1,14 +1,16 @@
-package helpers
+package helpers_test
 
 import (
 	"os"
 	"testing"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 func TestTestTarget(t *testing.T) {
 	// Save and restore TF_TEST_TARGET
 	orig := os.Getenv("TF_TEST_TARGET")
-	defer os.Setenv("TF_TEST_TARGET", orig)
+	defer func() { _ = os.Setenv("TF_TEST_TARGET", orig) }()
 
 	tests := []struct {
 		name  string
@@ -44,9 +46,9 @@ func TestTestTarget(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			os.Setenv("TF_TEST_TARGET", tt.value)
+			_ = os.Setenv("TF_TEST_TARGET", tt.value)
 
-			got := TestTarget(t)
+			got := helpers.TestTarget(t)
 			if got != tt.want {
 				t.Errorf("TestTarget() = %q, want %q", got, tt.want)
 			}
@@ -59,19 +61,19 @@ func TestSkipTestUnit(t *testing.T) {
 
 	// Save and restore TF_TEST_TARGET
 	orig := os.Getenv("TF_TEST_TARGET")
-	defer os.Setenv("TF_TEST_TARGET", orig)
+	defer func() { _ = os.Setenv("TF_TEST_TARGET", orig) }()
 
 	// When TF_TEST_TARGET=acc, SkipTestUnit should skip
 	t.Run("skip when acc", func(t *testing.T) {
 		t.Parallel()
 
-		os.Setenv("TF_TEST_TARGET", "acc")
+		_ = os.Setenv("TF_TEST_TARGET", "acc")
 
 		skipped := false
 		mockT := &testing.T{}
 
 		// Manually check the logic
-		if TestTarget(mockT) == "acc" {
+		if helpers.TestTarget(mockT) == "acc" {
 			skipped = true
 		}
 
@@ -86,17 +88,17 @@ func TestSkipTestAcc(t *testing.T) {
 
 	// Save and restore TF_TEST_TARGET
 	orig := os.Getenv("TF_TEST_TARGET")
-	defer os.Setenv("TF_TEST_TARGET", orig)
+	defer func() { _ = os.Setenv("TF_TEST_TARGET", orig) }()
 
 	t.Run("skip when unit", func(t *testing.T) {
 		t.Parallel()
 
-		os.Setenv("TF_TEST_TARGET", "unit")
+		_ = os.Setenv("TF_TEST_TARGET", "unit")
 
 		skipped := false
 
 		mockT := &testing.T{}
-		if TestTarget(mockT) == "unit" {
+		if helpers.TestTarget(mockT) == "unit" {
 			skipped = true
 		}
 
@@ -110,7 +112,7 @@ func TestCreateFakeCommandWithExit(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	binary := CreateFakeCommandWithExit(t, tmpDir, "exit-cmd", map[string]ExitCommand{
+	binary := helpers.CreateFakeCommandWithExit(t, tmpDir, "exit-cmd", map[string]helpers.ExitCommand{
 		"hello": {Output: "world", ExitCode: 42},
 	}, 0)
 
@@ -148,7 +150,7 @@ func TestTestFnName(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := TestFnName(tt.input)
+			got := helpers.TestFnName(tt.input)
 			if got != tt.want {
 				t.Errorf("TestFnName() = %q, want %q", got, tt.want)
 			}
@@ -185,7 +187,7 @@ func TestTestMarshalStringSlice(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := TestMarshalStringSlice(tt.input)
+			got := helpers.TestMarshalStringSlice(tt.input)
 			if got != tt.want {
 				t.Errorf("TestMarshalStringSlice() = %q, want %q", got, tt.want)
 			}
@@ -199,7 +201,7 @@ func TestCreateFakeCommand(t *testing.T) {
 	t.Helper()
 
 	tmpDir := t.TempDir()
-	binary := CreateFakeCommand(t, tmpDir, "test-cmd", map[string]string{
+	binary := helpers.CreateFakeCommand(t, tmpDir, "test-cmd", map[string]string{
 		"hello": "world",
 		"foo":   "bar",
 	})
@@ -213,7 +215,7 @@ func TestCreateFailingCommand(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	binary := CreateFailingCommand(t, tmpDir, "fail-cmd")
+	binary := helpers.CreateFailingCommand(t, tmpDir, "fail-cmd")
 
 	if _, err := os.Stat(binary); err != nil {
 		t.Fatalf("CreateFailingCommand() failed to create binary: %v", err)
@@ -224,7 +226,7 @@ func TestCreateStatefulFakeCommand(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	binary := CreateStatefulFakeCommand(t, tmpDir, "stateful-cmd", []StatefulCommand{
+	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-cmd", []helpers.StatefulCommand{
 		{
 			Key:            "test",
 			BeforeOutput:   "before",
@@ -244,7 +246,7 @@ func TestExitCommand(t *testing.T) {
 	t.Parallel()
 
 	// Verify ExitCommand struct is accessible
-	cmd := ExitCommand{
+	cmd := helpers.ExitCommand{
 		Output:   "test",
 		ExitCode: 42,
 	}
@@ -262,7 +264,7 @@ func TestStatefulCommand(t *testing.T) {
 	t.Parallel()
 
 	// Verify StatefulCommand struct is accessible
-	cmd := StatefulCommand{
+	cmd := helpers.StatefulCommand{
 		Key:            "test",
 		BeforeOutput:   "before",
 		BeforeExitCode: 0,
@@ -283,7 +285,7 @@ func TestStatefulCommand(t *testing.T) {
 func TestTestHostInfoJSON(t *testing.T) {
 	t.Parallel()
 
-	json := TestHostInfoJSON("1.0.0", "/tmp/lima", []string{"vz", "qemu"}, "linux", "amd64", map[string]string{"ubuntu": "https://example.com"})
+	json := helpers.TestHostInfoJSON("1.0.0", "/tmp/lima", []string{"vz", "qemu"}, "linux", "amd64", map[string]string{"ubuntu": "https://example.com"})
 
 	if json == "" {
 		t.Error("TestHostInfoJSON() returned empty string")

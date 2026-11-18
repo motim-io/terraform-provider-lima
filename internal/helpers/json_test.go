@@ -1,7 +1,9 @@
-package helpers
+package helpers_test
 
 import (
 	"testing"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 func TestParseJSONLines(t *testing.T) {
@@ -55,7 +57,7 @@ func TestParseJSONLines(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := ParseJSONLines[Item](tt.input)
+			got, err := helpers.ParseJSONLines[Item](tt.input)
 			if tt.wantErr {
 				if err == nil {
 					t.Error("ParseJSONLines() expected error, got nil")
