@@ -5,16 +5,6 @@ import (
 	"strings"
 )
 
-// JSONString marshals any value to a JSON string.
-func JSONString(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "null"
-	}
-
-	return string(b)
-}
-
 // ParseJSONLines parses a string of one JSON object per line into a slice of T.
 // Empty lines are skipped. Each line is unmarshaled independently.
 func ParseJSONLines[T any](input string) ([]T, error) {

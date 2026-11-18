@@ -191,7 +191,6 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 	}, nil
 }
 
-// ValidateInput checks for configuration errors.
 // ResolveBase merges template and config into a single document.
 // Template is the base, config overlays on top.
 // Returns an empty map when neither is provided.

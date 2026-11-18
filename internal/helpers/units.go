@@ -153,16 +153,6 @@ func FormatSize(bytes int64) string {
 	return fmt.Sprintf("%dB", bytes)
 }
 
-// BytesToGiB converts bytes to GiB.
-func BytesToGiB(b int64) float64 {
-	return float64(b) / gib
-}
-
-// GibToBytes converts GiB to bytes.
-func GibToBytes(val float64) int64 {
-	return int64(val * gib)
-}
-
 // errGiBNotRepresentable is returned when a byte size cannot be losslessly
 // converted to a float32-compatible GiB string.
 var errGiBNotRepresentable = errors.New("byte size cannot be represented exactly in float32 GiB")

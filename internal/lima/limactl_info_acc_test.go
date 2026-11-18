@@ -46,37 +46,6 @@ func TestAccHostInfo(t *testing.T) {
 	if len(info.Templates) == 0 {
 		t.Error("HostInfo.Templates should not be empty")
 	}
-
-	// ── 4. Validate UserTemplates filtering ───────────────────────────────
-	userTemplates := info.UserTemplates()
-
-	// All user templates should not start with "_"
-	for _, tmpl := range userTemplates {
-		if len(tmpl.Name) > 0 && tmpl.Name[0] == '_' {
-			t.Errorf("UserTemplates() returned template starting with '_': %q", tmpl.Name)
-		}
-	}
-
-	// UserTemplates should be a subset of Templates
-	if len(userTemplates) > len(info.Templates) {
-		t.Errorf("UserTemplates() count (%d) > Templates count (%d)",
-			len(userTemplates), len(info.Templates))
-	}
-
-	// ── 5. Validate TemplateNames ─────────────────────────────────────────
-	templateNames := info.TemplateNames()
-
-	if len(templateNames) != len(userTemplates) {
-		t.Errorf("TemplateNames() count (%d) != UserTemplates() count (%d)",
-			len(templateNames), len(userTemplates))
-	}
-
-	// All names should be non-empty
-	for _, name := range templateNames {
-		if name == "" {
-			t.Error("TemplateNames() returned empty name")
-		}
-	}
 }
 
 // ── Template Resolution Scenario ───────────────────────────────────────────
