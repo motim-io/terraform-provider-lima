@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	basicFlagCount    = 4
-	storageFlagCount  = 3
-	behaviorFlagCount = 3
-	totalFlagCount    = basicFlagCount + storageFlagCount + behaviorFlagCount
+	// cloneFlagCount is the number of flags buildOverrideFlags can emit.
+	// The create and edit paths use the YAML and OverrideFlags built from
+	// this same helper, so the constant must cover all such flags.
+	cloneFlagCount = 5
 )
 
 // ConfigRouter is the single public entry point for Lima configuration generation.
@@ -257,18 +257,11 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 }
 
 // buildFlags produces CLI flags that limactl needs but are not represented in YAML.
+// Protected/Autostart are carried inside the rendered YAML document — limactl
+// create/edit/clone reject --protected and --autostart as unknown flags — so no
+// flags are produced here.
 func buildFlags(cfg InstanceConfig) []string {
-	var flags []string
-
-	if cfg.Protected {
-		flags = append(flags, "--protected")
-	}
-
-	if cfg.Autostart {
-		flags = append(flags, "--autostart")
-	}
-
-	return flags
+	return nil
 }
 
 // ParseSizeToGiB converts a size string like "20GiB" or "4096MiB" to a float
@@ -305,72 +298,34 @@ func parseSizeToGiB(size string) string {
 	return size
 }
 
-// BuildOverrideFlags produces CLI flags for limactl clone/create that override
-// the base config. These are used when cloning an instance and wanting to
-// change CPUs, memory, disk, etc. without writing a full YAML config.
+// buildOverrideFlags produces CLI flags for limactl clone/edit that override
+// the base config. These are used when cloning or editing an instance and
+// wanting to change CPUs, memory, disk, etc. without writing a full YAML config.
+//
+// Only flags accepted by `limactl clone` and `limactl edit` are emitted —
+// --arch, --network, --protected, --autostart and --plain are invalid for both
+// commands, and protected/autostart are carried inside the YAML document.
 func buildOverrideFlags(cfg InstanceConfig) []string {
-	flags := make([]string, 0, totalFlagCount)
-
-	flags = append(flags, buildBasicFlags(cfg)...)
-	flags = append(flags, buildStorageFlags(cfg)...)
-	flags = append(flags, buildBehaviorFlags(cfg)...)
-
-	return flags
-}
-
-func buildBasicFlags(cfg InstanceConfig) []string {
-	flags := make([]string, 0, basicFlagCount)
-
-	if cfg.Arch != "" {
-		flags = append(flags, "--arch="+string(cfg.Arch))
-	}
+	flags := make([]string, 0, cloneFlagCount)
 
 	if cfg.CPUs > 0 {
 		flags = append(flags, "--cpus="+strconv.Itoa(cfg.CPUs))
-	}
-
-	if cfg.MountType != "" {
-		flags = append(flags, "--mount-type="+string(cfg.MountType))
-	}
-
-	if cfg.NetworkMode != "" {
-		flags = append(flags, "--network="+string(cfg.NetworkMode))
-	}
-
-	return flags
-}
-
-func buildStorageFlags(cfg InstanceConfig) []string {
-	flags := make([]string, 0, storageFlagCount)
-
-	if cfg.Disk != "" {
-		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
 	}
 
 	if cfg.Memory != "" {
 		flags = append(flags, "--memory="+parseSizeToGiB(cfg.Memory))
 	}
 
+	if cfg.Disk != "" {
+		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
+	}
+
 	if cfg.VMType != "" {
 		flags = append(flags, "--vm-type="+string(cfg.VMType))
 	}
 
-	return flags
-}
-
-func buildBehaviorFlags(cfg InstanceConfig) []string {
-	flags := make([]string, 0, behaviorFlagCount)
-
-	if cfg.Protected {
-		flags = append(flags, "--protected")
-	}
-
-	if cfg.Autostart {
-		flags = append(flags, "--autostart")
-	}
-
-	if cfg.Plain {
-		flags = append(flags, "--plain")
+	if cfg.MountType != "" {
+		flags = append(flags, "--mount-type="+string(cfg.MountType))
 	}
 
 	return flags

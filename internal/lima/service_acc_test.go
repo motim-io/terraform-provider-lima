@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -859,34 +860,48 @@ images:
 	}
 }
 
-// ── Acceptance Test: BuildFlags ──────────────────────────────────────────────
+// ── Acceptance Test: BuildOverrideFlags ──────────────────────────────────────
 
-// TestAccBuildFlags verifies BuildFlags produces CLI flags.
-func TestAccBuildFlags(t *testing.T) {
+// TestAccBuildOverrideFlags verifies BuildOverrideFlags produces CLI flags
+// accepted by limactl clone/edit.
+func TestAccBuildOverrideFlags(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
 	cfg := lima.InstanceConfig{
-		Arch:        lima.ArchX86_64,
-		CPUs:        4,
-		Memory:      lima.TestSmallDiskSize,
-		Disk:        lima.TestExtraLargeDiskSize,
-		MountType:   lima.MountType9P,
-		Protected:   true,
-		Autostart:   true,
-		VMType:      lima.InstanceTypeQEMU,
-		NetworkMode: lima.NetworkVZ,
+		CPUs:      4,
+		Memory:    lima.TestSmallDiskSize,
+		Disk:      lima.TestExtraLargeDiskSize,
+		MountType: lima.MountType9P,
+		VMType:    lima.InstanceTypeQEMU,
 	}
 
-	flags := lima.BuildFlagsFunc(cfg)
+	flags := lima.BuildOverrideFlagsFunc(cfg)
 
-	flagStr := flags[0]
-	if !containsSubstring(flagStr, "--arch") {
-		t.Log("BuildFlags() missing --arch flag")
+	flagStr := strings.Join(flags, " ")
+	if !strings.Contains(flagStr, "--cpus") {
+		t.Errorf("BuildOverrideFlags() = %v, want --cpus flag", flags)
 	}
 
-	if !containsSubstring(flagStr, "--cpus") {
-		t.Log("BuildFlags() missing --cpus flag")
+	if !strings.Contains(flagStr, "--memory") {
+		t.Errorf("BuildOverrideFlags() = %v, want --memory flag", flags)
+	}
+
+	if !strings.Contains(flagStr, "--disk") {
+		t.Errorf("BuildOverrideFlags() = %v, want --disk flag", flags)
+	}
+
+	if !strings.Contains(flagStr, "--mount-type") {
+		t.Errorf("BuildOverrideFlags() = %v, want --mount-type flag", flags)
+	}
+
+	// Protected/autostart/arch/network-mode are never emitted as flags.
+	if strings.Contains(flagStr, "--protected") || strings.Contains(flagStr, "--autostart") {
+		t.Errorf("BuildOverrideFlags() = %v, must not emit protected/autostart flags", flags)
+	}
+
+	if strings.Contains(flagStr, "--arch") || strings.Contains(flagStr, "--network") {
+		t.Errorf("BuildOverrideFlags() = %v, must not emit arch/network flags", flags)
 	}
 }
 

@@ -208,7 +208,8 @@ func TestResolve_BuildFlags(t *testing.T) {
 
 	router, _ := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
-	cfg.Config = testConfigCPUs
+	cfg.CPUs = 4
+	cfg.Memory = testMemorySize
 	cfg.Protected = true
 	cfg.Autostart = true
 	cfg.Plain = true
@@ -218,8 +219,14 @@ func TestResolve_BuildFlags(t *testing.T) {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 
-	if len(resolved.RequiredFlags) == 0 {
-		t.Error("Resolve() empty flags")
+	// Protected/autostart are carried inside the rendered YAML, not as CLI
+	// flags — limactl rejects --protected and --autostart.
+	if len(resolved.RequiredFlags) != 0 {
+		t.Errorf("Resolve() RequiredFlags = %v, want empty", resolved.RequiredFlags)
+	}
+
+	if len(resolved.OverrideFlags) == 0 {
+		t.Error("Resolve() empty OverrideFlags")
 	}
 }
 
@@ -714,9 +721,11 @@ func TestBuildFlags_AllFlags(t *testing.T) {
 	cfg.Autostart = true
 	cfg.Plain = true
 
+	// No flags are emitted: protected/autostart travel in the YAML document
+	// and --plain is not an accepted CLI flag.
 	flags := lima.BuildFlagsFunc(cfg)
-	if len(flags) != 2 {
-		t.Errorf("lima.BuildFlagsFunc() = %v, want 2 flags", flags)
+	if len(flags) != 0 {
+		t.Errorf("lima.BuildFlagsFunc() = %v, want empty", flags)
 	}
 }
 
