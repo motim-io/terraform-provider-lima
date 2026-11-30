@@ -20,6 +20,11 @@ fix:
 	gofmt -w .
 	golangci-lint run ./... --fix
 
+.PHONY: update
+update:
+	go get -u ./...
+	mise upgrade
+
 .PHONY: test_unit
 test_unit: clean_coverage
 	TF_TEST_TARGET=unit go test -race -coverprofile .coverage.out ./internal/... -v
@@ -62,12 +67,16 @@ clean_coverage:
 	rm -fr coverage.*
 	rm -fr .*.out
 
+.PHONY: clean_misc
+clean_misc:
+	rm -fr *.test
+
 .PHONY: clean_cache
 clean_cache:
 	go clean -testcache
 
 .PHONY: clean
-clean: clean_bin clean_lima clean_coverage clean_cache
+clean: clean_bin clean_lima clean_coverage clean_cache clean_misc
 
 .PHONY: inspect_instance
 inspect_instance:

@@ -5,6 +5,8 @@
 !*.yaml
 !*.sh
 !*.md
+!*.toml
+!Brewfile
 !Makefile
 
 CLAUDE.md
