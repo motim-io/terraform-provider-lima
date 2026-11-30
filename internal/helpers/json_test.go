@@ -53,12 +53,12 @@ func TestParseJSONLines(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := helpers.ParseJSONLines[Item](tt.input)
-			if tt.wantErr {
+			got, err := helpers.ParseJSONLines[Item](test.input)
+			if test.wantErr {
 				if err == nil {
 					t.Error("ParseJSONLines() expected error, got nil")
 				}
@@ -70,11 +70,11 @@ func TestParseJSONLines(t *testing.T) {
 				t.Fatalf("ParseJSONLines() unexpected error: %v", err)
 			}
 
-			if len(got) != len(tt.want) {
-				t.Fatalf("ParseJSONLines() length = %d, want %d", len(got), len(tt.want))
+			if len(got) != len(test.want) {
+				t.Fatalf("ParseJSONLines() length = %d, want %d", len(got), len(test.want))
 			}
 
-			for i, w := range tt.want {
+			for i, w := range test.want {
 				if got[i] != w {
 					t.Errorf("ParseJSONLines()[%d] = %+v, want %+v", i, got[i], w)
 				}

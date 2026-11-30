@@ -8,10 +8,7 @@ import (
 )
 
 func TestTestTarget(t *testing.T) {
-	// Save and restore TF_TEST_TARGET
-	orig := os.Getenv("TF_TEST_TARGET")
-
-	t.Cleanup(func() { _ = os.Setenv("TF_TEST_TARGET", orig) })
+	t.Setenv("TF_TEST_TARGET", "")
 
 	tests := []struct {
 		name  string
@@ -45,24 +42,19 @@ func TestTestTarget(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("TF_TEST_TARGET", tt.value)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("TF_TEST_TARGET", test.value)
 
 			got := helpers.TestTarget(t)
-			if got != tt.want {
-				t.Errorf("TestTarget() = %q, want %q", got, tt.want)
+			if got != test.want {
+				t.Errorf("TestTarget() = %q, want %q", got, test.want)
 			}
 		})
 	}
 }
 
 func TestSkipTestUnit(t *testing.T) {
-	// Save and restore TF_TEST_TARGET
-	orig := os.Getenv("TF_TEST_TARGET")
-
-	t.Cleanup(func() { _ = os.Setenv("TF_TEST_TARGET", orig) })
-
 	// When TF_TEST_TARGET=acc, SkipTestUnit should skip
 	t.Run("skip when acc", func(t *testing.T) {
 		t.Setenv("TF_TEST_TARGET", "acc")
@@ -82,11 +74,6 @@ func TestSkipTestUnit(t *testing.T) {
 }
 
 func TestSkipTestAcc(t *testing.T) {
-	// Save and restore TF_TEST_TARGET
-	orig := os.Getenv("TF_TEST_TARGET")
-
-	t.Cleanup(func() { _ = os.Setenv("TF_TEST_TARGET", orig) })
-
 	t.Run("skip when unit", func(t *testing.T) {
 		t.Setenv("TF_TEST_TARGET", "unit")
 
@@ -142,13 +129,13 @@ func TestTestFnName(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.TestFnName(tt.input)
-			if got != tt.want {
-				t.Errorf("TestFnName() = %q, want %q", got, tt.want)
+			got := helpers.TestFnName(test.input)
+			if got != test.want {
+				t.Errorf("TestFnName() = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -179,13 +166,13 @@ func TestTestMarshalStringSlice(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.TestMarshalStringSlice(tt.input)
-			if got != tt.want {
-				t.Errorf("TestMarshalStringSlice() = %q, want %q", got, tt.want)
+			got := helpers.TestMarshalStringSlice(test.input)
+			if got != test.want {
+				t.Errorf("TestMarshalStringSlice() = %q, want %q", got, test.want)
 			}
 		})
 	}

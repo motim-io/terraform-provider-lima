@@ -30,7 +30,7 @@ func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *li
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 	}
 }
 
@@ -47,7 +47,7 @@ func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 	}
 }
 
@@ -1444,7 +1444,7 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 	}
 
 	svc := newTestService(t, ctrl)
@@ -1457,15 +1457,11 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 
 // ── ConfigRouter paths ────────────────────────────────────────────────────────
 
-// TestServiceCreateInstanceConfigRouter verifies CreateInstance with KeyedLock + ConfigRouter.
-func TestServiceCreateInstanceConfigRouter(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
+// newConfigRouterService creates a Service with KeyedLock and ConfigRouter for testing.
+func newConfigRouterService(t *testing.T, tmpDir string, cmds map[string]string) *lima.Service {
+	t.Helper()
 
-	tmpDir := t.TempDir()
-	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		testCmdCreateConfig: testOutputCreated,
-	})
+	ctrl := newFakeLimactl(t, tmpDir, cmds)
 
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
@@ -1476,14 +1472,30 @@ func TestServiceCreateInstanceConfigRouter(t *testing.T) {
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
 		30*time.Second, 60*time.Second, lima.ServiceOptions{})
 
-	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
+	return svc
+}
+
+// newTestInstanceConfigWithImages creates a test instance config with images.
+func newTestInstanceConfigWithImages() *lima.InstanceConfig {
+	return newTestInstanceConfig(func(c *lima.InstanceConfig) {
 		c.Images = []lima.InstanceImage{
 			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
 		}
 		c.CPUs = 2
 	})
+}
 
-	err := svc.CreateInstance(t.Context(), "test", cfg)
+// TestServiceCreateInstanceConfigRouter verifies CreateInstance with KeyedLock + ConfigRouter.
+func TestServiceCreateInstanceConfigRouter(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	svc := newConfigRouterService(t, tmpDir, map[string]string{
+		testCmdCreateConfig: testOutputCreated,
+	})
+
+	err := svc.CreateInstance(t.Context(), "test", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("CreateInstance() error = %v", err)
 	}
@@ -1495,27 +1507,11 @@ func TestServiceCloneInstanceConfigRouter(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+	svc := newConfigRouterService(t, tmpDir, map[string]string{
 		testCmdCreateClone: testOutputCloned,
 	})
 
-	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
-		Controller: &mockTemplateClient{},
-		YAML:       abi.GoYAML{},
-	})
-
-	keyedLock := lima.NewKeyedLock()
-	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
-
-	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
-		c.Images = []lima.InstanceImage{
-			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
-		}
-		c.CPUs = 2
-	})
-
-	err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
+	err := svc.CloneInstance(t.Context(), "source", "dest", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -1527,27 +1523,11 @@ func TestServiceEditInstanceConfigRouter(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+	svc := newConfigRouterService(t, tmpDir, map[string]string{
 		testCmdEditConfig: testOutputEdited,
 	})
 
-	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
-		Controller: &mockTemplateClient{},
-		YAML:       abi.GoYAML{},
-	})
-
-	keyedLock := lima.NewKeyedLock()
-	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
-
-	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
-		c.Images = []lima.InstanceImage{
-			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
-		}
-		c.CPUs = 2
-	})
-
-	err := svc.EditInstance(t.Context(), "test", cfg)
+	err := svc.EditInstance(t.Context(), "test", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}

@@ -47,14 +47,14 @@ func TestParse(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			v := abi.GoVersion{}
 
-			result, err := v.Parse(tt.input)
-			if tt.wantErr {
+			result, err := v.Parse(test.input)
+			if test.wantErr {
 				if err == nil {
 					t.Error("Parse() expected error, got nil")
 				}
@@ -66,8 +66,8 @@ func TestParse(t *testing.T) {
 				t.Fatalf("Parse() unexpected error: %v", err)
 			}
 
-			if result.Original() != tt.wantVer {
-				t.Errorf("Parse() = %q, want %q", result.Original(), tt.wantVer)
+			if result.Original() != test.wantVer {
+				t.Errorf("Parse() = %q, want %q", result.Original(), test.wantVer)
 			}
 		})
 	}
@@ -84,6 +84,32 @@ func TestLessThan(t *testing.T) {
 
 	v3 := abi.GoVersion{}
 	parsed3, _ := v3.Parse("1.0.0")
+
+	testVersionComparison(t, parsed1, parsed2, parsed3, func(v abi.GoVersion, other interfaces.Version) bool {
+		return v.LessThan(other)
+	})
+}
+
+func TestGreaterThan(t *testing.T) {
+	t.Parallel()
+
+	v1 := abi.GoVersion{}
+	parsed1, _ := v1.Parse("1.0.0")
+
+	v2 := abi.GoVersion{}
+	parsed2, _ := v2.Parse("2.0.0")
+
+	v3 := abi.GoVersion{}
+	parsed3, _ := v3.Parse("1.0.0")
+
+	testVersionComparison(t, parsed1, parsed2, parsed3, func(v abi.GoVersion, other interfaces.Version) bool {
+		return v.GreaterThan(other)
+	})
+}
+
+// testVersionComparison runs common version comparison tests with the given comparison function.
+func testVersionComparison(t *testing.T, parsed1, parsed2, parsed3 interfaces.Version, cmp func(abi.GoVersion, interfaces.Version) bool) {
+	t.Helper()
 
 	tests := []struct {
 		name  string
@@ -117,83 +143,20 @@ func TestLessThan(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			v, ok := tt.self.(abi.GoVersion)
-			if !ok {
+			version, isGoVersion := test.self.(abi.GoVersion)
+			if !isGoVersion {
 				t.Error("self is not abi.GoVersion")
 
 				return
 			}
 
-			got := v.LessThan(tt.other)
-			if got != tt.want {
-				t.Errorf("LessThan() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestGreaterThan(t *testing.T) {
-	t.Parallel()
-
-	v1 := abi.GoVersion{}
-	parsed1, _ := v1.Parse("1.0.0")
-
-	v2 := abi.GoVersion{}
-	parsed2, _ := v2.Parse("2.0.0")
-
-	v3 := abi.GoVersion{}
-	parsed3, _ := v3.Parse("1.0.0")
-
-	tests := []struct {
-		name  string
-		self  interfaces.Version
-		other interfaces.Version
-		want  bool
-	}{
-		{
-			name:  "greater than",
-			self:  parsed2,
-			other: parsed1,
-			want:  true,
-		},
-		{
-			name:  "not greater than",
-			self:  parsed1,
-			other: parsed2,
-			want:  false,
-		},
-		{
-			name:  "equal",
-			self:  parsed1,
-			other: parsed3,
-			want:  false,
-		},
-		{
-			name:  "wrong type",
-			self:  parsed1,
-			other: mockVersion{},
-			want:  false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			v, ok := tt.self.(abi.GoVersion)
-			if !ok {
-				t.Error("self is not abi.GoVersion")
-
-				return
-			}
-
-			got := v.GreaterThan(tt.other)
-			if got != tt.want {
-				t.Errorf("GreaterThan() = %v, want %v", got, tt.want)
+			got := cmp(version, test.other)
+			if got != test.want {
+				t.Errorf("comparison() = %v, want %v", got, test.want)
 			}
 		})
 	}

@@ -32,12 +32,12 @@ func TestWrap(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.Wrap(tt.err, tt.msg)
-			if tt.want == "" {
+			got := helpers.Wrap(test.err, test.msg)
+			if test.want == "" {
 				if got != nil {
 					t.Errorf("Wrap() = %v, want nil", got)
 				}
@@ -49,8 +49,8 @@ func TestWrap(t *testing.T) {
 				t.Error("Wrap() returned nil, want error")
 			}
 
-			if got.Error() != tt.want {
-				t.Errorf("Wrap() = %q, want %q", got.Error(), tt.want)
+			if got.Error() != test.want {
+				t.Errorf("Wrap() = %q, want %q", got.Error(), test.want)
 			}
 		})
 	}

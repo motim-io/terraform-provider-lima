@@ -77,12 +77,12 @@ func TestParseSize(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := helpers.ParseSize(tt.input)
-			if tt.wantErr {
+			got, err := helpers.ParseSize(test.input)
+			if test.wantErr {
 				if err == nil {
 					t.Error("ParseSize() expected error, got nil")
 				}
@@ -94,8 +94,8 @@ func TestParseSize(t *testing.T) {
 				t.Fatalf("ParseSize() unexpected error: %v", err)
 			}
 
-			if got != tt.want {
-				t.Errorf("ParseSize() = %d, want %d", got, tt.want)
+			if got != test.want {
+				t.Errorf("ParseSize() = %d, want %d", got, test.want)
 			}
 		})
 	}
@@ -146,13 +146,13 @@ func TestFormatSize(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.FormatSize(tt.input)
-			if got != tt.want {
-				t.Errorf("FormatSize() = %q, want %q", got, tt.want)
+			got := helpers.FormatSize(test.input)
+			if got != test.want {
+				t.Errorf("FormatSize() = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -194,12 +194,12 @@ func TestGiBFlagValue(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := helpers.GiBFlagValue(tt.bytes)
-			if tt.wantErr {
+			got, err := helpers.GiBFlagValue(test.bytes)
+			if test.wantErr {
 				if err == nil {
 					t.Error("GiBFlagValue() expected error, got nil")
 				}
@@ -211,8 +211,8 @@ func TestGiBFlagValue(t *testing.T) {
 				t.Fatalf("GiBFlagValue() unexpected error: %v", err)
 			}
 
-			if got != tt.want {
-				t.Errorf("GiBFlagValue() = %q, want %q", got, tt.want)
+			if got != test.want {
+				t.Errorf("GiBFlagValue() = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -247,11 +247,11 @@ func TestDeepCopy(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := helpers.DeepCopy(tt.input)
+			result := helpers.DeepCopy(test.input)
 			if result == nil {
 				t.Error("DeepCopy() returned nil")
 			}
@@ -284,13 +284,13 @@ func TestFilterZeroValues(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := helpers.FilterZeroValues(tt.input)
-			if len(result) != tt.want {
-				t.Errorf("FilterZeroValues() length = %d, want %d", len(result), tt.want)
+			result := helpers.FilterZeroValues(test.input)
+			if len(result) != test.want {
+				t.Errorf("FilterZeroValues() length = %d, want %d", len(result), test.want)
 			}
 		})
 	}
@@ -351,13 +351,13 @@ func TestIsZero(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.IsZero(tt.input)
-			if got != tt.want {
-				t.Errorf("IsZero(%v) = %v, want %v", tt.input, got, tt.want)
+			got := helpers.IsZero(test.input)
+			if got != test.want {
+				t.Errorf("IsZero(%v) = %v, want %v", test.input, got, test.want)
 			}
 		})
 	}
@@ -383,13 +383,13 @@ func TestHashDocument(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.HashDocument(tt.input)
-			if got != tt.want {
-				t.Errorf("HashDocument() = %q, want %q", got, tt.want)
+			got := helpers.HashDocument(test.input)
+			if got != test.want {
+				t.Errorf("HashDocument() = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -420,18 +420,18 @@ func TestSortedMap(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.SortedMap(tt.input)
-			if len(got) != len(tt.want) {
-				t.Errorf("SortedMap() length = %d, want %d", len(got), len(tt.want))
+			got := helpers.SortedMap(test.input)
+			if len(got) != len(test.want) {
+				t.Errorf("SortedMap() length = %d, want %d", len(got), len(test.want))
 
 				return
 			}
 
-			for i, w := range tt.want {
+			for i, w := range test.want {
 				if got[i] != w {
 					t.Errorf("SortedMap()[%d] = %q, want %q", i, got[i], w)
 				}
@@ -476,18 +476,18 @@ func TestImageLocations(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := helpers.ImageLocations(tt.images, tt.location)
-			if len(got) != len(tt.want) {
-				t.Errorf("ImageLocations() length = %d, want %d", len(got), len(tt.want))
+			got := helpers.ImageLocations(test.images, test.location)
+			if len(got) != len(test.want) {
+				t.Errorf("ImageLocations() length = %d, want %d", len(got), len(test.want))
 
 				return
 			}
 
-			for i, w := range tt.want {
+			for i, w := range test.want {
 				if got[i] != w {
 					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], w)
 				}
