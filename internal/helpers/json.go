@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -25,7 +26,7 @@ func ParseJSONLines[T any](input string) ([]T, error) {
 
 		err := json.Unmarshal([]byte(line), &item)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("parsing json line: %w", err)
 		}
 
 		result = append(result, item)
