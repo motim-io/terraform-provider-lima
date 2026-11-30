@@ -64,9 +64,9 @@ type LogLine = logLine
 type CommandError = commandError
 
 var (
-	LogLineType      = (*LogLine)(nil)
-	CommandErrorType = (*CommandError)(nil)
-	PollErrorType    = (*PollError)(nil)
+	LogLineType         = (*LogLine)(nil)
+	ErrCommandErrorType = (*CommandError)(nil)
+	ErrPollErrorType    = (*PollError)(nil)
 )
 
 // ── Constants exported for testing ──────────────────────────────────────────
