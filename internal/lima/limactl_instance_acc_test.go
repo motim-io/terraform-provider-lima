@@ -67,31 +67,7 @@ func TestAccInstanceClone(t *testing.T) {
 	}()
 
 	// ── 3. Verify both instances exist ────────────────────────────────────
-	instances, err := svc.ListAllInstances(t.Context())
-	if err != nil {
-		t.Fatalf("ListAllInstances() error = %v", err)
-	}
-
-	foundSource := false
-	foundClone := false
-
-	for _, inst := range instances {
-		if inst.Name == sourceName {
-			foundSource = true
-		}
-
-		if inst.Name == cloneName {
-			foundClone = true
-		}
-	}
-
-	if !foundSource {
-		t.Errorf("ListAllInstances() did not find source instance %q", sourceName)
-	}
-
-	if !foundClone {
-		t.Errorf("ListAllInstances() did not find cloned instance %q", cloneName)
-	}
+	verifyInstancesPresent(t, svc, sourceName, cloneName)
 
 	// ── 4. Verify cloned instance has different config ─────────────────────
 	clonedInst, err := svc.ListInstance(t.Context(), cloneName)
@@ -262,14 +238,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	}
 
 	// ── 2. Verify instance is not protected ───────────────────────────────
-	inst, err := svc.ListInstance(t.Context(), instanceName)
-	if err != nil {
-		t.Fatalf("ListInstance(%s) error = %v", instanceName, err)
-	}
-
-	if inst.Protected {
-		t.Errorf("Instance %q should not be protected initially", instanceName)
-	}
+	assertInstanceNotProtected(t, svc, instanceName)
 
 	// ── 3. Enable protection ──────────────────────────────────────────────
 	err = svc.ProtectInstance(t.Context(), instanceName)
@@ -277,41 +246,19 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 		t.Fatalf("ProtectInstance(%s) error = %v", instanceName, err)
 	}
 
-	// ── 4. Verify instance is protected ───────────────────────────────────
-	protInst, err := svc.ListInstance(t.Context(), instanceName)
-	if err != nil {
-		t.Fatalf("ListInstance(%s) after protect error = %v", instanceName, err)
-	}
+	// ── 4. Verify instance is protected and delete is blocked ─────────────
+	assertInstanceProtected(t, svc, instanceName)
 
-	if !protInst.Protected {
-		t.Errorf("Instance %q should be protected after ProtectInstance", instanceName)
-	}
-
-	// ── 5. Verify delete is blocked while protected ───────────────────────
-	err = svc.DeleteInstance(t.Context(), instanceName)
-	if err == nil {
-		t.Error("DeleteInstance should fail on protected instance")
-	} else if !lima.IsInstanceProtectedFunc(err) {
-		t.Errorf("DeleteInstance error should be InstanceProtected, got: %v", err)
-	}
-
-	// ── 6. Disable protection ─────────────────────────────────────────────
+	// ── 5. Disable protection ─────────────────────────────────────────────
 	err = svc.UnprotectInstance(t.Context(), instanceName)
 	if err != nil {
 		t.Fatalf("UnprotectInstance(%s) error = %v", instanceName, err)
 	}
 
-	// ── 7. Verify instance is no longer protected ─────────────────────────
-	unprotInst, err := svc.ListInstance(t.Context(), instanceName)
-	if err != nil {
-		t.Fatalf("ListInstance(%s) after unprotect error = %v", instanceName, err)
-	}
+	// ── 6. Verify instance is no longer protected ─────────────────────────
+	assertInstanceNotProtected(t, svc, instanceName)
 
-	if unprotInst.Protected {
-		t.Errorf("Instance %q should not be protected after UnprotectInstance", instanceName)
-	}
-
-	// ── 8. Cleanup — delete should now succeed ────────────────────────────
+	// ── 7. Cleanup — delete should now succeed ────────────────────────────
 	err = svc.DeleteInstance(t.Context(), instanceName)
 	if err != nil {
 		t.Fatalf("DeleteInstance(%s) after unprotect error = %v", instanceName, err)
@@ -462,5 +409,66 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	err = svc.DeleteInstance(t.Context(), baseName)
 	if err != nil {
 		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", baseName, err)
+	}
+}
+
+// verifyInstancesPresent checks that all given instance names appear in the instance list.
+func verifyInstancesPresent(t *testing.T, svc *lima.Service, names ...string) {
+	t.Helper()
+
+	instances, err := svc.ListAllInstances(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllInstances() error = %v", err)
+	}
+
+	for _, name := range names {
+		found := false
+
+		for _, inst := range instances {
+			if inst.Name == name {
+				found = true
+
+				break
+			}
+		}
+
+		if !found {
+			t.Errorf("ListAllInstances() did not find instance %q", name)
+		}
+	}
+}
+
+// assertInstanceNotProtected verifies that the given instance exists and is not protected.
+func assertInstanceNotProtected(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	inst, err := svc.ListInstance(t.Context(), name)
+	if err != nil {
+		t.Fatalf("ListInstance(%s) error = %v", name, err)
+	}
+
+	if inst.Protected {
+		t.Errorf("Instance %q should not be protected", name)
+	}
+}
+
+// assertInstanceProtected verifies that the instance is protected and delete is blocked.
+func assertInstanceProtected(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	inst, err := svc.ListInstance(t.Context(), name)
+	if err != nil {
+		t.Fatalf("ListInstance(%s) error = %v", name, err)
+	}
+
+	if !inst.Protected {
+		t.Errorf("Instance %q should be protected", name)
+	}
+
+	err = svc.DeleteInstance(t.Context(), name)
+	if err == nil {
+		t.Error("DeleteInstance should fail on protected instance")
+	} else if !lima.IsInstanceProtectedFunc(err) {
+		t.Errorf("DeleteInstance error should be InstanceProtected, got: %v", err)
 	}
 }
