@@ -174,7 +174,12 @@ func parseVersionOutput(factory abi.VersionFactory, out string) (abi.GoVersion, 
 		return abi.GoVersion{}, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
 	}
 
-	return factory.Parse(fields[2])
+	parsed, err := factory.Parse(fields[2])
+	if err != nil {
+		return abi.GoVersion{}, fmt.Errorf("parse version from output: %w", err)
+	}
+
+	return parsed, nil
 }
 
 // resolveSymlink follows a symlink and returns the absolute path of its target.

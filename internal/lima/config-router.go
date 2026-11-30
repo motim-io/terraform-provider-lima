@@ -11,6 +11,13 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
+const (
+	basicFlagCount    = 4
+	storageFlagCount  = 3
+	behaviorFlagCount = 3
+	totalFlagCount    = basicFlagCount + storageFlagCount + behaviorFlagCount
+)
+
 // ConfigRouter is the single public entry point for Lima configuration generation.
 //
 // It resolves a template (or raw config), merges typed fields, applies overrides,
@@ -302,7 +309,7 @@ func parseSizeToGiB(size string) string {
 // the base config. These are used when cloning an instance and wanting to
 // change CPUs, memory, disk, etc. without writing a full YAML config.
 func buildOverrideFlags(cfg InstanceConfig) []string {
-	var flags []string
+	flags := make([]string, 0, totalFlagCount)
 
 	flags = append(flags, buildBasicFlags(cfg)...)
 	flags = append(flags, buildStorageFlags(cfg)...)
@@ -312,7 +319,7 @@ func buildOverrideFlags(cfg InstanceConfig) []string {
 }
 
 func buildBasicFlags(cfg InstanceConfig) []string {
-	var flags []string
+	flags := make([]string, 0, basicFlagCount)
 
 	if cfg.Arch != "" {
 		flags = append(flags, "--arch="+string(cfg.Arch))
@@ -334,7 +341,7 @@ func buildBasicFlags(cfg InstanceConfig) []string {
 }
 
 func buildStorageFlags(cfg InstanceConfig) []string {
-	var flags []string
+	flags := make([]string, 0, storageFlagCount)
 
 	if cfg.Disk != "" {
 		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
@@ -352,7 +359,7 @@ func buildStorageFlags(cfg InstanceConfig) []string {
 }
 
 func buildBehaviorFlags(cfg InstanceConfig) []string {
-	var flags []string
+	flags := make([]string, 0, behaviorFlagCount)
 
 	if cfg.Protected {
 		flags = append(flags, "--protected")

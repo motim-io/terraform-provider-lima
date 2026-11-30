@@ -959,11 +959,11 @@ func TestListInstance_UnmatchedInstances(t *testing.T) {
 	tmpDir := t.TempDir()
 	// Create a custom fake that writes to stderr (not stdout).
 	binaryName := "limactl"
-	binary := filepath.Join(tmpDir, binaryName)
+	binaryPath := filepath.Join(tmpDir, binaryName)
 
-	f, err := os.OpenFile(binary, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o700)
+	f, err := os.Create(binaryPath)
 	if err != nil {
-		t.Fatalf("OpenFile error: %v", err)
+		t.Fatalf("Create error: %v", err)
 	}
 
 	_, err = f.WriteString(`#!/bin/sh
@@ -981,8 +981,14 @@ exit 1
 		t.Fatalf("Close error: %v", err)
 	}
 
+	// Make the fake command executable.
+	err = os.Chmod(binaryPath, 0o700)
+	if err != nil {
+		t.Fatalf("Chmod error: %v", err)
+	}
+
 	client := lima.Controller{
-		Path: binary,
+		Path: binaryPath,
 	}
 
 	_, err = client.ListInstance(context.Background(), "my-inst")

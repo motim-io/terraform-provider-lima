@@ -27,9 +27,9 @@ func TestAccDiskImport(t *testing.T) {
 	importDiskName := "tf-lima-disk-" + suffix + "-imported"
 
 	// ── 1. Create a sparse disk file ──────────────────────────────────────
-	diskPath := filepath.Join(tmpDir, filepath.Base(diskName))
+	diskPath := filepath.Join(tmpDir, diskName)
 
-	f, err := os.OpenFile(diskPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.Create(diskPath)
 	if err != nil {
 		t.Fatalf("Create(%s) error = %v", diskPath, err)
 	}
