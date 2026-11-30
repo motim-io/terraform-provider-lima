@@ -1,13 +1,15 @@
-package abi
+package abi_test
 
 import (
 	"testing"
+
+	"github.com/motim/terraform-provider-lima/internal/abi"
 )
 
 func TestMarshal(t *testing.T) {
 	t.Parallel()
 
-	yaml := GoYAML{}
+	yaml := abi.GoYAML{}
 
 	tests := []struct {
 		name  string
@@ -46,12 +48,13 @@ func TestMarshal(t *testing.T) {
 func TestUnmarshal(t *testing.T) {
 	t.Parallel()
 
-	yaml := GoYAML{}
+	yaml := abi.GoYAML{}
 
 	tests := []struct {
-		name  string
-		input string
-		dest  any
+		name    string
+		input   string
+		dest    any
+		wantErr bool
 	}{
 		{
 			name:  "simple map",
@@ -63,6 +66,12 @@ func TestUnmarshal(t *testing.T) {
 			input: "hello\n",
 			dest:  new(string),
 		},
+		{
+			name:    "invalid yaml",
+			input:   "{{invalid yaml}}",
+			dest:    &map[string]any{},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -70,8 +79,16 @@ func TestUnmarshal(t *testing.T) {
 			t.Parallel()
 
 			err := yaml.Unmarshal([]byte(tt.input), tt.dest)
+			if tt.wantErr {
+				if err == nil {
+					t.Error("Unmarshal() expected error, got nil")
+				}
+
+				return
+			}
+
 			if err != nil {
-				t.Fatalf("Unmarshal() error: %v", err)
+				t.Fatalf("Unmarshal() unexpected error: %v", err)
 			}
 		})
 	}
@@ -80,7 +97,7 @@ func TestUnmarshal(t *testing.T) {
 func TestMarshalWithOptions(t *testing.T) {
 	t.Parallel()
 
-	yaml := GoYAML{}
+	yaml := abi.GoYAML{}
 
 	data, err := yaml.MarshalWithOptions(map[string]any{"key": "value"}, yaml.Indent(4))
 	if err != nil {
@@ -95,7 +112,7 @@ func TestMarshalWithOptions(t *testing.T) {
 func TestIndent(t *testing.T) {
 	t.Parallel()
 
-	yaml := GoYAML{}
+	yaml := abi.GoYAML{}
 
 	opt := yaml.Indent(4)
 	if opt == nil {
@@ -106,7 +123,7 @@ func TestIndent(t *testing.T) {
 func TestUseLiteralStyleIfMultiline(t *testing.T) {
 	t.Parallel()
 
-	yaml := GoYAML{}
+	yaml := abi.GoYAML{}
 
 	opt := yaml.UseLiteralStyleIfMultiline(true)
 	if opt == nil {
@@ -117,7 +134,7 @@ func TestUseLiteralStyleIfMultiline(t *testing.T) {
 func TestToMapSlice(t *testing.T) {
 	t.Parallel()
 
-	yaml := GoYAML{}
+	yaml := abi.GoYAML{}
 
 	tests := []struct {
 		name  string

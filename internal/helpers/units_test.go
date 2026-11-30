@@ -1,7 +1,9 @@
-package helpers
+package helpers_test
 
 import (
 	"testing"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 func TestParseSize(t *testing.T) {
@@ -63,13 +65,23 @@ func TestParseSize(t *testing.T) {
 			input:   "",
 			wantErr: true,
 		},
+		{
+			name:    "overflow EiB",
+			input:   "9EiB",
+			wantErr: true,
+		},
+		{
+			name:    "overflow EB",
+			input:   "9EB",
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := ParseSize(tt.input)
+			got, err := helpers.ParseSize(tt.input)
 			if tt.wantErr {
 				if err == nil {
 					t.Error("ParseSize() expected error, got nil")
@@ -138,7 +150,7 @@ func TestFormatSize(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := FormatSize(tt.input)
+			got := helpers.FormatSize(tt.input)
 			if got != tt.want {
 				t.Errorf("FormatSize() = %q, want %q", got, tt.want)
 			}
@@ -186,7 +198,7 @@ func TestGiBFlagValue(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := GiBFlagValue(tt.bytes)
+			got, err := helpers.GiBFlagValue(tt.bytes)
 			if tt.wantErr {
 				if err == nil {
 					t.Error("GiBFlagValue() expected error, got nil")
@@ -239,7 +251,7 @@ func TestDeepCopy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := DeepCopy(tt.input)
+			result := helpers.DeepCopy(tt.input)
 			if result == nil {
 				t.Error("DeepCopy() returned nil")
 			}
@@ -276,7 +288,7 @@ func TestFilterZeroValues(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := FilterZeroValues(tt.input)
+			result := helpers.FilterZeroValues(tt.input)
 			if len(result) != tt.want {
 				t.Errorf("FilterZeroValues() length = %d, want %d", len(result), tt.want)
 			}
@@ -343,7 +355,7 @@ func TestIsZero(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := IsZero(tt.input)
+			got := helpers.IsZero(tt.input)
 			if got != tt.want {
 				t.Errorf("IsZero(%v) = %v, want %v", tt.input, got, tt.want)
 			}
@@ -375,7 +387,7 @@ func TestHashDocument(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := HashDocument(tt.input)
+			got := helpers.HashDocument(tt.input)
 			if got != tt.want {
 				t.Errorf("HashDocument() = %q, want %q", got, tt.want)
 			}
@@ -412,7 +424,7 @@ func TestSortedMap(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := SortedMap(tt.input)
+			got := helpers.SortedMap(tt.input)
 			if len(got) != len(tt.want) {
 				t.Errorf("SortedMap() length = %d, want %d", len(got), len(tt.want))
 
@@ -468,7 +480,7 @@ func TestImageLocations(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := ImageLocations(tt.images, tt.location)
+			got := helpers.ImageLocations(tt.images, tt.location)
 			if len(got) != len(tt.want) {
 				t.Errorf("ImageLocations() length = %d, want %d", len(got), len(tt.want))
 

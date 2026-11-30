@@ -1,8 +1,10 @@
-package helpers
+package helpers_test
 
 import (
 	"errors"
 	"testing"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 func TestWrap(t *testing.T) {
@@ -32,7 +34,7 @@ func TestWrap(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := Wrap(tt.err, tt.msg)
+			got := helpers.Wrap(tt.err, tt.msg)
 			if tt.want == "" {
 				if got != nil {
 					t.Errorf("Wrap() = %v, want nil", got)

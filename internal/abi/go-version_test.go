@@ -1,8 +1,9 @@
-package abi
+package abi_test
 
 import (
 	"testing"
 
+	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
@@ -50,7 +51,7 @@ func TestParse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			v := GoVersion{}
+			v := abi.GoVersion{}
 
 			result, err := v.Parse(tt.input)
 			if tt.wantErr {
@@ -75,13 +76,13 @@ func TestParse(t *testing.T) {
 func TestLessThan(t *testing.T) {
 	t.Parallel()
 
-	v1 := GoVersion{}
+	v1 := abi.GoVersion{}
 	parsed1, _ := v1.Parse("1.0.0")
 
-	v2 := GoVersion{}
+	v2 := abi.GoVersion{}
 	parsed2, _ := v2.Parse("2.0.0")
 
-	v3 := GoVersion{}
+	v3 := abi.GoVersion{}
 	parsed3, _ := v3.Parse("1.0.0")
 
 	tests := []struct {
@@ -120,7 +121,7 @@ func TestLessThan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := tt.self.(GoVersion).LessThan(tt.other)
+			got := tt.self.(abi.GoVersion).LessThan(tt.other)
 			if got != tt.want {
 				t.Errorf("LessThan() = %v, want %v", got, tt.want)
 			}
@@ -131,13 +132,13 @@ func TestLessThan(t *testing.T) {
 func TestGreaterThan(t *testing.T) {
 	t.Parallel()
 
-	v1 := GoVersion{}
+	v1 := abi.GoVersion{}
 	parsed1, _ := v1.Parse("1.0.0")
 
-	v2 := GoVersion{}
+	v2 := abi.GoVersion{}
 	parsed2, _ := v2.Parse("2.0.0")
 
-	v3 := GoVersion{}
+	v3 := abi.GoVersion{}
 	parsed3, _ := v3.Parse("1.0.0")
 
 	tests := []struct {
@@ -176,7 +177,7 @@ func TestGreaterThan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := tt.self.(GoVersion).GreaterThan(tt.other)
+			got := tt.self.(abi.GoVersion).GreaterThan(tt.other)
 			if got != tt.want {
 				t.Errorf("GreaterThan() = %v, want %v", got, tt.want)
 			}
@@ -187,7 +188,7 @@ func TestGreaterThan(t *testing.T) {
 func TestOriginal(t *testing.T) {
 	t.Parallel()
 
-	v := GoVersion{}
+	v := abi.GoVersion{}
 	parsed, _ := v.Parse("1.2.3")
 
 	if parsed.Original() != "1.2.3" {
