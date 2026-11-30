@@ -324,6 +324,7 @@ func TestMergeMaps_ArrayMergeByName(t *testing.T) {
 
 func mergeMapsSameNameMerge(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testMountsKey: []any{
@@ -349,6 +350,7 @@ func mergeMapsSameNameMerge(t *testing.T) {
 
 func mergeMapsDifferentNamesKeepBoth(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testMountsKey: []any{
@@ -375,6 +377,7 @@ func mergeMapsDifferentNamesKeepBoth(t *testing.T) {
 
 func mergeMapsAddSrcElement(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testMountsKey: []any{
@@ -402,6 +405,7 @@ func mergeMapsAddSrcElement(t *testing.T) {
 
 func mergeMapsFallbackNoName(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testMountsKey: []any{
@@ -427,6 +431,7 @@ func mergeMapsFallbackNoName(t *testing.T) {
 
 func mergeMapsNestedObjectMerge(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testNetworksKey: []any{
@@ -452,6 +457,7 @@ func mergeMapsNestedObjectMerge(t *testing.T) {
 
 func mergeMapsNullRemovesKey(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testMountsKey: []any{
@@ -473,6 +479,7 @@ func mergeMapsNullRemovesKey(t *testing.T) {
 
 func mergeMapsMapMergePreservesUnrelated(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testCPUsKey:   4,
@@ -500,6 +507,7 @@ func mergeMapsMapMergePreservesUnrelated(t *testing.T) {
 
 func mergeMapsEmptyDstArrayReplaced(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testMountsKey: []any{},
@@ -523,6 +531,7 @@ func mergeMapsEmptyDstArrayReplaced(t *testing.T) {
 
 func mergeMapsDeepNestedMerge(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	dst := map[string]any{
 		testDeepKey: map[string]any{

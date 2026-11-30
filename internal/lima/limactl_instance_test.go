@@ -643,6 +643,7 @@ func TestTemplateImageLocations(t *testing.T) {
 
 func testTemplateImageLocationsMultiple(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	got := (lima.Template{
 		Images: []lima.TemplateImage{
@@ -658,6 +659,7 @@ func testTemplateImageLocationsMultiple(t *testing.T) {
 
 func testTemplateImageLocationsEmpty(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	got := (lima.Template{Images: []lima.TemplateImage{}}).ImageLocations()
 	runImageLocationsTest(t, got, []string{})
@@ -665,6 +667,7 @@ func testTemplateImageLocationsEmpty(t *testing.T) {
 
 func testTemplateImageLocationsNil(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	got := (lima.Template{Images: nil}).ImageLocations()
 	runImageLocationsTest(t, got, nil)
@@ -683,6 +686,7 @@ func TestInstanceConfigViewImageLocations(t *testing.T) {
 
 func testInstanceConfigViewImageLocationsMultiple(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	got := (lima.InstanceConfigView{
 		Images: []lima.Image{
@@ -698,6 +702,7 @@ func testInstanceConfigViewImageLocationsMultiple(t *testing.T) {
 
 func testInstanceConfigViewImageLocationsEmpty(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	got := (lima.InstanceConfigView{Images: []lima.Image{}}).ImageLocations()
 	runImageLocationsTest(t, got, []string{})
@@ -705,6 +710,7 @@ func testInstanceConfigViewImageLocationsEmpty(t *testing.T) {
 
 func testInstanceConfigViewImageLocationsNil(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	got := (lima.InstanceConfigView{Images: nil}).ImageLocations()
 	runImageLocationsTest(t, got, nil)
@@ -810,6 +816,7 @@ func TestVerifyTemplate(t *testing.T) {
 
 func testVerifyTemplateConsistentMatch(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	instConfig := lima.InstanceConfigView{
 		Images: []lima.Image{
@@ -828,6 +835,7 @@ func testVerifyTemplateConsistentMatch(t *testing.T) {
 
 func testVerifyTemplateMismatch(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	instConfig := lima.InstanceConfigView{
 		Images: []lima.Image{
@@ -844,6 +852,7 @@ func testVerifyTemplateMismatch(t *testing.T) {
 
 func testVerifyTemplateUnknownNoInstance(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	instConfig := lima.InstanceConfigView{Images: []lima.Image{}}
 	tmpl := lima.Template{
@@ -856,6 +865,7 @@ func testVerifyTemplateUnknownNoInstance(t *testing.T) {
 
 func testVerifyTemplateUnknownNoTemplate(t *testing.T) {
 	t.Helper()
+	t.Parallel()
 
 	instConfig := lima.InstanceConfigView{
 		Images: []lima.Image{
