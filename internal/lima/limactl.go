@@ -83,6 +83,40 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 	return l.run(ctx, args, nil)
 }
 
+// Version returns the installed Limactl version.
+func (l Controller) Version(ctx context.Context) (abi.GoVersion, error) {
+	out, err := l.Run(ctx, "--version")
+	if err != nil {
+		return abi.GoVersion{}, err
+	}
+
+	return parseVersionOutput(l.VersionParser, out)
+}
+
+// CheckVersion validates the installed Limactl version against min and max tested constraints.
+// Returns a warning string (empty if none) and an error (nil if version is acceptable).
+func (l Controller) CheckVersion(ctx context.Context) (string, error) {
+	installedVersion, err := l.Version(ctx)
+	if err != nil {
+		return "", fmt.Errorf("determine Limactl version: %w", err)
+	}
+
+	if installedVersion.LessThan(l.MinVersion) {
+		return "", unsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion.Original())
+	}
+
+	if installedVersion.GreaterThan(l.MaxVersion) {
+		warn := fmt.Sprintf(
+			"Limactl version %s exceeds the maximum tested version %s; "+
+				"compatibility is unverified",
+			installedVersion.Original(), l.MaxVersion.Original())
+
+		return warn, nil
+	}
+
+	return "", nil
+}
+
 // run executes limactl with the given arguments and optional stdin.
 func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (string, error) {
 	path := l.Path
@@ -131,40 +165,6 @@ func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (st
 	}
 
 	return stdout.String(), nil
-}
-
-// Version returns the installed Limactl version.
-func (l Controller) Version(ctx context.Context) (abi.GoVersion, error) {
-	out, err := l.Run(ctx, "--version")
-	if err != nil {
-		return abi.GoVersion{}, err
-	}
-
-	return parseVersionOutput(l.VersionParser, out)
-}
-
-// CheckVersion validates the installed Limactl version against min and max tested constraints.
-// Returns a warning string (empty if none) and an error (nil if version is acceptable).
-func (l Controller) CheckVersion(ctx context.Context) (string, error) {
-	installedVersion, err := l.Version(ctx)
-	if err != nil {
-		return "", fmt.Errorf("determine Limactl version: %w", err)
-	}
-
-	if installedVersion.LessThan(l.MinVersion) {
-		return "", unsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion.Original())
-	}
-
-	if installedVersion.GreaterThan(l.MaxVersion) {
-		warn := fmt.Sprintf(
-			"Limactl version %s exceeds the maximum tested version %s; "+
-				"compatibility is unverified",
-			installedVersion.Original(), l.MaxVersion.Original())
-
-		return warn, nil
-	}
-
-	return "", nil
 }
 
 // parseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
