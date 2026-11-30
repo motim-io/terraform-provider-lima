@@ -50,8 +50,8 @@ func (GoVersion) Parse(s string) (GoVersion, error) {
 
 var _ interfaces.Version = GoVersion{}
 
-// VersionFactory implements interfaces.VersionFactory using GoVersion.
+// VersionFactory creates GoVersion instances from semver strings.
 type VersionFactory struct{ GoVersion }
 
-// Parse implements interfaces.VersionFactory.
-func (f VersionFactory) Parse(s string) (interfaces.Version, error) { return f.GoVersion.Parse(s) }
+// Parse creates a new GoVersion from a semver string.
+func (f VersionFactory) Parse(s string) (GoVersion, error) { return f.GoVersion.Parse(s) }

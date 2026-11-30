@@ -10,9 +10,3 @@ type Version interface {
 	// Original returns the original version string.
 	Original() string
 }
-
-// VersionFactory abstracts version parsing for dependency injection.
-type VersionFactory interface {
-	// Parse creates a new Version from a semver string.
-	Parse(s string) (Version, error)
-}

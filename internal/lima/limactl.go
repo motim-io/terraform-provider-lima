@@ -33,7 +33,7 @@ type Controller struct {
 	Home          string
 	Environment   map[string]string
 	NamePrefix    string
-	VersionParser interfaces.VersionFactory
+	VersionParser abi.VersionFactory
 	WaitDelay     time.Duration
 	MinVersion    interfaces.Version
 	MaxVersion    interfaces.Version
@@ -55,8 +55,8 @@ type ControllerOptions struct {
 	MinVersion interfaces.Version
 	// MaxVersion is the maximum tested Lima version (pre-parsed).
 	MaxVersion interfaces.Version
-	// VersionParser parses version strings into interfaces.Version.
-	VersionParser interfaces.VersionFactory
+	// VersionParser parses version strings into abi.GoVersion.
+	VersionParser abi.VersionFactory
 }
 
 // NewController creates a Controller from ControllerOptions.
@@ -168,23 +168,13 @@ func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (st
 }
 
 // parseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
-func parseVersionOutput(factory interfaces.VersionFactory, out string) (abi.GoVersion, error) {
+func parseVersionOutput(factory abi.VersionFactory, out string) (abi.GoVersion, error) {
 	fields := strings.Fields(strings.TrimSpace(out))
 	if len(fields) < 3 || !strings.EqualFold(fields[0], "limactl") || !strings.EqualFold(fields[1], "version") {
 		return abi.GoVersion{}, fmt.Errorf("%w: %q", ErrUnrecognizedVersionOutput, strings.TrimSpace(out))
 	}
 
-	parsed, err := factory.Parse(fields[2])
-	if err != nil {
-		return abi.GoVersion{}, fmt.Errorf("parse version from output: %w", err)
-	}
-
-	gv, ok := parsed.(abi.GoVersion)
-	if !ok {
-		return abi.GoVersion{}, fmt.Errorf("%w: expected GoVersion, got %T", ErrParseVersion, parsed)
-	}
-
-	return gv, nil
+	return factory.Parse(fields[2])
 }
 
 // resolveSymlink follows a symlink and returns the absolute path of its target.
