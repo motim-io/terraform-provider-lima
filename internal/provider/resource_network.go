@@ -1,0 +1,250 @@
+package provider
+
+import (
+	"context"
+	"errors"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+
+	"github.com/motim/terraform-provider-lima/internal/lima"
+)
+
+// networkResource implements the lima_network resource.
+type networkResource struct {
+	client *Client
+}
+
+// Metadata returns the full resource type name.
+func (r *networkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_network"
+}
+
+// Schema defines the network attributes.
+func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Manages a Lima network.",
+		Attributes: map[string]schema.Attribute{
+			attrID: schema.StringAttribute{
+				Computed:    true,
+				Description: "Lima network name. This is the resource identifier.",
+			},
+			attrName: schema.StringAttribute{
+				Required:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "Lima network name.",
+			},
+			attrMode: schema.StringAttribute{
+				Optional:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.",
+			},
+			attrGateway: schema.StringAttribute{
+				Optional:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "Gateway, e.g. `192.168.42.1/24`.",
+			},
+			attrInterface: schema.StringAttribute{
+				Optional:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "Interface for bridged mode.",
+			},
+			attrNetmask: schema.StringAttribute{
+				Computed:    true,
+				Description: "Network netmask.",
+			},
+		},
+	}
+}
+
+// Configure receives the provider-configured client.
+func (r *networkResource) Configure(
+	_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse,
+) {
+	client := resourceClient(req, resp)
+	if client == nil {
+		return
+	}
+
+	r.client = client
+}
+
+// Create creates the network via the lima library.
+func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
+
+		return
+	}
+
+	var model NetworkModel
+
+	diags := req.Plan.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	cfg, err := networkCreateInputFromModel(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Network Configuration", err.Error())
+
+		return
+	}
+
+	err = r.client.Service.CreateNetwork(ctx, cfg.name, cfg.mode, cfg.gateway, cfg.iface)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Create Network", err.Error())
+
+		return
+	}
+
+	r.refreshNetwork(ctx, &model)
+	resp.State.Set(ctx, &model)
+}
+
+// Read refreshes the Terraform state from the live network.
+func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
+
+		return
+	}
+
+	var model NetworkModel
+
+	diags := resp.State.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	net, err := r.client.Service.ListNetwork(ctx, model.Name.ValueString())
+	if err != nil {
+		if errors.Is(err, lima.ErrNetworkNotFound) {
+			resp.State.RemoveResource(ctx)
+
+			return
+		}
+
+		resp.Diagnostics.AddError("Unable to Read Network", err.Error())
+
+		return
+	}
+
+	model.ApplyNetwork(net)
+	resp.State.Set(ctx, &model)
+}
+
+// Update refreshes the live network state. Networks are immutable here: the
+// whole resource is replaced on attribute change (see PlanModifiers).
+func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
+
+		return
+	}
+
+	var model NetworkModel
+
+	diags := req.Plan.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	r.refreshNetwork(ctx, &model)
+	resp.State.Set(ctx, &model)
+}
+
+// Delete removes the network from Lima.
+func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
+
+		return
+	}
+
+	var model NetworkModel
+
+	diags := req.State.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	err := r.client.Service.DeleteNetwork(ctx, model.Name.ValueString())
+	if err != nil {
+		if errors.Is(err, lima.ErrNetworkNotFound) {
+			// Already gone; remove from state.
+			return
+		}
+
+		resp.Diagnostics.AddError("Unable to Delete Network", err.Error())
+
+		return
+	}
+}
+
+// ImportState sets the ID (and name) attribute from the import ID.
+func (r *networkResource) ImportState(
+	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
+) {
+	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
+	diags := resp.State.SetAttribute(ctx, path.Root(attrName), req.ID)
+	resp.Diagnostics.Append(diags...)
+}
+
+// refreshNetwork re-reads live state and fills the model. Not fatal on failure.
+func (r *networkResource) refreshNetwork(ctx context.Context, model *NetworkModel) {
+	if model == nil {
+		return
+	}
+
+	net, err := r.client.Service.ListNetwork(ctx, model.Name.ValueString())
+	if err != nil {
+		return
+	}
+
+	model.ApplyNetwork(net)
+}
+
+// networkCreateInput is the validated create input for a lima_network resource.
+type networkCreateInput struct {
+	name    string
+	mode    lima.NetworkCreateMode
+	gateway string
+	iface   string
+}
+
+// networkCreateInputFromModel validates the Terraform model.
+func networkCreateInputFromModel(model *NetworkModel) (networkCreateInput, error) {
+	var cfg networkCreateInput
+
+	if model.Name.IsNull() || model.Name.IsUnknown() {
+		return cfg, errMissingResourceName
+	}
+
+	cfg.name = model.Name.ValueString()
+
+	if !model.Mode.IsNull() && !model.Mode.IsUnknown() {
+		cfg.mode = lima.NetworkCreateMode(model.Mode.ValueString())
+	}
+
+	if !model.Gateway.IsNull() && !model.Gateway.IsUnknown() {
+		cfg.gateway = model.Gateway.ValueString()
+	}
+
+	if !model.Interface.IsNull() && !model.Interface.IsUnknown() {
+		cfg.iface = model.Interface.ValueString()
+	}
+
+	return cfg, nil
+}

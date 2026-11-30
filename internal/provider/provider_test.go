@@ -1,0 +1,107 @@
+package provider_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+
+	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
+)
+
+const providerTypeName = "lima"
+
+func TestNewReturnsProvider(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New("0.1.0")
+	if p == nil {
+		t.Fatal("New() returned nil")
+	}
+}
+
+func TestProviderMetadata(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New("0.1.0")
+
+	var resp provider.MetadataResponse
+
+	p.Metadata(context.Background(), provider.MetadataRequest{}, &resp)
+
+	if resp.TypeName != providerTypeName {
+		t.Errorf("TypeName = %q, want %q", resp.TypeName, providerTypeName)
+	}
+
+	if resp.Version != "0.1.0" {
+		t.Errorf("Version = %q, want %q", resp.Version, "0.1.0")
+	}
+}
+
+func TestProviderSchema(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New("0.1.0")
+
+	var resp provider.SchemaResponse
+
+	p.Schema(context.Background(), provider.SchemaRequest{}, &resp)
+
+	for _, name := range []string{"limactl_path", "lima_home", "timeout_seconds", "start_timeout_seconds"} {
+		if _, ok := resp.Schema.Attributes[name]; !ok {
+			t.Errorf("schema is missing attribute %q", name)
+		}
+	}
+}
+
+func TestResources(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New("0.1.0")
+	factories := p.Resources(context.Background())
+
+	want := []string{"lima_instance", "lima_disk", "lima_network"}
+
+	if len(factories) != len(want) {
+		t.Fatalf("Resources() returned %d factories, want %d", len(factories), len(want))
+	}
+
+	for factoryIndex, factory := range factories {
+		r := factory()
+
+		var resp resource.MetadataResponse
+
+		r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
+
+		if resp.TypeName != want[factoryIndex] {
+			t.Errorf("factory %d Metadata().TypeName = %q, want %q", factoryIndex, resp.TypeName, want[factoryIndex])
+		}
+	}
+}
+
+func TestDataSources(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New("0.1.0")
+	factories := p.DataSources(context.Background())
+
+	want := []string{"lima_host", "lima_instances", "lima_disks", "lima_networks"}
+
+	if len(factories) != len(want) {
+		t.Fatalf("DataSources() returned %d factories, want %d", len(factories), len(want))
+	}
+
+	for factoryIndex, factory := range factories {
+		d := factory()
+
+		var resp datasource.MetadataResponse
+
+		d.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
+
+		if resp.TypeName != want[factoryIndex] {
+			t.Errorf("factory %d Metadata().TypeName = %q, want %q", factoryIndex, resp.TypeName, want[factoryIndex])
+		}
+	}
+}

@@ -1,0 +1,149 @@
+package provider
+
+import (
+	"context"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+
+	"github.com/motim/terraform-provider-lima/internal/lima"
+)
+
+// instanceOutputModel holds one instance in the lima_instances data source.
+type instanceOutputModel struct {
+	Name          string `tfsdk:"name"`
+	Status        string `tfsdk:"status"`
+	Hostname      string `tfsdk:"hostname"`
+	Dir           string `tfsdk:"dir"`
+	Arch          string `tfsdk:"arch"`
+	VMType        string `tfsdk:"vm_type"`
+	CPUs          int    `tfsdk:"cpus"`
+	Memory        int64  `tfsdk:"memory"`
+	Disk          int64  `tfsdk:"disk"`
+	SSHAddress    string `tfsdk:"ssh_address"`
+	SSHConfigFile string `tfsdk:"ssh_config_file"`
+	SSHLocalPort  int    `tfsdk:"ssh_local_port"`
+	Protected     bool   `tfsdk:"protected"`
+	Message       string `tfsdk:"message"`
+}
+
+// instancesModel holds the state of the lima_instances data source.
+type instancesModel struct {
+	Instances []instanceOutputModel `tfsdk:"instances"`
+	Count     int                   `tfsdk:"count"`
+}
+
+// instancesDataSource implements the lima_instances data source.
+type instancesDataSource struct {
+	client *Client
+}
+
+// Metadata returns the full data source type name.
+func (d *instancesDataSource) Metadata(
+	_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse,
+) {
+	resp.TypeName = req.ProviderTypeName + "_instances"
+}
+
+// Schema defines the instances attributes.
+func (d *instancesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Returns the list of Lima instances on the host.",
+		Attributes: map[string]schema.Attribute{
+			attrCount: schema.Int64Attribute{
+				Computed:    true,
+				Description: "Number of instances on the host.",
+			},
+			attrInstances: schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "Lima instances on the host.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: instancesSchemaAttributes(),
+				},
+			},
+		},
+	}
+}
+
+func instancesSchemaAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrName:          schema.StringAttribute{Computed: true, Description: "Instance name."},
+		attrStatus:        schema.StringAttribute{Computed: true, Description: "Current status."},
+		attrHostname:      schema.StringAttribute{Computed: true, Description: "Instance hostname."},
+		attrDir:           schema.StringAttribute{Computed: true, Description: "Instance directory."},
+		attrArch:          schema.StringAttribute{Computed: true, Description: "Architecture."},
+		attrVMType:        schema.StringAttribute{Computed: true, Description: "VM backend."},
+		attrCPUs:          schema.Int64Attribute{Computed: true, Description: "Number of CPUs."},
+		attrMemory:        schema.Int64Attribute{Computed: true, Description: "Memory in bytes."},
+		attrDisk:          schema.Int64Attribute{Computed: true, Description: "Disk size in bytes."},
+		attrSSHAddress:    schema.StringAttribute{Computed: true, Description: "SSH address."},
+		attrSSHConfigFile: schema.StringAttribute{Computed: true, Description: "SSH config file."},
+		attrSSHLocalPort:  schema.Int64Attribute{Computed: true, Description: "Local SSH port."},
+		attrProtected:     schema.BoolAttribute{Computed: true, Description: "Deletion protection flag."},
+		attrMessage:       schema.StringAttribute{Computed: true, Description: "Lima message."},
+	}
+}
+
+// Configure receives the provider-configured client.
+func (d *instancesDataSource) Configure(
+	_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse,
+) {
+	client := dataSourceClient(req, resp)
+	if client == nil {
+		return
+	}
+
+	d.client = client
+}
+
+// Read reads the live instance list.
+func (d *instancesDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
+	if d.client == nil {
+		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
+
+		return
+	}
+
+	instances, err := d.client.Service.ListAllInstances(ctx)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to List Instances", err.Error())
+
+		return
+	}
+
+	var model instancesModel
+
+	model.Count = len(instances)
+	model.Instances = make([]instanceOutputModel, 0, len(instances))
+
+	for _, inst := range instances {
+		model.Instances = append(model.Instances, instanceOutputFromInstance(inst))
+	}
+
+	resp.State.Set(ctx, &model)
+}
+
+func instanceOutputFromInstance(inst lima.Instance) instanceOutputModel {
+	entry := instanceOutputModel{
+		Name:          inst.Name,
+		Status:        inst.Status,
+		Hostname:      inst.Hostname,
+		Dir:           inst.Dir,
+		Arch:          string(inst.Arch),
+		VMType:        string(inst.Type),
+		CPUs:          inst.CPUs,
+		Memory:        inst.Memory,
+		Disk:          inst.Disk,
+		SSHAddress:    inst.SSHAddress,
+		SSHConfigFile: inst.SSHConfigFile,
+		Protected:     inst.Protected,
+		Message:       inst.Message,
+		SSHLocalPort:  0,
+	}
+
+	if inst.SSHLocalPort != nil {
+		entry.SSHLocalPort = *inst.SSHLocalPort
+	}
+
+	return entry
+}
