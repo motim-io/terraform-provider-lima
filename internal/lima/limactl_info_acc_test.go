@@ -292,7 +292,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	err = svc.CreateInstance(t.Context(), instName, &lima.InstanceConfig{
 		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           1,
-		Memory:         "2GiB",
+		Memory:         lima.TestDiskSize,
 		Disk:           "20GiB",
 		ContainerdMode: lima.ContainerdNone,
 	})

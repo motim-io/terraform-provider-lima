@@ -102,9 +102,9 @@ func TestAccMultiVMCluster(t *testing.T) {
 		vmCfg := &lima.InstanceConfig{
 			Images: []lima.InstanceImage{
 				{
-					Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+					Location: lima.TestAlpineImageURL,
 					Arch:     lima.ArchAARCH64,
-					Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+					Digest:   lima.TestAlpineImageDigest,
 				},
 			},
 			CPUs:   2,
@@ -272,13 +272,13 @@ func TestAccNetworkIsolation(t *testing.T) {
 	vmCfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   1,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "20GiB",
 	}
 
@@ -335,9 +335,9 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 	typedCfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
@@ -391,9 +391,9 @@ images:
 		Template: "template:default",
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 	}
@@ -426,13 +426,13 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 	baseCfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1053,13 +1053,13 @@ func TestAccServiceRenameInstance(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1096,13 +1096,13 @@ func TestAccServiceProtectInstance(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1160,13 +1160,13 @@ func TestAccServiceAutostart(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1299,13 +1299,13 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1365,13 +1365,13 @@ func TestAccVerifyTemplate(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1518,13 +1518,13 @@ func TestAccServiceDeleteInstanceKeyedLock(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 
@@ -1612,13 +1612,13 @@ func TestAccServiceApplyOverridesContainerd(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:           2,
-		Memory:         "2GiB",
+		Memory:         lima.TestDiskSize,
 		Disk:           "10GiB",
 		ContainerdMode: lima.ContainerdUser,
 	}
@@ -1651,13 +1651,13 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 	cfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
-				Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+				Location: lima.TestAlpineImageURL,
 				Arch:     lima.ArchAARCH64,
-				Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+				Digest:   lima.TestAlpineImageDigest,
 			},
 		},
 		CPUs:   2,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "10GiB",
 	}
 

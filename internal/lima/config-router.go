@@ -593,19 +593,19 @@ func buildSrcByName(src []any) (map[string]any, []string) {
 // HasImages reports whether a rendered document contains at least one image entry
 // with all required fields: location, arch, and digest.
 func hasImages(doc map[string]any) bool {
-	images, ok := doc["images"]
-	if !ok {
+	images, exists := doc["images"]
+	if !exists {
 		return false
 	}
 
-	imgList, ok := images.([]any)
-	if !ok {
+	imgList, isSlice := images.([]any)
+	if !isSlice {
 		return false
 	}
 
 	for _, entry := range imgList {
-		img, ok := entry.(map[string]any)
-		if !ok {
+		img, isMap := entry.(map[string]any)
+		if !isMap {
 			continue
 		}
 

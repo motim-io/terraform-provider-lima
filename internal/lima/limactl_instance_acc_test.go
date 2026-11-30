@@ -10,9 +10,9 @@ import (
 // testImage returns a base InstanceImage for acceptance tests.
 func testImage() lima.InstanceImage {
 	return lima.InstanceImage{
-		Location: "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2",
+		Location: lima.TestAlpineImageURL,
 		Arch:     lima.ArchAARCH64,
-		Digest:   "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c",
+		Digest:   lima.TestAlpineImageDigest,
 	}
 }
 
@@ -36,7 +36,7 @@ func TestAccInstanceClone(t *testing.T) {
 	err := svc.CreateInstance(t.Context(), sourceName, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "20GiB",
 	})
 	if err != nil {
@@ -122,7 +122,7 @@ func TestAccInstanceRename(t *testing.T) {
 	err := svc.CreateInstance(t.Context(), oldName, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "20GiB",
 	})
 	if err != nil {
@@ -178,7 +178,7 @@ func TestAccInstanceStartStop(t *testing.T) {
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "20GiB",
 		Containerd: lima.ContainerdConfig{
 			System: &falseVal,
@@ -254,7 +254,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "20GiB",
 	})
 	if err != nil {
@@ -334,7 +334,7 @@ func TestAccInstanceAutostart(t *testing.T) {
 	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
-		Memory: "2GiB",
+		Memory: lima.TestDiskSize,
 		Disk:   "20GiB",
 	})
 	if err != nil {
@@ -376,7 +376,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	createCfg := &lima.InstanceConfig{
 		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           1,
-		Memory:         "2GiB",
+		Memory:         lima.TestDiskSize,
 		Disk:           "20GiB",
 		ContainerdMode: lima.ContainerdNone,
 	}
