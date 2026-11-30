@@ -56,7 +56,26 @@ func TestAccMultiVMCluster(t *testing.T) {
 	suffix := randomSuffix()
 	svc := lima.NewDefaultService()
 
-	// ── 1. Create networks ────────────────────────────────────────────────
+	networks := createTestNetworks(t, svc, suffix)
+	vmConfigs := buildVMConfigs(suffix, networks)
+
+	for _, cfg := range vmConfigs {
+		createVMDisks(t, svc, suffix, cfg.name, cfg.diskCount)
+		createVMInstance(t, svc, cfg.name)
+		editVMInstance(t, svc, cfg.name)
+	}
+
+	verifyMultiVMCluster(t, svc)
+
+	// ── 5. Cleanup ────────────────────────────────────────────────────────
+	cleanupVMs(t, svc, vmConfigs)
+	cleanupVMDisks(t, svc, suffix, vmConfigs)
+	cleanupNetworks(t, svc, networks...)
+}
+
+func createTestNetworks(t *testing.T, svc *lima.Service, suffix string) []string {
+	t.Helper()
+
 	networks := []string{
 		fmt.Sprintf("tf-lima-network-%s-a", suffix),
 		fmt.Sprintf("tf-lima-network-%s-b", suffix),
@@ -65,8 +84,11 @@ func TestAccMultiVMCluster(t *testing.T) {
 		createTestNetwork(t, svc, netName, "192.168.100.0/24")
 	}
 
-	// ── 2. Create VMs with disks and mounts ───────────────────────────────
-	vmConfigs := []vmConfig{
+	return networks
+}
+
+func buildVMConfigs(suffix string, networks []string) []vmConfig {
+	return []vmConfig{
 		{
 			name:      fmt.Sprintf("tf-lima-instance-%s-a1", suffix),
 			network:   networks[0],
@@ -86,14 +108,11 @@ func TestAccMultiVMCluster(t *testing.T) {
 			mounts:    []string{"/data/vm-b1-1", "/data/vm-b1-2"},
 		},
 	}
+}
 
-	for _, cfg := range vmConfigs {
-		createVMDisks(t, svc, suffix, cfg.name, cfg.diskCount)
-		createVMInstance(t, svc, cfg.name)
-		editVMInstance(t, svc, cfg.name)
-	}
+func verifyMultiVMCluster(t *testing.T, svc *lima.Service) {
+	t.Helper()
 
-	// ── 3. Verify instances exist ─────────────────────────────────────────
 	instances, err := svc.ListAllInstances(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllInstances() error = %v", err)
@@ -103,7 +122,6 @@ func TestAccMultiVMCluster(t *testing.T) {
 		t.Errorf("ListAllInstances() returned %d instances, want at least 3", len(instances))
 	}
 
-	// ── 4. Verify disks exist ─────────────────────────────────────────────
 	disks, err := svc.ListAllDisks(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllDisks() error = %v", err)
@@ -112,11 +130,6 @@ func TestAccMultiVMCluster(t *testing.T) {
 	if len(disks) < 6 {
 		t.Errorf("ListAllDisks() returned %d disks, want at least 6", len(disks))
 	}
-
-	// ── 5. Cleanup ────────────────────────────────────────────────────────
-	cleanupVMs(t, svc, vmConfigs)
-	cleanupVMDisks(t, svc, suffix, vmConfigs)
-	cleanupNetworks(t, svc, networks...)
 }
 
 // ── Disk Lifecycle Scenario ────────────────────────────────────────────────
@@ -235,10 +248,16 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	// Create Service with default ConfigRouter and real Lima Controller
 	svc := lima.NewDefaultService()
 
-	// ── 1. Test with typed config only (via Service.CreateInstance) ───────
+	testTypedConfig(t, svc)
+	testLocalTemplate(t, svc)
+	testLimaTemplate(t, svc)
+}
+
+func testTypedConfig(t *testing.T, svc *lima.Service) {
+	t.Helper()
+
 	typedCfg := &lima.InstanceConfig{
 		Images: []lima.InstanceImage{
 			{
@@ -252,53 +271,45 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 		Disk:   "50GiB",
 	}
 
-	typedName := "tf-lima-instance-" + randomSuffix()
+	name := "tf-lima-instance-" + randomSuffix()
 
-	err := svc.CreateInstance(t.Context(), typedName, typedCfg)
+	err := svc.CreateInstance(t.Context(), name, typedCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(typed config) error = %v", err)
 	}
 
-	// Cleanup
-	_ = svc.DeleteInstance(t.Context(), typedName)
+	_ = svc.DeleteInstance(t.Context(), name)
+}
 
-	// ── 2. Test with local template file (via Service.CreateInstance) ──────
+func testLocalTemplate(t *testing.T, svc *lima.Service) {
+	t.Helper()
+
 	tmpDir := t.TempDir()
 	templatePath := filepath.Join(tmpDir, "test-template.yaml")
 
-	alpineURL := "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
-		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
-	alpineDigest := "sha512:" +
-		"737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0" +
-		"f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
-	templateContent := fmt.Sprintf(`
-cpus: 4
-memory: 8GiB
-images:
-  - location: %s
-    arch: aarch64
-    digest: %s
-`, alpineURL, alpineDigest)
+	templateContent := buildAlpineTemplateContent()
 
-	err = os.WriteFile(templatePath, []byte(templateContent), 0o600)
+	err := os.WriteFile(templatePath, []byte(templateContent), 0o600)
 	if err != nil {
 		t.Fatalf("failed to create template file: %v", err)
 	}
 
-	templateName := "tf-lima-instance-" + randomSuffix()
+	name := "tf-lima-instance-" + randomSuffix()
 	templateCfg := &lima.InstanceConfig{
 		Template: templatePath,
 	}
 
-	err = svc.CreateInstance(t.Context(), templateName, templateCfg)
+	err = svc.CreateInstance(t.Context(), name, templateCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(template) error = %v", err)
 	}
 
-	// Cleanup
-	_ = svc.DeleteInstance(t.Context(), templateName)
+	_ = svc.DeleteInstance(t.Context(), name)
+}
 
-	// ── 3. Test with Lima template reference (via Service.CreateInstance) ──
+func testLimaTemplate(t *testing.T, svc *lima.Service) {
+	t.Helper()
+
 	limaCfg := &lima.InstanceConfig{
 		Template: "template:default",
 		Images: []lima.InstanceImage{
@@ -310,16 +321,31 @@ images:
 		},
 	}
 
-	limaName := "tf-lima-instance-" + randomSuffix()
+	name := "tf-lima-instance-" + randomSuffix()
 
-	err = svc.CreateInstance(t.Context(), limaName, limaCfg)
+	err := svc.CreateInstance(t.Context(), name, limaCfg)
 	if err != nil {
-		// Lima may not have "template:default" — skip if so
 		t.Fatalf("CreateInstance(lima template) error = %v", err)
 	}
 
-	// Cleanup
-	_ = svc.DeleteInstance(t.Context(), limaName)
+	_ = svc.DeleteInstance(t.Context(), name)
+}
+
+func buildAlpineTemplateContent() string {
+	alpineURL := "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
+		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
+	alpineDigest := "sha512:" +
+		"737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0" +
+		"f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
+
+	return fmt.Sprintf(`
+cpus: 4
+memory: 8GiB
+images:
+  - location: %s
+    arch: aarch64
+    digest: %s
+`, alpineURL, alpineDigest)
 }
 
 // ── Acceptance Test: ApplyOverrides with ContainerdMode ──────────────────────

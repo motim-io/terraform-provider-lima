@@ -186,64 +186,9 @@ func CreateStatefulFakeCommand(t *testing.T, tmpDir, binaryName string,
 	binary := filepath.Join(tmpDir, binaryName)
 	counterFile := filepath.Join(tmpDir, ".counter")
 
-	var scriptBuilder strings.Builder
+	scriptBuilder := buildStatefulScript(statefulCmds, defaultExitCode, counterFile)
 
-	fmt.Fprintf(&scriptBuilder, "#!/bin/sh\n")
-	fmt.Fprintf(&scriptBuilder, "counter_file=\"%s\"\n", counterFile)
-	fmt.Fprintf(&scriptBuilder, "if [ -f \"$counter_file\" ]; then\n")
-	fmt.Fprintf(&scriptBuilder, "\teval counter=$(cat \"$counter_file\")\n")
-	fmt.Fprintf(&scriptBuilder, "else\n")
-	fmt.Fprintf(&scriptBuilder, "\tcounter=0\n")
-	fmt.Fprintf(&scriptBuilder, "fi\n")
-
-	for _, scmd := range statefulCmds {
-		parts := strings.Fields(scmd.Key)
-
-		var conditions strings.Builder
-
-		for idx, part := range parts {
-			if idx > 0 {
-				fmt.Fprintf(&conditions, " ] && [ ")
-			}
-
-			fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
-		}
-
-		// Escape outputs for shell
-		beforeEscaped := strings.ReplaceAll(scmd.BeforeOutput, `"`, `\"`)
-		afterEscaped := strings.ReplaceAll(scmd.AfterOutput, `"`, `\"`)
-
-		fmt.Fprintf(&scriptBuilder,
-			"if [ %s ]; then\n",
-			conditions.String(),
-		)
-		fmt.Fprintf(&scriptBuilder,
-			"\tcounter=$((counter+1))\n")
-		fmt.Fprintf(&scriptBuilder,
-			"\techo $counter > \"$counter_file\"\n")
-		fmt.Fprintf(&scriptBuilder,
-			"\tif [ $counter -le %d ]; then\n",
-			scmd.Transitions,
-		)
-		fmt.Fprintf(&scriptBuilder,
-			"\techo \"%s\"\n\texit %d\n",
-			beforeEscaped, scmd.BeforeExitCode,
-		)
-		fmt.Fprintf(&scriptBuilder,
-			"\telse\n")
-		fmt.Fprintf(&scriptBuilder,
-			"\techo \"%s\"\n\texit %d\n",
-			afterEscaped, scmd.AfterExitCode,
-		)
-		fmt.Fprintf(&scriptBuilder,
-			"\tfi\n")
-		fmt.Fprintf(&scriptBuilder,
-			"fi\n")
-	}
-
-	fmt.Fprintf(&scriptBuilder, "exit %d\n", defaultExitCode)
-
-	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
+	writeErr := os.WriteFile(binary, []byte(scriptBuilder), fakeCommandPerm)
 	if writeErr != nil {
 		t.Fatalf("failed to create stateful fake command %q: %v", binaryName, writeErr)
 	}
@@ -255,6 +200,77 @@ func CreateStatefulFakeCommand(t *testing.T, tmpDir, binaryName string,
 	}
 
 	return binary
+}
+
+func buildStatefulScript(statefulCmds []StatefulCommand, defaultExitCode int,
+	counterFile string,
+) string {
+	var scriptBuilder strings.Builder
+
+	fmt.Fprintf(&scriptBuilder, "#!/bin/sh\n")
+	fmt.Fprintf(&scriptBuilder, "counter_file=\"%s\"\n", counterFile)
+	fmt.Fprintf(&scriptBuilder, "if [ -f \"$counter_file\" ]; then\n")
+	fmt.Fprintf(&scriptBuilder, "\teval counter=$(cat \"$counter_file\")\n")
+	fmt.Fprintf(&scriptBuilder, "else\n")
+	fmt.Fprintf(&scriptBuilder, "\tcounter=0\n")
+	fmt.Fprintf(&scriptBuilder, "fi\n")
+
+	for _, scmd := range statefulCmds {
+		scriptBuilder.WriteString(buildStatefulCase(scmd))
+	}
+
+	fmt.Fprintf(&scriptBuilder, "exit %d\n", defaultExitCode)
+
+	return scriptBuilder.String()
+}
+
+func buildStatefulCase(scmd StatefulCommand) string {
+	parts := strings.Fields(scmd.Key)
+
+	var conditions strings.Builder
+
+	for idx, part := range parts {
+		if idx > 0 {
+			fmt.Fprintf(&conditions, " ] && [ ")
+		}
+
+		fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
+	}
+
+	// Escape outputs for shell
+	beforeEscaped := strings.ReplaceAll(scmd.BeforeOutput, `"`, `\"`)
+	afterEscaped := strings.ReplaceAll(scmd.AfterOutput, `"`, `\"`)
+
+	var caseBuilder strings.Builder
+
+	fmt.Fprintf(&caseBuilder,
+		"if [ %s ]; then\n",
+		conditions.String(),
+	)
+	fmt.Fprintf(&caseBuilder,
+		"\tcounter=$((counter+1))\n")
+	fmt.Fprintf(&caseBuilder,
+		"\techo $counter > \"$counter_file\"\n")
+	fmt.Fprintf(&caseBuilder,
+		"\tif [ $counter -le %d ]; then\n",
+		scmd.Transitions,
+	)
+	fmt.Fprintf(&caseBuilder,
+		"\techo \"%s\"\n\texit %d\n",
+		beforeEscaped, scmd.BeforeExitCode,
+	)
+	fmt.Fprintf(&caseBuilder,
+		"\telse\n")
+	fmt.Fprintf(&caseBuilder,
+		"\techo \"%s\"\n\texit %d\n",
+		afterEscaped, scmd.AfterExitCode,
+	)
+	fmt.Fprintf(&caseBuilder,
+		"\tfi\n")
+	fmt.Fprintf(&caseBuilder,
+		"fi\n")
+
+	return caseBuilder.String()
 }
 
 // TestFnName returns the type name of a value for test error messages.

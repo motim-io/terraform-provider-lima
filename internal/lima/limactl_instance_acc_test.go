@@ -143,15 +143,34 @@ func TestAccInstanceStartStop(t *testing.T) {
 
 	suffix := randomSuffix()
 	svc := lima.NewDefaultService()
-
 	instanceName := "tf-lima-instance-" + suffix
 
-	// ── 1. Create instance ────────────────────────────────────────────────
-	// Alpine doesn't have systemd, so Lima's built-in containerd installer won't work.
-	// Disable containerd to avoid degraded start.
+	createStopDisabledInstance(t, svc, instanceName)
+
+	// Verify instance is created (may be Running or Stopped)
+	inst, err := svc.ListInstance(t.Context(), instanceName)
+	if err != nil {
+		t.Fatalf("ListInstance(%s) error = %v", instanceName, err)
+	}
+
+	_ = inst.Status // track initial state for debugging
+
+	// Start and verify
+	requireInstanceRunning(t, svc, instanceName)
+
+	// Stop and verify
+	requireInstanceStopped(t, svc, instanceName)
+
+	// Cleanup
+	_ = svc.DeleteInstance(t.Context(), instanceName)
+}
+
+func createStopDisabledInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
 	falseVal := false
 
-	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
+	err := svc.CreateInstance(t.Context(), name, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   1,
 		Memory: lima.TestDiskSize,
@@ -162,54 +181,43 @@ func TestAccInstanceStartStop(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
+		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
+}
 
-	// ── 2. Verify instance is created but not running ─────────────────────
-	inst, err := svc.ListInstance(t.Context(), instanceName)
+func requireInstanceRunning(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	err := svc.StartInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("ListInstance(%s) error = %v", instanceName, err)
+		t.Fatalf("StartInstance(%s) error = %v", name, err)
 	}
 
-	// Instance may be in "Running" or "Stopped" state after creation
-	_ = inst.Status // track initial state for debugging
-
-	// ── 3. Start instance ─────────────────────────────────────────────────
-	err = svc.StartInstance(t.Context(), instanceName)
+	inst, err := svc.ListInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("StartInstance(%s) error = %v", instanceName, err)
+		t.Fatalf("ListInstance(%s) after start error = %v", name, err)
 	}
 
-	// ── 4. Verify instance is running ─────────────────────────────────────
-	runningInst, err := svc.ListInstance(t.Context(), instanceName)
+	if inst.Status != "Running" {
+		t.Errorf("Instance status after start = %q, want %q", inst.Status, "Running")
+	}
+}
+
+func requireInstanceStopped(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	err := svc.StopInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("ListInstance(%s) after start error = %v", instanceName, err)
+		t.Fatalf("StopInstance(%s) error = %v", name, err)
 	}
 
-	if runningInst.Status != "Running" {
-		t.Errorf("Instance status after start = %q, want %q", runningInst.Status, "Running")
-	}
-
-	// ── 5. Stop instance ──────────────────────────────────────────────────
-	err = svc.StopInstance(t.Context(), instanceName)
+	inst, err := svc.ListInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("StopInstance(%s) error = %v", instanceName, err)
+		t.Fatalf("ListInstance(%s) after stop error = %v", name, err)
 	}
 
-	// ── 6. Verify instance is stopped ─────────────────────────────────────
-	stoppedInst, err := svc.ListInstance(t.Context(), instanceName)
-	if err != nil {
-		t.Fatalf("ListInstance(%s) after stop error = %v", instanceName, err)
-	}
-
-	if stoppedInst.Status != "Stopped" {
-		t.Errorf("Instance status after stop = %q, want %q", stoppedInst.Status, "Stopped")
-	}
-
-	// ── 7. Cleanup ────────────────────────────────────────────────────────
-	err = svc.DeleteInstance(t.Context(), instanceName)
-	if err != nil {
-		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", instanceName, err)
+	if inst.Status != "Stopped" {
+		t.Errorf("Instance status after stop = %q, want %q", inst.Status, "Stopped")
 	}
 }
 
@@ -317,9 +325,9 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 
 	suffix := randomSuffix()
 	svc := lima.NewDefaultService()
+	baseName := "tf-lima-instance-" + suffix
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	baseName := "tf-lima-instance-" + suffix
 	createCfg := &lima.InstanceConfig{
 		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           1,
@@ -333,12 +341,37 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 		t.Fatalf("CreateInstance(%s) error = %v", baseName, err)
 	}
 
-	// Ensure base instance is cleaned up
-	defer func() {
-		_ = svc.DeleteInstance(t.Context(), baseName)
-	}()
+	defer func() { _ = svc.DeleteInstance(t.Context(), baseName) }()
 
 	// ── 2. Edit instance ──────────────────────────────────────────────────
+	editInstance(t, svc, baseName)
+
+	// ── 3. Rename instance ────────────────────────────────────────────────
+	renameTarget := baseName + "-renamed"
+	requireRenameInstance(t, svc, baseName, renameTarget)
+	baseName = renameTarget
+
+	// ── 4. Clone instance ─────────────────────────────────────────────────
+	cloneName := baseName + "-clone"
+
+	requireCloneInstance(t, svc, baseName, cloneName)
+	defer func() { _ = svc.DeleteInstance(t.Context(), cloneName) }()
+
+	// ── 5. Start and stop ─────────────────────────────────────────────────
+	requireStartInstance(t, svc, baseName)
+	requireStopInstance(t, svc, baseName)
+
+	// ── 6. Protect and unprotect ──────────────────────────────────────────
+	requireProtectInstance(t, svc, baseName)
+	requireUnprotectInstance(t, svc, baseName)
+
+	// ── 7. Cleanup ────────────────────────────────────────────────────────
+	_ = svc.DeleteInstance(t.Context(), baseName)
+}
+
+func editInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
 	editCfg := &lima.InstanceConfig{
 		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           2,
@@ -349,66 +382,68 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 		ContainerdMode: lima.ContainerdNone,
 	}
 
-	err = svc.EditInstance(t.Context(), baseName, editCfg)
+	err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {
-		t.Logf("EditInstance(%s) error = %v (continuing)", baseName, err)
+		t.Logf("EditInstance(%s) error = %v (continuing)", name, err)
 	}
+}
 
-	// ── 3. Rename instance ────────────────────────────────────────────────
-	renameTarget := "tf-lima-instance-" + suffix + "-renamed"
+func requireRenameInstance(t *testing.T, svc *lima.Service, from, to string) {
+	t.Helper()
 
-	err = svc.RenameInstance(t.Context(), baseName, renameTarget)
+	err := svc.RenameInstance(t.Context(), from, to)
 	if err != nil {
-		t.Fatalf("RenameInstance(%s, %s) error = %v", baseName, renameTarget, err)
+		t.Fatalf("RenameInstance(%s, %s) error = %v", from, to, err)
 	}
+}
 
-	// Update baseName to track the renamed instance
-	baseName = renameTarget
+func requireCloneInstance(t *testing.T, svc *lima.Service, source, cloneName string) {
+	t.Helper()
 
-	// ── 4. Clone instance ─────────────────────────────────────────────────
-	cloneName := "tf-lima-instance-" + suffix + "-clone"
-
-	err = svc.CloneInstance(t.Context(), baseName, cloneName, &lima.InstanceConfig{
+	err := svc.CloneInstance(t.Context(), source, cloneName, &lima.InstanceConfig{
 		Images: []lima.InstanceImage{testImage()},
 		CPUs:   4,
 		Memory: "8GiB",
 		Disk:   "50GiB",
 	})
 	if err != nil {
-		t.Fatalf("CloneInstance(%s, %s) error = %v", baseName, cloneName, err)
+		t.Fatalf("CloneInstance(%s, %s) error = %v", source, cloneName, err)
 	}
+}
 
-	// Ensure clone is cleaned up
-	defer func() {
-		_ = svc.DeleteInstance(t.Context(), cloneName)
-	}()
+func requireStartInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
 
-	// ── 5. Start and stop ─────────────────────────────────────────────────
-	err = svc.StartInstance(t.Context(), baseName)
+	err := svc.StartInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("StartInstance(%s) error = %v", baseName, err)
+		t.Fatalf("StartInstance(%s) error = %v", name, err)
 	}
+}
 
-	err = svc.StopInstance(t.Context(), baseName)
+func requireStopInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	err := svc.StopInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("StopInstance(%s) error = %v", baseName, err)
+		t.Fatalf("StopInstance(%s) error = %v", name, err)
 	}
+}
 
-	// ── 6. Protect and unprotect ──────────────────────────────────────────
-	err = svc.ProtectInstance(t.Context(), baseName)
+func requireProtectInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	err := svc.ProtectInstance(t.Context(), name)
 	if err != nil {
-		t.Fatalf("ProtectInstance(%s) error = %v", baseName, err)
+		t.Fatalf("ProtectInstance(%s) error = %v", name, err)
 	}
+}
 
-	err = svc.UnprotectInstance(t.Context(), baseName)
-	if err != nil {
-		t.Fatalf("UnprotectInstance(%s) error = %v", baseName, err)
-	}
+func requireUnprotectInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
 
-	// ── 7. Cleanup ────────────────────────────────────────────────────────
-	err = svc.DeleteInstance(t.Context(), baseName)
+	err := svc.UnprotectInstance(t.Context(), name)
 	if err != nil {
-		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", baseName, err)
+		t.Fatalf("UnprotectInstance(%s) error = %v", name, err)
 	}
 }
 

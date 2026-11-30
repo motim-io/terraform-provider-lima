@@ -2017,63 +2017,7 @@ func equalSlices(actual, expected []any) bool {
 func TestParseSizeToGiB(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{
-			name:  "20 GiB",
-			input: "20GiB",
-			want:  "20",
-		},
-		{
-			name:  "1 GiB",
-			input: "1GiB",
-			want:  "1",
-		},
-		{
-			name:  "1024 MiB",
-			input: "1024MiB",
-			want:  "1",
-		},
-		{
-			name:  "2048 MiB",
-			input: "2048MiB",
-			want:  "2",
-		},
-		{
-			name:  "1048576 KiB",
-			input: "1048576KiB",
-			want:  "1",
-		},
-		{
-			name:  "plain 8",
-			input: "8",
-			want:  "8",
-		},
-		{
-			name:  "plain 0.5",
-			input: "0.5",
-			want:  "0.5",
-		},
-		{
-			name:  "lower gib",
-			input: "20gib",
-			want:  "20",
-		},
-		{
-			name:  "invalid format",
-			input: "not-a-size",
-			want:  "not-a-size",
-		},
-		{
-			name:  "empty string",
-			input: "",
-			want:  "",
-		},
-	}
-
+	tests := parseSizeToGiBTests()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -2083,6 +2027,29 @@ func TestParseSizeToGiB(t *testing.T) {
 				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", test.input, got, test.want)
 			}
 		})
+	}
+}
+
+func parseSizeToGiBTests() []struct {
+	name  string
+	input string
+	want  string
+} {
+	return []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"20 GiB", "20GiB", "20"},
+		{"1 GiB", "1GiB", "1"},
+		{"1024 MiB", "1024MiB", "1"},
+		{"2048 MiB", "2048MiB", "2"},
+		{"1048576 KiB", "1048576KiB", "1"},
+		{"plain 8", "8", "8"},
+		{"plain 0.5", "0.5", "0.5"},
+		{"lower gib", "20gib", "20"},
+		{"invalid format", "not-a-size", "not-a-size"},
+		{"empty string", "", ""},
 	}
 }
 
@@ -2116,72 +2083,7 @@ func TestParseSizeToGiB_precisionRejection(t *testing.T) {
 func TestHasImages(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name string
-		doc  map[string]any
-		want bool
-	}{
-		{
-			name: "no images key",
-			doc:  map[string]any{"cpus": 4},
-			want: false,
-		},
-		{
-			name: "nil images",
-			doc:  map[string]any{"images": nil},
-			want: false,
-		},
-		{
-			name: "images not a slice",
-			doc:  map[string]any{"images": "not-a-slice"},
-			want: false,
-		},
-		{
-			name: "empty images slice",
-			doc:  map[string]any{"images": []any{}},
-			want: false,
-		},
-		{
-			name: "image missing location",
-			doc:  map[string]any{"images": []any{map[string]any{"arch": "x86_64", "digest": "sha256:abc"}}},
-			want: false,
-		},
-		{
-			name: "image missing arch",
-			doc:  map[string]any{"images": []any{map[string]any{"location": "/img.qcow2", "digest": "sha256:abc"}}},
-			want: false,
-		},
-		{
-			name: "image missing digest",
-			doc:  map[string]any{"images": []any{map[string]any{"location": "/img.qcow2", "arch": "x86_64"}}},
-			want: false,
-		},
-		{
-			name: "valid image",
-			doc: map[string]any{
-				"images": []any{map[string]any{
-					"location": "/img.qcow2", "arch": "x86_64", "digest": "sha256:abc",
-				}},
-			},
-			want: true,
-		},
-		{
-			name: "mixed images — one valid",
-			doc: map[string]any{
-				"images": []any{
-					map[string]any{"location": "", "arch": ""},
-					map[string]any{"location": "/img.qcow2", "arch": "x86_64", "digest": "sha256:abc"},
-				},
-			},
-			want: true,
-		},
-		{
-			name: "non-map element in slice",
-			doc:  map[string]any{"images": []any{"not-a-map"}},
-			want: false,
-		},
-	}
-
+	tests := hasImagesTests()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -2194,6 +2096,52 @@ func TestHasImages(t *testing.T) {
 	}
 }
 
+func hasImagesTests() []struct {
+	name string
+	doc  map[string]any
+	want bool
+} {
+	validImage := map[string]any{
+		"location": "/img.qcow2", "arch": "x86_64", "digest": "sha256:abc",
+	}
+	validImageWithLocation := map[string]any{
+		"location": "/img.qcow2", "digest": "sha256:abc",
+	}
+	validImageWithArch := map[string]any{
+		"location": "/img.qcow2", "arch": "x86_64",
+	}
+
+	return []struct {
+		name string
+		doc  map[string]any
+		want bool
+	}{
+		{"no images key", map[string]any{"cpus": 4}, false},
+		{"nil images", map[string]any{"images": nil}, false},
+		{"images not a slice", map[string]any{"images": "not-a-slice"}, false},
+		{"empty images slice", map[string]any{"images": []any{}}, false},
+		{
+			"image missing location",
+			map[string]any{"images": []any{map[string]any{"arch": "x86_64", "digest": "sha256:abc"}}},
+			false,
+		},
+		{"image missing arch", map[string]any{"images": []any{validImageWithLocation}}, false},
+		{"image missing digest", map[string]any{"images": []any{validImageWithArch}}, false},
+		{"valid image", map[string]any{"images": []any{validImage}}, true},
+		{
+			"mixed images — one valid",
+			map[string]any{
+				"images": []any{
+					map[string]any{"location": "", "arch": ""},
+					validImage,
+				},
+			},
+			true,
+		},
+		{"non-map element in slice", map[string]any{"images": []any{"not-a-map"}}, false},
+	}
+}
+
 // ── ApplyOverrides ContainerdMode ──────────────────────────────────────────
 
 func TestApplyOverrides_ContainerdMode(t *testing.T) {
@@ -2201,38 +2149,7 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 
 	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}})
 
-	tests := []struct {
-		name       string
-		mode       lima.ContainerdMode
-		wantSystem bool
-		wantUser   bool
-	}{
-		{
-			name:       "none",
-			mode:       lima.ContainerdNone,
-			wantSystem: false,
-			wantUser:   false,
-		},
-		{
-			name:       "user",
-			mode:       lima.ContainerdUser,
-			wantSystem: false,
-			wantUser:   true,
-		},
-		{
-			name:       "system",
-			mode:       lima.ContainerdSystem,
-			wantSystem: true,
-			wantUser:   false,
-		},
-		{
-			name:       "userPlus",
-			mode:       lima.ContainerdUserPlus,
-			wantSystem: true,
-			wantUser:   true,
-		},
-	}
-
+	tests := containerdModeTests()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -2245,39 +2162,66 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 				t.Fatalf("ApplyOverrides() error = %v", err)
 			}
 
-			containerd, hasContainerd := doc["containerd"].(map[string]any)
-			if !hasContainerd {
-				t.Fatal("ApplyOverrides() did not set containerd in doc")
-			}
-
-			systemRaw, hasSystem := containerd["system"]
-			if !hasSystem {
-				t.Fatal("containerd.system not set")
-			}
-
-			system, isSystem := systemRaw.(bool)
-			if !isSystem {
-				t.Fatalf("containerd.system is %T, want bool", systemRaw)
-			}
-
-			if system != test.wantSystem {
-				t.Errorf("containerd.system = %v, want %v", system, test.wantSystem)
-			}
-
-			userRaw, hasUser := containerd["user"]
-			if !hasUser {
-				t.Fatal("containerd.user not set")
-			}
-
-			user, isUser := userRaw.(bool)
-			if !isUser {
-				t.Fatalf("containerd.user is %T, want bool", userRaw)
-			}
-
-			if user != test.wantUser {
-				t.Errorf("containerd.user = %v, want %v", user, test.wantUser)
-			}
+			verifyContainerdSettings(t, doc, test.wantSystem, test.wantUser)
 		})
+	}
+}
+
+func containerdModeTests() []struct {
+	name       string
+	mode       lima.ContainerdMode
+	wantSystem bool
+	wantUser   bool
+} {
+	return []struct {
+		name       string
+		mode       lima.ContainerdMode
+		wantSystem bool
+		wantUser   bool
+	}{
+		{"none", lima.ContainerdNone, false, false},
+		{"user", lima.ContainerdUser, false, true},
+		{"system", lima.ContainerdSystem, true, false},
+		{"userPlus", lima.ContainerdUserPlus, true, true},
+	}
+}
+
+func verifyContainerdSettings(t *testing.T, doc map[string]any,
+	wantSystem, wantUser bool,
+) {
+	t.Helper()
+
+	containerd, hasContainerd := doc["containerd"].(map[string]any)
+	if !hasContainerd {
+		t.Fatal("ApplyOverrides() did not set containerd in doc")
+	}
+
+	systemRaw, hasSystem := containerd["system"]
+	if !hasSystem {
+		t.Fatal("containerd.system not set")
+	}
+
+	system, isSystem := systemRaw.(bool)
+	if !isSystem {
+		t.Fatalf("containerd.system is %T, want bool", systemRaw)
+	}
+
+	if system != wantSystem {
+		t.Errorf("containerd.system = %v, want %v", system, wantSystem)
+	}
+
+	userRaw, hasUser := containerd["user"]
+	if !hasUser {
+		t.Fatal("containerd.user not set")
+	}
+
+	user, isUser := userRaw.(bool)
+	if !isUser {
+		t.Fatalf("containerd.user is %T, want bool", userRaw)
+	}
+
+	if user != wantUser {
+		t.Errorf("containerd.user = %v, want %v", user, wantUser)
 	}
 }
 

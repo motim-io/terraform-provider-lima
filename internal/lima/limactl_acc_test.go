@@ -65,9 +65,6 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 	diskName := "tf-lima-disk-" + suffix
 
-	// Lima creates UNIX sockets at <home>/<instance>/ssh.sock.<pid>
-	// UNIX_PATH_MAX=104, so we need a short home path.
-	// t.TempDir() creates paths ~70 chars — too long. Use /tmp/lima-test-<suffix>.
 	testHome := "/tmp/lima-test-" + suffix
 
 	err = os.MkdirAll(testHome, 0o750)
@@ -77,16 +74,36 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	t.Cleanup(func() { _ = os.RemoveAll(testHome) })
 
-	client := lima.Controller{
+	client := buildLinkedResourcesController(path)
+
+	createLinkedResources(t, client, networkName, diskName, instanceName, suffix)
+
+	// Verify all resources exist
+	verifyInstanceExists(t, client, instanceName)
+	verifyDiskExists(t, client, diskName)
+	verifyNetworkExists(t, client, networkName)
+
+	// Cleanup
+	cleanupControllerResources(t, client, instanceName, diskName, networkName)
+}
+
+func buildLinkedResourcesController(path string) lima.Controller {
+	return lima.Controller{
 		Path:       path,
-		Home:       testHome,
+		Home:       "/tmp/lima-test-" + randomSuffix(),
 		NamePrefix: testVMName,
 		WaitDelay:  30 * time.Second,
 		MinVersion: testParsedMinVersion(),
 		MaxVersion: testParsedMinVersion(),
 	}
+}
 
-	err = client.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
+func createLinkedResources(t *testing.T, client lima.Controller,
+	networkName, diskName, instanceName, suffix string,
+) {
+	t.Helper()
+
+	err := client.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
 	if err != nil {
 		t.Fatalf("CreateNetwork(%s) error = %v", networkName, err)
 	}
@@ -96,16 +113,7 @@ func TestAccControllerLinkedResources(t *testing.T) {
 		t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
 	}
 
-	// Create instance with inline YAML config
-	imageURL := lima.TestAlpineImageURL
-	imageDigest := lima.TestAlpineImageDigest
-	yamlContent := "cpus: 2\n" +
-		"memory: 4GiB\n" +
-		"disk: 50GiB\n" +
-		"networks:\n  - lima: tf-lima-network-" + suffix + "\n" +
-		"images:\n  - location: " + imageURL + "\n" +
-		"    arch: aarch64\n" +
-		"    digest: " + imageDigest + "\n"
+	yamlContent := buildLinkedResourcesYAML(suffix)
 	resolvedCfg := &lima.ResolvedConfig{
 		YAML:          []byte(yamlContent),
 		RequiredFlags: []string{"--tty=false"},
@@ -115,14 +123,19 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
+}
 
-	// Verify all resources exist
-	verifyInstanceExists(t, client, instanceName)
-	verifyDiskExists(t, client, diskName)
-	verifyNetworkExists(t, client, networkName)
+func buildLinkedResourcesYAML(suffix string) string {
+	imageURL := lima.TestAlpineImageURL
+	imageDigest := lima.TestAlpineImageDigest
 
-	// Cleanup
-	cleanupControllerResources(t, client, instanceName, diskName, networkName)
+	return "cpus: 2\n" +
+		"memory: 4GiB\n" +
+		"disk: 50GiB\n" +
+		"networks:\n  - lima: tf-lima-network-" + suffix + "\n" +
+		"images:\n  - location: " + imageURL + "\n" +
+		"    arch: aarch64\n" +
+		"    digest: " + imageDigest + "\n"
 }
 
 // verifyInstanceExists checks that an instance exists by name.

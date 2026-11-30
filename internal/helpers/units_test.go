@@ -9,74 +9,7 @@ import (
 func TestParseSize(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		input   string
-		want    int64
-		wantErr bool
-	}{
-		{
-			name:  "1 KiB",
-			input: "1KiB",
-			want:  1024,
-		},
-		{
-			name:  "1 MiB",
-			input: "1MiB",
-			want:  1048576,
-		},
-		{
-			name:  "1 GiB",
-			input: "1GiB",
-			want:  1073741824,
-		},
-		{
-			name:  "1 TiB",
-			input: "1TiB",
-			want:  1099511627776,
-		},
-		{
-			name:  "50 GiB",
-			input: "50GiB",
-			want:  53687091200,
-		},
-		{
-			name:  "1 KB",
-			input: "1KB",
-			want:  1000,
-		},
-		{
-			name:  "1 MB",
-			input: "1MB",
-			want:  1000000,
-		},
-		{
-			name:  "1 GB",
-			input: "1GB",
-			want:  1000000000,
-		},
-		{
-			name:    "invalid format",
-			input:   "invalid",
-			wantErr: true,
-		},
-		{
-			name:    "empty string",
-			input:   "",
-			wantErr: true,
-		},
-		{
-			name:    "overflow EiB",
-			input:   "10EiB",
-			wantErr: true,
-		},
-		{
-			name:    "overflow EB",
-			input:   "10EB",
-			wantErr: true,
-		},
-	}
-
+	tests := parseSizeTests()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -98,6 +31,33 @@ func TestParseSize(t *testing.T) {
 				t.Errorf("ParseSize() = %d, want %d", got, test.want)
 			}
 		})
+	}
+}
+
+func parseSizeTests() []struct {
+	name    string
+	input   string
+	want    int64
+	wantErr bool
+} {
+	return []struct {
+		name    string
+		input   string
+		want    int64
+		wantErr bool
+	}{
+		{"1 KiB", "1KiB", 1024, false},
+		{"1 MiB", "1MiB", 1048576, false},
+		{"1 GiB", "1GiB", 1073741824, false},
+		{"1 TiB", "1TiB", 1099511627776, false},
+		{"50 GiB", "50GiB", 53687091200, false},
+		{"1 KB", "1KB", 1000, false},
+		{"1 MB", "1MB", 1000000, false},
+		{"1 GB", "1GB", 1000000000, false},
+		{"invalid format", "invalid", 0, true},
+		{"empty string", "", 0, true},
+		{"overflow EiB", "10EiB", 0, true},
+		{"overflow EB", "10EB", 0, true},
 	}
 }
 
@@ -299,7 +259,25 @@ func TestFilterZeroValues(t *testing.T) {
 func TestIsZero(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
+	tests := isZeroTests()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := helpers.IsZero(test.input)
+			if got != test.want {
+				t.Errorf("IsZero(%v) = %v, want %v", test.input, got, test.want)
+			}
+		})
+	}
+}
+
+func isZeroTests() []struct {
+	name  string
+	input any
+	want  bool
+} {
+	return []struct {
 		name  string
 		input any
 		want  bool
@@ -349,17 +327,6 @@ func TestIsZero(t *testing.T) {
 			input: []any{1, 2, 3},
 			want:  false,
 		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := helpers.IsZero(test.input)
-			if got != test.want {
-				t.Errorf("IsZero(%v) = %v, want %v", test.input, got, test.want)
-			}
-		})
 	}
 }
 

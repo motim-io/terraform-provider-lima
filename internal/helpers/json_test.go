@@ -9,12 +9,49 @@ import (
 func TestParseJSONLines(t *testing.T) {
 	t.Parallel()
 
-	type Item struct {
-		Name  string `json:"name"`
-		Value int    `json:"value"`
-	}
+	tests := parseJSONLinesTests()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	tests := []struct {
+			got, err := helpers.ParseJSONLines[Item](test.input)
+			if test.wantErr {
+				if err == nil {
+					t.Error("ParseJSONLines() expected error, got nil")
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ParseJSONLines() unexpected error: %v", err)
+			}
+
+			if len(got) != len(test.want) {
+				t.Fatalf("ParseJSONLines() length = %d, want %d", len(got), len(test.want))
+			}
+
+			for i, w := range test.want {
+				if got[i] != w {
+					t.Errorf("ParseJSONLines()[%d] = %+v, want %+v", i, got[i], w)
+				}
+			}
+		})
+	}
+}
+
+type Item struct {
+	Name  string `json:"name"`
+	Value int    `json:"value"`
+}
+
+func parseJSONLinesTests() []struct {
+	name    string
+	input   string
+	want    []Item
+	wantErr bool
+} {
+	return []struct {
 		name    string
 		input   string
 		want    []Item
@@ -51,34 +88,5 @@ func TestParseJSONLines(t *testing.T) {
 			input:   `not json`,
 			wantErr: true,
 		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := helpers.ParseJSONLines[Item](test.input)
-			if test.wantErr {
-				if err == nil {
-					t.Error("ParseJSONLines() expected error, got nil")
-				}
-
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("ParseJSONLines() unexpected error: %v", err)
-			}
-
-			if len(got) != len(test.want) {
-				t.Fatalf("ParseJSONLines() length = %d, want %d", len(got), len(test.want))
-			}
-
-			for i, w := range test.want {
-				if got[i] != w {
-					t.Errorf("ParseJSONLines()[%d] = %+v, want %+v", i, got[i], w)
-				}
-			}
-		})
 	}
 }
