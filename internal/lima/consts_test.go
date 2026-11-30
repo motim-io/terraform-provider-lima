@@ -2,7 +2,6 @@ package lima_test
 
 import (
 	"github.com/motim/terraform-provider-lima/internal/abi"
-	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 )
 
 const (
@@ -156,15 +155,15 @@ const (
 	testListJSONTest      = "list --json test"
 )
 
-// testParsedMinVersion returns testMinVersion pre-parsed as interfaces.Version.
-func testParsedMinVersion() interfaces.Version {
+// testParsedMinVersion returns testMinVersion pre-parsed as abi.GoVersion.
+func testParsedMinVersion() abi.GoVersion {
 	v, _ := abi.GoVersion{}.Parse(testMinVersion)
 
 	return v
 }
 
 // mustParseVersion parses a version string and panics on error.
-func mustParseVersion(s string) interfaces.Version {
+func mustParseVersion(s string) abi.GoVersion {
 	v, err := abi.GoVersion{}.Parse(s)
 	if err != nil {
 		panic(err)

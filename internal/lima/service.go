@@ -213,7 +213,7 @@ func NewDefaultService() *Service {
 	}
 	poller := NewPoller(optsPoller)
 
-	versionFactory := abi.GoVersion{}
+	versionFactory := abi.VersionFactory{}
 	minVer, _ := versionFactory.Parse(minLimactlVersion)
 	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
 

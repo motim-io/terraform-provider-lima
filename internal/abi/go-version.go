@@ -39,13 +39,19 @@ func (g GoVersion) Original() string {
 }
 
 // Parse creates a new Version from a semver string.
-func (g GoVersion) Parse(s string) (interfaces.Version, error) {
+func (GoVersion) Parse(s string) (GoVersion, error) {
 	v, err := version.NewVersion(s)
 	if err != nil {
-		return nil, fmt.Errorf("parse version %q: %w", s, err)
+		return GoVersion{}, fmt.Errorf("parse version %q: %w", s, err)
 	}
 
 	return GoVersion{parser: v}, nil
 }
 
 var _ interfaces.Version = GoVersion{}
+
+// VersionFactory implements interfaces.VersionFactory using GoVersion.
+type VersionFactory struct{ GoVersion }
+
+// Parse implements interfaces.VersionFactory.
+func (f VersionFactory) Parse(s string) (interfaces.Version, error) { return f.GoVersion.Parse(s) }

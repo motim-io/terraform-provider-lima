@@ -89,7 +89,7 @@ func TestParseVersionOutput(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := lima.ParseVersionOutputFunc(abi.GoVersion{}, testCase.input)
+			_, err := lima.ParseVersionOutputFunc(abi.VersionFactory{}, testCase.input)
 			if (err != nil) != testCase.wantErr {
 				t.Errorf("ParseVersionOutput() error = %v, wantErr %v", err, testCase.wantErr)
 			}
@@ -787,7 +787,7 @@ func TestControllerRunVersion(t *testing.T) {
 	}
 
 	// Verify output can be parsed and matches expected version.
-	ver, err := lima.ParseVersionOutputFunc(abi.GoVersion{}, out)
+	ver, err := lima.ParseVersionOutputFunc(abi.VersionFactory{}, out)
 	if err != nil {
 		t.Fatalf("ParseVersionOutput(%q) error = %v", out, err)
 	}
@@ -1088,7 +1088,7 @@ func TestControllerVersionError(t *testing.T) {
 		Path:          "/nonexistent/path/to/limactl",
 		Home:          t.TempDir(),
 		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
@@ -1115,7 +1115,7 @@ func TestControllerVersion(t *testing.T) {
 		Path:          fakeLimactl,
 		Home:          t.TempDir(),
 		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
@@ -1143,7 +1143,7 @@ func TestControllerCheckVersion(t *testing.T) {
 		Path:          fakeLimactl,
 		Home:          tmpDir,
 		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
@@ -1171,7 +1171,7 @@ func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 		Path:          fakeLimactl,
 		Home:          tmpDir,
 		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
@@ -1199,7 +1199,7 @@ func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 		Path:          fakeLimactl,
 		Home:          tmpDir,
 		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
@@ -1240,7 +1240,7 @@ fi
 		Path:          fakeLimactl,
 		Home:          tmpDir,
 		NamePrefix:    testVMName,
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
@@ -1564,7 +1564,7 @@ func TestNewController(t *testing.T) {
 		Home:          "/tmp/lima-home",
 		Environment:   map[string]string{"FOO": "bar"},
 		NamePrefix:    "test-",
-		VersionParser: abi.GoVersion{},
+		VersionParser: abi.VersionFactory{},
 		WaitDelay:     10 * time.Second,
 		MinVersion:    mustParseVersion("2.0.0"),
 		MaxVersion:    mustParseVersion("3.0.0"),
