@@ -41,20 +41,32 @@ type Instance struct {
 	Config                json.RawMessage   `json:"config"`
 }
 
+// validateYAMLConfig checks that the YAML config is valid.
+func validateYAMLConfig(yamlData []byte) error {
+	var doc map[string]any
+
+	err := yaml.Unmarshal(yamlData, &doc)
+	if err != nil {
+		return nil
+	}
+
+	if !configuresAnything(doc) {
+		return ErrEmptyConfig
+	}
+
+	if !hasImages(doc) {
+		return ErrInstanceRequiresImages
+	}
+
+	return nil
+}
+
 // CreateInstance runs `Limactl create` for a new instance.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	if resolved != nil && len(resolved.YAML) > 0 {
-		var doc map[string]any
-
-		err := yaml.Unmarshal(resolved.YAML, &doc)
-		if err == nil {
-			if !configuresAnything(doc) {
-				return ErrEmptyConfig
-			}
-
-			if !hasImages(doc) {
-				return ErrInstanceRequiresImages
-			}
+		err := validateYAMLConfig(resolved.YAML)
+		if err != nil {
+			return err
 		}
 	}
 
