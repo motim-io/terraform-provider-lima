@@ -569,7 +569,13 @@ func TestAccMergeSlice(t *testing.T) {
 
 	// Entry "a" should have updated value
 	for _, item := range merged {
-		m := item.(map[string]any)
+		m, ok := item.(map[string]any)
+		if !ok {
+			t.Error("MergeSlice entry is not a map")
+
+			continue
+		}
+
 		if m["name"] == "a" && m["value"] != 10 {
 			t.Errorf("MergeSlice entry 'a' value = %v, want 10", m["value"])
 		}
@@ -624,8 +630,11 @@ func TestAccBuildSrcByName(t *testing.T) {
 		t.Fatal("BuildSrcByName() missing 'disk1'")
 	}
 
-	if disk1.(map[string]any)["size"] != 1024 {
-		t.Errorf("BuildSrcByName disk1 size = %v, want 1024", disk1.(map[string]any)["size"])
+	disk, ok := disk1.(map[string]any)
+	if !ok {
+		t.Error("BuildSrcByName disk1 is not a map")
+	} else if disk["size"] != 1024 {
+		t.Errorf("BuildSrcByName disk1 size = %v, want 1024", disk["size"])
 	}
 }
 

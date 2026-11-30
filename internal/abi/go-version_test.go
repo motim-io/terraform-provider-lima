@@ -121,7 +121,14 @@ func TestLessThan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := tt.self.(abi.GoVersion).LessThan(tt.other)
+			v, ok := tt.self.(abi.GoVersion)
+			if !ok {
+				t.Error("self is not abi.GoVersion")
+
+				return
+			}
+
+			got := v.LessThan(tt.other)
 			if got != tt.want {
 				t.Errorf("LessThan() = %v, want %v", got, tt.want)
 			}
@@ -177,7 +184,14 @@ func TestGreaterThan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := tt.self.(abi.GoVersion).GreaterThan(tt.other)
+			v, ok := tt.self.(abi.GoVersion)
+			if !ok {
+				t.Error("self is not abi.GoVersion")
+
+				return
+			}
+
+			got := v.GreaterThan(tt.other)
 			if got != tt.want {
 				t.Errorf("GreaterThan() = %v, want %v", got, tt.want)
 			}
