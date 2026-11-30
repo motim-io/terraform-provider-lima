@@ -36,6 +36,14 @@ func randomSuffix() string {
 
 // ── Multi-VM Cluster Scenario ────────────────────────────────────────────────
 
+// vmConfig holds configuration for a test VM in cluster tests.
+type vmConfig struct {
+	name      string
+	network   string
+	diskCount int
+	mounts    []string
+}
+
 // TestAccMultiVMCluster creates a realistic cluster:
 // - 2 networks (tf-lima-network-<suffix>-a, tf-lima-network-<suffix>-b)
 // - 3 VMs (tf-lima-instance-<suffix>-a1, tf-lima-instance-<suffix>-a2, tf-lima-instance-<suffix>-b1)
@@ -54,19 +62,11 @@ func TestAccMultiVMCluster(t *testing.T) {
 		fmt.Sprintf("tf-lima-network-%s-b", suffix),
 	}
 	for _, netName := range networks {
-		err := svc.CreateNetwork(t.Context(), netName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
-		if err != nil {
-			t.Fatalf("CreateNetwork(%s) error = %v", netName, err)
-		}
+		createTestNetwork(t, svc, netName, "192.168.100.0/24")
 	}
 
 	// ── 2. Create VMs with disks and mounts ───────────────────────────────
-	vmConfigs := []struct {
-		name      string
-		network   string
-		diskCount int
-		mounts    []string
-	}{
+	vmConfigs := []vmConfig{
 		{
 			name:      fmt.Sprintf("tf-lima-instance-%s-a1", suffix),
 			network:   networks[0],
@@ -88,51 +88,9 @@ func TestAccMultiVMCluster(t *testing.T) {
 	}
 
 	for _, cfg := range vmConfigs {
-		// Create disks for this VM
-		for i := range cfg.diskCount {
-			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
-
-			err := svc.CreateDisk(t.Context(), diskName, 2048, lima.DiskFormatRaw)
-			if err != nil {
-				t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
-			}
-		}
-
-		// Create VM with typed config
-		vmCfg := &lima.InstanceConfig{
-			Images: []lima.InstanceImage{
-				{
-					Location: lima.TestAlpineImageURL,
-					Arch:     lima.ArchAARCH64,
-					Digest:   lima.TestAlpineImageDigest,
-				},
-			},
-			CPUs:   2,
-			Memory: "4GiB",
-			Disk:   "50GiB",
-		}
-
-		err := svc.CreateInstance(t.Context(), cfg.name, vmCfg)
-		if err != nil {
-			t.Fatalf("CreateInstance(%s) error = %v", cfg.name, err)
-		}
-
-		// Edit VM to configure with typed fields
-		// Alpine doesn't have systemd, so disable containerd
-		editCfg := &lima.InstanceConfig{
-			CPUs:           4,
-			Memory:         "8GiB",
-			Disk:           "100GiB",
-			VMType:         lima.InstanceTypeQEMU,
-			MountType:      lima.MountTypeVirtioFS,
-			ContainerdMode: lima.ContainerdNone,
-			NetworkMode:    lima.NetworkShared,
-		}
-
-		err = svc.EditInstance(t.Context(), cfg.name, editCfg)
-		if err != nil {
-			t.Logf("EditInstance(%s) error = %v (continuing)", cfg.name, err)
-		}
+		createVMDisks(t, svc, suffix, cfg.name, cfg.diskCount)
+		createVMInstance(t, svc, cfg.name)
+		editVMInstance(t, svc, cfg.name)
 	}
 
 	// ── 3. Verify instances exist ─────────────────────────────────────────
@@ -156,35 +114,9 @@ func TestAccMultiVMCluster(t *testing.T) {
 	}
 
 	// ── 5. Cleanup ────────────────────────────────────────────────────────
-	// Delete VMs (reverse order)
-	for _, vmConfig := range slices.Backward(vmConfigs) {
-		name := vmConfig.name
-
-		err := svc.DeleteInstance(t.Context(), name)
-		if err != nil {
-			t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", name, err)
-		}
-	}
-
-	// Delete disks
-	for _, cfg := range vmConfigs {
-		for i := range cfg.diskCount {
-			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
-
-			err := svc.DeleteDisk(t.Context(), diskName)
-			if err != nil {
-				t.Logf("DeleteDisk(%s) error = %v (continuing cleanup)", diskName, err)
-			}
-		}
-	}
-
-	// Delete networks (reverse order)
-	for _, netName := range slices.Backward(networks) {
-		err := svc.DeleteNetwork(t.Context(), netName)
-		if err != nil {
-			t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", netName, err)
-		}
-	}
+	cleanupVMs(t, svc, vmConfigs)
+	cleanupVMDisks(t, svc, suffix, vmConfigs)
+	cleanupNetworks(t, svc, networks...)
 }
 
 // ── Disk Lifecycle Scenario ────────────────────────────────────────────────
@@ -2142,6 +2074,91 @@ func cleanupNetworks(t *testing.T, svc *lima.Service, names ...string) {
 		err := svc.DeleteNetwork(t.Context(), name)
 		if err != nil {
 			t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", name, err)
+		}
+	}
+}
+
+// createVMDisks creates the specified number of disks for a VM.
+func createVMDisks(t *testing.T, svc *lima.Service, suffix, vmName string, count int) {
+	t.Helper()
+
+	for i := range count {
+		diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, vmName, i+1)
+
+		err := svc.CreateDisk(t.Context(), diskName, 2048, lima.DiskFormatRaw)
+		if err != nil {
+			t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
+		}
+	}
+}
+
+// createVMInstance creates a VM instance with standard test config.
+func createVMInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	vmCfg := &lima.InstanceConfig{
+		Images: []lima.InstanceImage{
+			{
+				Location: lima.TestAlpineImageURL,
+				Arch:     lima.ArchAARCH64,
+				Digest:   lima.TestAlpineImageDigest,
+			},
+		},
+		CPUs:   2,
+		Memory: "4GiB",
+		Disk:   "50GiB",
+	}
+
+	err := svc.CreateInstance(t.Context(), name, vmCfg)
+	if err != nil {
+		t.Fatalf("CreateInstance(%s) error = %v", name, err)
+	}
+}
+
+// editVMInstance applies standard edit config to a VM instance.
+func editVMInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	editCfg := &lima.InstanceConfig{
+		CPUs:           4,
+		Memory:         "8GiB",
+		Disk:           "100GiB",
+		VMType:         lima.InstanceTypeQEMU,
+		MountType:      lima.MountTypeVirtioFS,
+		ContainerdMode: lima.ContainerdNone,
+		NetworkMode:    lima.NetworkShared,
+	}
+
+	err := svc.EditInstance(t.Context(), name, editCfg)
+	if err != nil {
+		t.Logf("EditInstance(%s) error = %v (continuing)", name, err)
+	}
+}
+
+// cleanupVMs deletes the given VM instances, logging errors but continuing.
+func cleanupVMs(t *testing.T, svc *lima.Service, configs []vmConfig) {
+	t.Helper()
+
+	for _, config := range slices.Backward(configs) {
+		err := svc.DeleteInstance(t.Context(), config.name)
+		if err != nil {
+			t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", config.name, err)
+		}
+	}
+}
+
+// cleanupVMDisks deletes the disks created for the given VM configs.
+func cleanupVMDisks(t *testing.T, svc *lima.Service, suffix string, configs []vmConfig) {
+	t.Helper()
+
+	for _, cfg := range configs {
+		for i := 0; i < cfg.diskCount; i++ {
+			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
+
+			err := svc.DeleteDisk(t.Context(), diskName)
+			if err != nil {
+				t.Logf("DeleteDisk(%s) error = %v (continuing cleanup)", diskName, err)
+			}
 		}
 	}
 }
