@@ -47,7 +47,7 @@ func validateYAMLConfig(yamlData []byte) error {
 
 	err := yaml.Unmarshal(yamlData, &doc)
 	if err != nil {
-		return err
+		return fmt.Errorf("unmarshal YAML: %w", err)
 	}
 
 	if !configuresAnything(doc) {
