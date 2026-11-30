@@ -1871,7 +1871,7 @@ func TestAccExponentialDelay(t *testing.T) {
 
 	start := time.Now()
 
-	check := func(ctx context.Context) (bool, string, error) {
+	check := func(_ context.Context) (bool, string, error) {
 		return false, "waiting", nil
 	}
 
@@ -1899,7 +1899,7 @@ func TestAccPollError(t *testing.T) {
 		InitialDelay: 10 * time.Millisecond,
 	})
 
-	check := func(ctx context.Context) (bool, string, error) {
+	check := func(_ context.Context) (bool, string, error) {
 		return false, "still waiting", nil
 	}
 

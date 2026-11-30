@@ -1,3 +1,4 @@
+// Package helpers provides JSON parsing utilities.
 package helpers
 
 import (

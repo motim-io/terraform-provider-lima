@@ -10,9 +10,9 @@ import (
 // mockVersion is a mock implementation of interfaces.Version for testing wrong-type cases.
 type mockVersion struct{}
 
-func (mockVersion) LessThan(other interfaces.Version) bool    { return false }
-func (mockVersion) GreaterThan(other interfaces.Version) bool { return false }
-func (mockVersion) Original() string                          { return "mock" }
+func (mockVersion) LessThan(_ interfaces.Version) bool    { return false }
+func (mockVersion) GreaterThan(_ interfaces.Version) bool { return false }
+func (mockVersion) Original() string                      { return "mock" }
 
 func TestParse(t *testing.T) {
 	t.Parallel()

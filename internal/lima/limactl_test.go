@@ -2110,8 +2110,8 @@ func (wrongVersionFactory) Parse(_ string) (interfaces.Version, error) { return 
 
 type wrongVersion struct{}
 
-func (wrongVersion) LessThan(v interfaces.Version) bool    { return false }
-func (wrongVersion) GreaterThan(v interfaces.Version) bool { return false }
+func (wrongVersion) LessThan(_ interfaces.Version) bool    { return false }
+func (wrongVersion) GreaterThan(_ interfaces.Version) bool { return false }
 func (wrongVersion) Original() string                      { return "0.0.0" }
 
 // newTestController creates a Controller configured for fake limactl tests.
