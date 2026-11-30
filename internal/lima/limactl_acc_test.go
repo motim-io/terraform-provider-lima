@@ -70,7 +70,9 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	// UNIX_PATH_MAX=104, so we need a short home path.
 	// t.TempDir() creates paths ~70 chars — too long. Use /tmp/lima-test-<suffix>.
 	testHome := "/tmp/lima-test-" + suffix
-	if err := os.MkdirAll(testHome, 0o755); err != nil {
+
+	err = os.MkdirAll(testHome, 0o750)
+	if err != nil {
 		t.Fatalf("MkdirAll(%s) error = %v", testHome, err)
 	}
 

@@ -116,7 +116,8 @@ func TestCreateFakeCommandWithExit(t *testing.T) {
 		"hello": {Output: "world", ExitCode: 42},
 	}, 0)
 
-	if _, err := os.Stat(binary); err != nil {
+	_, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateFakeCommandWithExit() failed to create binary: %v", err)
 	}
 }
@@ -206,7 +207,8 @@ func TestCreateFakeCommand(t *testing.T) {
 		"foo":   "bar",
 	})
 
-	if _, err := os.Stat(binary); err != nil {
+	_, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateFakeCommand() failed to create binary: %v", err)
 	}
 }
@@ -217,9 +219,12 @@ func TestCreateFailingCommand(t *testing.T) {
 	tmpDir := t.TempDir()
 	binary := helpers.CreateFailingCommand(t, tmpDir, "fail-cmd")
 
-	if _, err := os.Stat(binary); err != nil {
+	stat, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateFailingCommand() failed to create binary: %v", err)
 	}
+
+	_ = stat
 }
 
 func TestCreateStatefulFakeCommand(t *testing.T) {
@@ -237,9 +242,12 @@ func TestCreateStatefulFakeCommand(t *testing.T) {
 		},
 	}, 0)
 
-	if _, err := os.Stat(binary); err != nil {
+	stat, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateStatefulFakeCommand() failed to create binary: %v", err)
 	}
+
+	_ = stat
 }
 
 func TestExitCommand(t *testing.T) {

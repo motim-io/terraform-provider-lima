@@ -367,7 +367,9 @@ images:
     arch: aarch64
     digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c
 `
-	if err := os.WriteFile(templatePath, []byte(templateContent), 0o600); err != nil {
+
+	err = os.WriteFile(templatePath, []byte(templateContent), 0o600)
+	if err != nil {
 		t.Fatalf("failed to create template file: %v", err)
 	}
 

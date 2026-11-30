@@ -276,8 +276,10 @@ func parseSizeToGiB(size string) string {
 	// all IEC/decimal suffix variations in a single path.
 	upper := strings.ToUpper(size)
 
-	if bytes, err := helpers.ParseSize(upper); err == nil && bytes > 0 {
-		if gibStr, err := helpers.GiBFlagValue(bytes); err == nil {
+	bytes, err := helpers.ParseSize(upper)
+	if err == nil && bytes > 0 {
+		gibStr, err := helpers.GiBFlagValue(bytes)
+		if err == nil {
 			return gibStr
 		}
 
@@ -286,15 +288,13 @@ func parseSizeToGiB(size string) string {
 	}
 
 	// Try parsing as plain number (treat as GiB).
-	if _, err := fmt.Sscanf(size, "%f", new(float64)); err == nil {
-		var value float64
+	var value float64
 
-		fmt.Sscanf(size, "%f", &value) //nolint:errcheck // checked above
-
+	_, err = fmt.Sscanf(size, "%f", &value)
+	if err == nil {
 		return strconv.FormatFloat(value, 'f', -1, 32)
 	}
 
-	// Return original if parsing fails.
 	return size
 }
 
