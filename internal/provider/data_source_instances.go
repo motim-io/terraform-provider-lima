@@ -6,7 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 
-	"github.com/motim/terraform-provider-lima/internal/lima"
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // instanceOutputModel holds one instance in the lima_instances data source.
@@ -35,7 +35,7 @@ type instancesModel struct {
 
 // instancesDataSource implements the lima_instances data source.
 type instancesDataSource struct {
-	client *Client
+	service domain.InstanceService
 }
 
 // Metadata returns the full data source type name.
@@ -93,18 +93,18 @@ func (d *instancesDataSource) Configure(
 		return
 	}
 
-	d.client = client
+	d.service = client.Instance
 }
 
 // Read reads the live instance list.
 func (d *instancesDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
+	if d.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	instances, err := d.client.Service.ListAllInstances(ctx)
+	instances, err := d.service.ListAllInstances(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Instances", err.Error())
 
@@ -123,7 +123,7 @@ func (d *instancesDataSource) Read(ctx context.Context, _ datasource.ReadRequest
 	resp.State.Set(ctx, &model)
 }
 
-func instanceOutputFromInstance(inst lima.Instance) instanceOutputModel {
+func instanceOutputFromInstance(inst domain.Instance) instanceOutputModel {
 	entry := instanceOutputModel{
 		Name:          inst.Name,
 		Status:        inst.Status,

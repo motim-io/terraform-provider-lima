@@ -7,123 +7,93 @@ import (
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // ── Interfaces ────────────────────────────────────────────────────────────────
 
-// InstanceCreator defines Lima instance creation operations.
-type InstanceCreator interface {
-	CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error
-	CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error
+// CLIInstanceLifecycle is the Create/Clone/Edit/Delete/Rename slice of the
+// concrete Controller surface that Service consumes. Each per-resource slice
+// stays small on purpose (consumer-side interface segregation); together the
+// slices describe the full CLI surface.
+type (
+	CLIInstanceLifecycle interface {
+		CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error
+		CloneInstance(ctx context.Context, from, name string, resolved *ResolvedConfig) error
+		EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error
+		DeleteInstance(ctx context.Context, name string) error
+		RenameInstance(ctx context.Context, oldName, newName string) error
+	}
+	// CLIInstanceControl is the autostart/protection slice of the concrete Controller.
+	CLIInstanceControl interface {
+		EnableAutostart(ctx context.Context, name string) error
+		DisableAutostart(ctx context.Context, name string) error
+		ProtectInstance(ctx context.Context, name string) error
+		UnprotectInstance(ctx context.Context, name string) error
+	}
+	// CLIInstanceStarter is the start/stop slice of the concrete Controller.
+	CLIInstanceStarter interface {
+		StartInstance(ctx context.Context, name string) error
+		StopInstance(ctx context.Context, name string) error
+	}
+	// CLIInstanceRead is the read slice of the concrete Controller.
+	CLIInstanceRead interface {
+		ListInstance(ctx context.Context, name string) (Instance, error)
+		ListAllInstances(ctx context.Context) ([]Instance, error)
+	}
+	// CLIDiskOperations is the disk slice of the concrete Controller.
+	CLIDiskOperations interface {
+		CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error
+		ImportDisk(ctx context.Context, name, path string) error
+		ResizeDisk(ctx context.Context, name string, sizeBytes int64) error
+		DeleteDisk(ctx context.Context, name string) error
+		ListDisk(ctx context.Context, name string) (Disk, error)
+		ListAllDisks(ctx context.Context) ([]Disk, error)
+	}
+	// CLINetworkOperations is the network slice of the concrete Controller.
+	CLINetworkOperations interface {
+		CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
+			bridgeAddress, interfaceName string) error
+		DeleteNetwork(ctx context.Context, name string) error
+		ListAllNetworks(ctx context.Context) ([]Network, error)
+		ListNetwork(ctx context.Context, name string) (Network, error)
+	}
+	// CLIInfoOperations is the info slice of the concrete Controller.
+	CLIInfoOperations interface {
+		Info(ctx context.Context) (HostInfo, error)
+		CheckVersion(ctx context.Context) (string, error)
+		Version(ctx context.Context) (abi.GoVersion, error)
+	}
+)
+
+// CLIExecutor is the full CLI surface of the concrete Controller that
+// Service consumes.
+type CLIExecutor interface {
+	CLIInstanceLifecycle
+	CLIInstanceControl
+	CLIInstanceStarter
+	CLIInstanceRead
+	CLIDiskOperations
+	CLINetworkOperations
+	CLIInfoOperations
+	TemplateClient
 }
 
-// InstanceReader defines Lima instance read operations.
-type InstanceReader interface {
-	ListInstance(ctx context.Context, name string) (Instance, error)
-	ListAllInstances(ctx context.Context) ([]Instance, error)
+// ConfigResolver is the minimal surface of ConfigRouter consumed by Service.
+type ConfigResolver interface {
+	Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error)
 }
 
-// InstanceUpdater defines Lima instance update operations.
-type InstanceUpdater interface {
-	RenameInstance(ctx context.Context, oldName, newName string) error
-	EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error
+// SharedSetupLock is the minimal surface of KeyedLock consumed by Service.
+type SharedSetupLock interface {
+	Lock(key string)
+	Unlock(key string)
 }
 
-// InstanceDeleter defines Lima instance deletion operations.
-type InstanceDeleter interface {
-	DeleteInstance(ctx context.Context, name string) error
-}
-
-// InstanceProtector defines Lima instance protection operations.
-type InstanceProtector interface {
-	ProtectInstance(ctx context.Context, name string) error
-	UnprotectInstance(ctx context.Context, name string) error
-}
-
-// InstanceConfigurator defines Lima instance autostart configuration operations.
-type InstanceConfigurator interface {
-	EnableAutostart(ctx context.Context, name string) error
-	DisableAutostart(ctx context.Context, name string) error
-}
-
-// InstanceStarter defines Lima instance start/stop operations.
-type InstanceStarter interface {
-	StartInstance(ctx context.Context, name string) error
-	StopInstance(ctx context.Context, name string) error
-}
-
-// InstanceClient defines Lima instance lifecycle operations.
-// It embeds all instance sub-interfaces for backward compatibility.
-type InstanceClient interface {
-	InstanceCreator
-	InstanceReader
-	InstanceUpdater
-	InstanceStarter
-	InstanceDeleter
-	InstanceProtector
-	InstanceConfigurator
-}
-
-// DiskReader defines Lima disk read operations.
-type DiskReader interface {
-	ListDisk(ctx context.Context, name string) (Disk, error)
-	ListAllDisks(ctx context.Context) ([]Disk, error)
-}
-
-// DiskCreator defines Lima disk creation operations.
-type DiskCreator interface {
-	CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error
-	ImportDisk(ctx context.Context, name, sourcePath string) error
-}
-
-// DiskModifier defines Lima disk modification operations.
-type DiskModifier interface {
-	ResizeDisk(ctx context.Context, name string, sizeBytes int64) error
-}
-
-// DiskDeleter defines Lima disk deletion operations.
-type DiskDeleter interface {
-	DeleteDisk(ctx context.Context, name string) error
-}
-
-// DiskClient defines Lima disk operations.
-type DiskClient interface {
-	DiskReader
-	DiskCreator
-	DiskModifier
-	DiskDeleter
-}
-
-// NetworkReader defines Lima network read operations.
-type NetworkReader interface {
-	ListNetwork(ctx context.Context, name string) (Network, error)
-	ListAllNetworks(ctx context.Context) ([]Network, error)
-}
-
-// NetworkCreator defines Lima network creation operations.
-type NetworkCreator interface {
-	CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
-		bridgeAddress, interfaceName string) error
-}
-
-// NetworkDeleter defines Lima network deletion operations.
-type NetworkDeleter interface {
-	DeleteNetwork(ctx context.Context, name string) error
-}
-
-// NetworkClient defines Lima network operations.
-type NetworkClient interface {
-	NetworkReader
-	NetworkCreator
-	NetworkDeleter
-}
-
-// InfoClient defines Lima info operations.
-type InfoClient interface {
-	Info(ctx context.Context) (HostInfo, error)
-	CheckVersion(ctx context.Context) (string, error)
-	Version(ctx context.Context) (string, error)
+// Pollerer is the minimal surface of Poller consumed by Service.
+type Pollerer interface {
+	Poll(ctx context.Context, check func(ctx context.Context) (bool, string, error)) error
 }
 
 // TemplateClient specifies the interface for template resolution.
@@ -131,28 +101,9 @@ type TemplateClient interface {
 	ResolveTemplate(ctx context.Context, ref string) (Template, error)
 }
 
-// Client combines all Lima operation interfaces.
-// This is an intentional composite interface used as the primary API contract.
-//
-//nolint:interfacebloat // composite API contract aggregating all Lima operations
-type Client interface {
-	InstanceCreator
-	InstanceReader
-	InstanceUpdater
-	InstanceStarter
-	InstanceDeleter
-	InstanceProtector
-	InstanceConfigurator
-	DiskReader
-	DiskCreator
-	DiskModifier
-	DiskDeleter
-	NetworkReader
-	NetworkCreator
-	NetworkDeleter
-	InfoClient
-	TemplateClient
-}
+// Client aggregates the domain service interfaces. This is the composite
+// contract for the lima package; the concrete Service satisfies it.
+type Client = domain.Client
 
 // Service satisfies Client.
 var _ Client = (*Service)(nil)
@@ -171,24 +122,25 @@ type ServiceOptions struct {
 // Service wraps Lima CLI operations with concurrency, timeouts, polling, and
 // configuration resolution.
 //
-// Service implements Client so callers can accept the interface and receive
-// either a bare Controller or a Service — the latter adds timeouts, keyed
-// locking, existence polling, and config rendering without changing the API surface.
+// Service implements domain.Client, so callers can accept the interface and
+// receive either a bare Controller or a Service — the latter adds timeouts,
+// keyed locking, existence polling, and config rendering without changing the
+// API surface. The sub-modules are injected as narrow interfaces.
 type Service struct {
-	Controller   *Controller
-	ConfigRouter *ConfigRouter
-	KeyedLock    *KeyedLock
-	Poller       *Poller
+	Controller   CLIExecutor
+	ConfigRouter ConfigResolver
+	KeyedLock    SharedSetupLock
+	Poller       Pollerer
 	Timeout      time.Duration
 	StartTimeout time.Duration
 	Options      ServiceOptions
 }
 
-// NewService creates a Service wrapping a Lima client.
+// NewService creates a Service wrapping a Lima controller.
 // Pass a ConfigRouter (or nil for operations that don't need config resolution)
 // to enable InstanceConfig-based create/clone operations.
-func NewService(controller *Controller, configRouter *ConfigRouter,
-	keyedLock *KeyedLock, poller *Poller,
+func NewService(controller CLIExecutor, configRouter ConfigResolver,
+	keyedLock SharedSetupLock, poller Pollerer,
 	timeout, startTimeout time.Duration, opts ServiceOptions) *Service {
 	return &Service{
 		Controller:   controller,
@@ -201,31 +153,89 @@ func NewService(controller *Controller, configRouter *ConfigRouter,
 	}
 }
 
+// NewDefaultServiceOptions customizes the default Service factory.
+// Zero values keep the built-in defaults (limactl on PATH, ~/.lima,
+// defaultServiceTimeout, defaultStartInstanceTimeout).
+type NewDefaultServiceOptions struct {
+	// Path is the limactl binary path. Defaults to "limactl" on PATH.
+	Path string
+	// Home is LIMA_HOME. Defaults to ~/.lima.
+	Home string
+	// Timeout is the default per-operation timeout. Defaults to defaultServiceTimeout.
+	Timeout time.Duration
+	// StartTimeout is the StartInstance timeout. Defaults to defaultStartInstanceTimeout.
+	StartTimeout time.Duration
+}
+
 // NewDefaultService creates a Service with default Lima configuration.
 // Use for CLI tools and utilities that need a fully configured Service
 // without exposing Controller to external packages.
 func NewDefaultService() *Service {
-	optsPoller := PollerOptions{
-		Timeout:      defaultPollTimeout,
-		MaxRetries:   defaultPollMaxRetries,
-		InitialDelay: defaultPollInitialDelay,
-		MaxDelay:     defaultPollMaxDelay,
-	}
-	poller := NewPoller(optsPoller)
+	return NewDefaultServiceWith(NewDefaultServiceOptions{
+		Path:         "",
+		Home:         "",
+		Timeout:      0,
+		StartTimeout: 0,
+	})
+}
 
+// normalizeDefaultServiceOptions applies zero-value defaults to the options.
+func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultServiceOptions {
+	if opts.Path == "" {
+		opts.Path = defaultLimactlBinary
+	}
+
+	if opts.Home == "" {
+		opts.Home = defaultLimaHome
+	}
+
+	if opts.Timeout <= 0 {
+		opts.Timeout = defaultServiceTimeout
+	}
+
+	if opts.StartTimeout <= 0 {
+		opts.StartTimeout = defaultStartInstanceTimeout
+	}
+
+	return opts
+}
+
+// newDefaultController builds a Controller from the normalized options.
+func newDefaultController(opts NewDefaultServiceOptions) (*Controller, ControllerOptions) {
 	versionFactory := abi.VersionFactory{}
 	minVer, _ := versionFactory.Parse(minLimactlVersion)
 	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
 
 	optsController := ControllerOptions{
-		Path:          defaultLimactlBinary,
-		Home:          defaultLimaHome,
+		Path:          opts.Path,
+		Home:          opts.Home,
 		WaitDelay:     limactlWaitDelay,
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,
 		VersionParser: versionFactory,
 	}
-	controller := NewController(optsController)
+
+	return NewController(optsController), optsController
+}
+
+// newDefaultPollerOptions returns the default polling configuration.
+func newDefaultPollerOptions() PollerOptions {
+	return PollerOptions{
+		Timeout:      defaultPollTimeout,
+		MaxRetries:   defaultPollMaxRetries,
+		InitialDelay: defaultPollInitialDelay,
+		MaxDelay:     defaultPollMaxDelay,
+	}
+}
+
+// NewDefaultServiceWith is NewDefaultService with optional overrides.
+func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
+	opts = normalizeDefaultServiceOptions(opts)
+
+	optsPoller := newDefaultPollerOptions()
+	poller := NewPoller(optsPoller)
+
+	controller, optsController := newDefaultController(opts)
 
 	optsConfigRouter := ConfigRouterOptions{
 		Controller: controller,
@@ -241,7 +251,7 @@ func NewDefaultService() *Service {
 
 	keyedLock := NewKeyedLock()
 
-	opts := ServiceOptions{
+	serviceOpts := ServiceOptions{
 		Controller:   optsController,
 		KeyedLock:    optsKeyedLock,
 		ConfigRouter: optsConfigRouter,
@@ -253,9 +263,9 @@ func NewDefaultService() *Service {
 		configRouter,
 		keyedLock,
 		poller,
-		defaultServiceTimeout,
-		defaultStartInstanceTimeout,
-		opts,
+		opts.Timeout,
+		opts.StartTimeout,
+		serviceOpts,
 	)
 }
 
@@ -623,9 +633,18 @@ func (s *Service) withStartTimeout(parent context.Context) (context.Context, con
 	return ctx, cancel
 }
 
+// wrapWaitFor wraps a polling error with a descriptive context.
+func wrapWaitFor(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("poll wait: %w", err)
+}
+
 // waitForAbsence polls until the instance no longer exists.
 func (s *Service) waitForAbsence(ctx context.Context, name string) error {
-	return s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
+	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Controller.ListInstance(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrInstanceNotFound) {
@@ -636,12 +655,12 @@ func (s *Service) waitForAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, statusPresent, nil
-	})
+	}))
 }
 
 // waitForDiskAbsence polls until the disk no longer exists.
 func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
-	return s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
+	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Controller.ListDisk(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrDiskNotFound) {
@@ -652,12 +671,12 @@ func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
 		}
 
 		return false, statusPresent, nil
-	})
+	}))
 }
 
 // waitForDiskPresence polls until the disk exists.
 func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
-	return s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
+	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Controller.ListDisk(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrDiskNotFound) {
@@ -668,12 +687,12 @@ func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
 		}
 
 		return true, statusPresent, nil
-	})
+	}))
 }
 
 // waitForNetworkAbsence polls until the network no longer exists.
 func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error {
-	return s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
+	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
 		_, listErr := s.Controller.ListNetwork(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, ErrNetworkNotFound) {
@@ -684,7 +703,7 @@ func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error 
 		}
 
 		return false, statusPresent, nil
-	})
+	}))
 }
 
 // wrap wraps an error with an operation label for consistent error context.

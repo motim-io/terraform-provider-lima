@@ -5,6 +5,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // networkOutputModel holds one network in the lima_networks data source.
@@ -24,7 +26,7 @@ type networksModel struct {
 
 // networksDataSource implements the lima_networks data source.
 type networksDataSource struct {
-	client *Client
+	service domain.NetworkService
 }
 
 // Metadata returns the full data source type name.
@@ -69,18 +71,18 @@ func (d *networksDataSource) Configure(
 		return
 	}
 
-	d.client = client
+	d.service = client.Network
 }
 
 // Read reads the live network list.
 func (d *networksDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
+	if d.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	networks, err := d.client.Service.ListAllNetworks(ctx)
+	networks, err := d.service.ListAllNetworks(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Networks", err.Error())
 

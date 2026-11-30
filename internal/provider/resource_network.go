@@ -10,12 +10,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 
-	"github.com/motim/terraform-provider-lima/internal/lima"
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // networkResource implements the lima_network resource.
 type networkResource struct {
-	client *Client
+	service domain.NetworkService
 }
 
 // Metadata returns the full resource type name.
@@ -69,12 +69,12 @@ func (r *networkResource) Configure(
 		return
 	}
 
-	r.client = client
+	r.service = client.Network
 }
 
 // Create creates the network via the lima library.
 func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -96,7 +96,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	err = r.client.Service.CreateNetwork(ctx, cfg.name, cfg.mode, cfg.gateway, cfg.iface)
+	err = r.service.CreateNetwork(ctx, cfg.name, cfg.mode, cfg.gateway, cfg.iface)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Network", err.Error())
 
@@ -109,7 +109,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 
 // Read refreshes the Terraform state from the live network.
 func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -124,9 +124,9 @@ func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp
 		return
 	}
 
-	net, err := r.client.Service.ListNetwork(ctx, model.Name.ValueString())
+	net, err := r.service.ListNetwork(ctx, model.Name.ValueString())
 	if err != nil {
-		if errors.Is(err, lima.ErrNetworkNotFound) {
+		if errors.Is(err, domain.ErrNetworkNotFound) {
 			resp.State.RemoveResource(ctx)
 
 			return
@@ -144,7 +144,7 @@ func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp
 // Update refreshes the live network state. Networks are immutable here: the
 // whole resource is replaced on attribute change (see PlanModifiers).
 func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -165,7 +165,7 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 
 // Delete removes the network from Lima.
 func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -180,9 +180,9 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 
-	err := r.client.Service.DeleteNetwork(ctx, model.Name.ValueString())
+	err := r.service.DeleteNetwork(ctx, model.Name.ValueString())
 	if err != nil {
-		if errors.Is(err, lima.ErrNetworkNotFound) {
+		if errors.Is(err, domain.ErrNetworkNotFound) {
 			// Already gone; remove from state.
 			return
 		}
@@ -208,7 +208,7 @@ func (r *networkResource) refreshNetwork(ctx context.Context, model *NetworkMode
 		return
 	}
 
-	net, err := r.client.Service.ListNetwork(ctx, model.Name.ValueString())
+	net, err := r.service.ListNetwork(ctx, model.Name.ValueString())
 	if err != nil {
 		return
 	}
@@ -219,7 +219,7 @@ func (r *networkResource) refreshNetwork(ctx context.Context, model *NetworkMode
 // networkCreateInput is the validated create input for a lima_network resource.
 type networkCreateInput struct {
 	name    string
-	mode    lima.NetworkCreateMode
+	mode    domain.NetworkCreateMode
 	gateway string
 	iface   string
 }
@@ -235,7 +235,7 @@ func networkCreateInputFromModel(model *NetworkModel) (networkCreateInput, error
 	cfg.name = model.Name.ValueString()
 
 	if !model.Mode.IsNull() && !model.Mode.IsUnknown() {
-		cfg.mode = lima.NetworkCreateMode(model.Mode.ValueString())
+		cfg.mode = domain.NetworkCreateMode(model.Mode.ValueString())
 	}
 
 	if !model.Gateway.IsNull() && !model.Gateway.IsUnknown() {

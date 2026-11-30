@@ -100,15 +100,3 @@ const (
 	// a sensitive key=value argument.
 	sensitiveArgSplitN = 2
 )
-
-// TemplateMatch enum values.
-const (
-	// TemplateUnknown means the verification could not determine anything.
-	TemplateUnknown TemplateMatch = iota
-
-	// TemplateConsistent means the instance uses at least one image from the template.
-	TemplateConsistent
-
-	// TemplateMismatch means the instance uses none of the template's images.
-	TemplateMismatch
-)

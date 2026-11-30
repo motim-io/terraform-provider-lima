@@ -90,7 +90,7 @@ func (km *KeyedLock) Unlock(key string) {
 // duration of the first create (which generates the keypair). Once it
 // completes, the home lock is released and all subsequent creates proceed
 // concurrently under their per-instance locks only.
-func AwaitSharedSetup(mutex *KeyedLock, sharedKey, name string, operation func() error) error {
+func AwaitSharedSetup(mutex SharedSetupLock, sharedKey, name string, operation func() error) error {
 	// Acquire the home-wide lock first to protect SSH keypair generation.
 	mutex.Lock(sharedKey)
 	// Release the home lock after the first create completes (see unlock

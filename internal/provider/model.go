@@ -7,8 +7,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
-	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 // InstanceModel holds the Terraform-visible state for a lima_instance resource.
@@ -63,7 +63,7 @@ type NetworkModel struct {
 }
 
 // ApplyInstance copies live instance state into the Terraform model.
-func (model *InstanceModel) ApplyInstance(inst lima.Instance) {
+func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 	model.Status = types.StringValue(inst.Status)
 	model.Hostname = types.StringValue(inst.Hostname)
 	model.Dir = types.StringValue(inst.Dir)
@@ -81,7 +81,7 @@ func (model *InstanceModel) ApplyInstance(inst lima.Instance) {
 }
 
 // ApplyDisk copies live disk state into the Terraform model.
-func (model *DiskModel) ApplyDisk(disk lima.Disk) {
+func (model *DiskModel) ApplyDisk(disk domain.Disk) {
 	model.Dir = types.StringValue(disk.Dir)
 	model.Instance = types.StringValue(disk.Instance)
 	model.InstanceDir = types.StringValue(disk.InstanceDir)
@@ -99,7 +99,7 @@ func (model *DiskModel) ApplyDisk(disk lima.Disk) {
 }
 
 // ApplyNetwork copies live network state into the Terraform model.
-func (model *NetworkModel) ApplyNetwork(net lima.Network) {
+func (model *NetworkModel) ApplyNetwork(net domain.Network) {
 	model.Mode = types.StringValue(string(net.Mode))
 	model.Gateway = types.StringValue(net.Gateway)
 	model.Interface = types.StringValue(net.Interface)
@@ -107,9 +107,9 @@ func (model *NetworkModel) ApplyNetwork(net lima.Network) {
 	model.ID = types.StringValue(net.Name)
 }
 
-// InstanceConfigFromModel converts the Terraform model into a lima.InstanceConfig.
-func InstanceConfigFromModel(model InstanceModel) (*lima.InstanceConfig, error) {
-	cfg := &lima.InstanceConfig{
+// InstanceConfigFromModel converts the Terraform model into a domain.InstanceConfig.
+func InstanceConfigFromModel(model InstanceModel) (*domain.InstanceConfig, error) {
+	cfg := &domain.InstanceConfig{
 		Template:        "",
 		Config:          "",
 		CPUs:            0,
@@ -119,7 +119,7 @@ func InstanceConfigFromModel(model InstanceModel) (*lima.InstanceConfig, error) 
 		VMType:          "",
 		MountType:       "",
 		ContainerdMode:  "",
-		Containerd:      lima.ContainerdConfig{System: nil, User: nil},
+		Containerd:      domain.ContainerdConfig{System: nil, User: nil},
 		NetworkMode:     "",
 		AdditionalDisks: nil,
 		Images:          nil,
@@ -133,11 +133,11 @@ func InstanceConfigFromModel(model InstanceModel) (*lima.InstanceConfig, error) 
 	cfg.CPUs = int(model.CPUs.ValueInt64())
 	cfg.Memory = model.Memory.ValueString()
 	cfg.Disk = model.Disk.ValueString()
-	cfg.Arch = lima.Arch(model.Arch.ValueString())
-	cfg.VMType = lima.InstanceType(model.VMType.ValueString())
-	cfg.MountType = lima.MountType(model.MountType.ValueString())
-	cfg.ContainerdMode = lima.ContainerdMode(model.ContainerdMode.ValueString())
-	cfg.NetworkMode = lima.NetworkMode(model.NetworkMode.ValueString())
+	cfg.Arch = domain.Arch(model.Arch.ValueString())
+	cfg.VMType = domain.InstanceType(model.VMType.ValueString())
+	cfg.MountType = domain.MountType(model.MountType.ValueString())
+	cfg.ContainerdMode = domain.ContainerdMode(model.ContainerdMode.ValueString())
+	cfg.NetworkMode = domain.NetworkMode(model.NetworkMode.ValueString())
 	cfg.Protected = model.Protected.ValueBool()
 	cfg.Autostart = model.Autostart.ValueBool()
 	cfg.Plain = model.Plain.ValueBool()
@@ -163,13 +163,13 @@ func InstanceConfigFromModel(model InstanceModel) (*lima.InstanceConfig, error) 
 }
 
 // ImagesFromList unpacks a types.List of image objects into lima image configs.
-func ImagesFromList(list types.List) ([]lima.InstanceImage, error) {
+func ImagesFromList(list types.List) ([]domain.InstanceImage, error) {
 	if list.IsNull() || list.IsUnknown() {
 		return nil, nil
 	}
 
 	elements := list.Elements()
-	images := make([]lima.InstanceImage, 0, len(elements))
+	images := make([]domain.InstanceImage, 0, len(elements))
 
 	for _, element := range elements {
 		image, err := imageFromElement(element)
@@ -184,14 +184,14 @@ func ImagesFromList(list types.List) ([]lima.InstanceImage, error) {
 }
 
 // imageFromElement converts a single list element into a lima image config.
-func imageFromElement(element attr.Value) (lima.InstanceImage, error) {
+func imageFromElement(element attr.Value) (domain.InstanceImage, error) {
 	obj, isObject := element.(types.Object)
 	if !isObject {
-		return lima.InstanceImage{}, errNotImageObject
+		return domain.InstanceImage{}, errNotImageObject
 	}
 
 	if obj.IsNull() || obj.IsUnknown() {
-		return lima.InstanceImage{}, errUnknownImageObject
+		return domain.InstanceImage{}, errUnknownImageObject
 	}
 
 	attributes := obj.Attributes()
@@ -200,12 +200,12 @@ func imageFromElement(element attr.Value) (lima.InstanceImage, error) {
 	digest := attributeString(attributes, attrDigest)
 
 	if strings.TrimSpace(location) == "" {
-		return lima.InstanceImage{}, errMissingImageLocation
+		return domain.InstanceImage{}, errMissingImageLocation
 	}
 
-	return lima.InstanceImage{
+	return domain.InstanceImage{
 		Location: location,
-		Arch:     lima.Arch(arch),
+		Arch:     domain.Arch(arch),
 		Digest:   digest,
 	}, nil
 }

@@ -14,12 +14,12 @@ import (
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/motim/terraform-provider-lima/internal/lima"
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // instanceResource implements the lima_instance resource.
 type instanceResource struct {
-	client *Client
+	service domain.InstanceService
 }
 
 // Metadata returns the full resource type name.
@@ -184,12 +184,12 @@ func (r *instanceResource) Configure(
 		return
 	}
 
-	r.client = client
+	r.service = client.Instance
 }
 
 // Create creates the instance via the lima library.
 func (r *instanceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -219,7 +219,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	err = r.client.Service.CreateInstance(ctx, name, cfg)
+	err = r.service.CreateInstance(ctx, name, cfg)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Instance", err.Error())
 
@@ -232,7 +232,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 
 // Read refreshes the Terraform state from the live instance.
 func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -247,9 +247,9 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	inst, err := r.client.Service.ListInstance(ctx, model.Name.ValueString())
+	inst, err := r.service.ListInstance(ctx, model.Name.ValueString())
 	if err != nil {
-		if errors.Is(err, lima.ErrInstanceNotFound) {
+		if errors.Is(err, domain.ErrInstanceNotFound) {
 			resp.State.RemoveResource(ctx)
 
 			return
@@ -266,7 +266,7 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 
 // Update applies in-place changes supported by limactl.
 func (r *instanceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -300,7 +300,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 	if instanceEditChanged(&plan, &state) {
 		// limactl edit supports cpus/memory/disk/vm_type/mount_type.
-		err := r.client.Service.EditInstance(ctx, name, editConfigFromPlan(&plan))
+		err := r.service.EditInstance(ctx, name, editConfigFromPlan(&plan))
 		if err != nil {
 			resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
 
@@ -314,7 +314,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 // Delete removes the instance from Lima.
 func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -329,9 +329,9 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	err := r.client.Service.DeleteInstance(ctx, model.Name.ValueString())
+	err := r.service.DeleteInstance(ctx, model.Name.ValueString())
 	if err != nil {
-		if errors.Is(err, lima.ErrInstanceNotFound) {
+		if errors.Is(err, domain.ErrInstanceNotFound) {
 			// Already gone; remove from state.
 			return
 		}
@@ -358,7 +358,7 @@ func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceM
 		return
 	}
 
-	inst, err := r.client.Service.ListInstance(ctx, model.Name.ValueString())
+	inst, err := r.service.ListInstance(ctx, model.Name.ValueString())
 	if err != nil {
 		return
 	}
@@ -378,9 +378,9 @@ func (r *instanceResource) applyProtection(
 	var err error
 
 	if plan.ValueBool() {
-		err = r.client.Service.ProtectInstance(ctx, name)
+		err = r.service.ProtectInstance(ctx, name)
 	} else {
-		err = r.client.Service.UnprotectInstance(ctx, name)
+		err = r.service.UnprotectInstance(ctx, name)
 	}
 
 	if err != nil {
@@ -404,9 +404,9 @@ func (r *instanceResource) applyAutostart(
 	var err error
 
 	if plan.ValueBool() {
-		err = r.client.Service.EnableAutostart(ctx, name)
+		err = r.service.EnableAutostart(ctx, name)
 	} else {
-		err = r.client.Service.DisableAutostart(ctx, name)
+		err = r.service.DisableAutostart(ctx, name)
 	}
 
 	if err != nil {
@@ -428,18 +428,18 @@ func instanceEditChanged(plan, state *InstanceModel) bool {
 }
 
 // editConfigFromPlan builds a minimal config for an in-place edit.
-func editConfigFromPlan(plan *InstanceModel) *lima.InstanceConfig {
-	return &lima.InstanceConfig{
+func editConfigFromPlan(plan *InstanceModel) *domain.InstanceConfig {
+	return &domain.InstanceConfig{
 		Template:        "",
 		Config:          "",
 		CPUs:            int(plan.CPUs.ValueInt64()),
 		Memory:          plan.Memory.ValueString(),
 		Disk:            plan.Disk.ValueString(),
 		Arch:            "",
-		VMType:          lima.InstanceType(plan.VMType.ValueString()),
-		MountType:       lima.MountType(plan.MountType.ValueString()),
+		VMType:          domain.InstanceType(plan.VMType.ValueString()),
+		MountType:       domain.MountType(plan.MountType.ValueString()),
 		ContainerdMode:  "",
-		Containerd:      lima.ContainerdConfig{System: nil, User: nil},
+		Containerd:      domain.ContainerdConfig{System: nil, User: nil},
 		NetworkMode:     "",
 		AdditionalDisks: nil,
 		Images:          nil,

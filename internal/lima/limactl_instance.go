@@ -12,35 +12,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
-// Instance mirrors one line of `Limactl list --json` output. Fields that
-// are only present while the instance is running are pointers. The network
-// key is singular in the CLI output, and the PIDs use uppercase "PID".
-type Instance struct {
-	Name                  string            `json:"name"`
-	Hostname              string            `json:"hostname"`
-	Status                string            `json:"status"`
-	Dir                   string            `json:"dir"`
-	Type                  InstanceType      `json:"vmType"`
-	Arch                  Arch              `json:"arch"`
-	CPUs                  int               `json:"cpus"`
-	Memory                int64             `json:"memory"`
-	Disk                  int64             `json:"disk"`
-	SSHAddress            string            `json:"sshAddress"`
-	SSHConfigFile         string            `json:"sshConfigFile"`
-	SSHLocalPort          *int              `json:"sshLocalPort"`
-	AutoStartedIdentifier *string           `json:"autoStartedIdentifier"`
-	AdditionalDisks       []AdditionalDisk  `json:"additionalDisks"`
-	Protected             bool              `json:"protected"`
-	LimaVersion           string            `json:"limaVersion"`
-	Param                 map[string]string `json:"param,omitempty"`
-	DriverPID             *int              `json:"driverPid"`
-	HostAgentPID          *int              `json:"hostAgentPid"`
-	Errors                []string          `json:"errors"`
-	Message               string            `json:"message"`
-	Networks              []json.RawMessage `json:"network"`
-	Config                json.RawMessage   `json:"config"`
-}
-
 // validateYAMLConfig checks that the YAML config is valid.
 func validateYAMLConfig(yamlData []byte) error {
 	var doc map[string]any
@@ -225,39 +196,6 @@ func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
 	return instances, nil
 }
 
-// Template represents a resolved Lima template configuration.
-type Template struct {
-	Images []TemplateImage `json:"images"`
-}
-
-// TemplateImage is one image entry in a resolved template.
-type TemplateImage struct {
-	Location string `json:"location"`
-	Arch     string `json:"arch"`
-	Digest   string `json:"digest"`
-}
-
-// ImageLocations returns the template's disk image URLs.
-func (t Template) ImageLocations() []string {
-	return helpers.ImageLocations(t.Images, func(img TemplateImage) string { return img.Location })
-}
-
-// InstanceConfigView mirrors the config object from `limactl list --json` output.
-type InstanceConfigView struct {
-	Images []Image `json:"images"`
-}
-
-// Image is one resolved disk image in an instance config.
-type Image struct {
-	Location string `json:"location"`
-	Arch     string `json:"arch"`
-}
-
-// ImageLocations returns the instance's resolved disk image URLs.
-func (c InstanceConfigView) ImageLocations() []string {
-	return helpers.ImageLocations(c.Images, func(img Image) string { return img.Location })
-}
-
 // ResolveTemplate expands a template reference into its effective YAML configuration.
 //
 // The reference is passed through to limactl without transformation.
@@ -276,9 +214,6 @@ func (l Controller) ResolveTemplate(ctx context.Context, ref string) (Template, 
 
 	return tmpl, nil
 }
-
-// TemplateMatch describes the result of verifying a template against an instance.
-type TemplateMatch int
 
 // VerifyTemplate checks whether an instance plausibly came from a template by
 // comparing their disk image locations. A match is never proof (templates that

@@ -5,7 +5,10 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // hostTemplateModel holds one template in the lima_host data source.
@@ -26,7 +29,7 @@ type hostModel struct {
 
 // hostDataSource implements the lima_host data source.
 type hostDataSource struct {
-	client *Client
+	service domain.HostService
 }
 
 // Metadata returns the full data source type name.
@@ -91,18 +94,18 @@ func (d *hostDataSource) Configure(
 		return
 	}
 
-	d.client = client
+	d.service = client.Host
 }
 
 // Read reads host capabilities from limactl info.
 func (d *hostDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
+	if d.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	info, err := d.client.Service.Info(ctx)
+	info, err := d.service.Info(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Read Host Info", err.Error())
 

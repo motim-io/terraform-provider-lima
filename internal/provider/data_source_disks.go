@@ -6,6 +6,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 
+	"github.com/motim/terraform-provider-lima/internal/domain"
+
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
@@ -29,7 +31,7 @@ type disksModel struct {
 
 // disksDataSource implements the lima_disks data source.
 type disksDataSource struct {
-	client *Client
+	service domain.DiskService
 }
 
 // Metadata returns the full data source type name.
@@ -77,18 +79,18 @@ func (d *disksDataSource) Configure(
 		return
 	}
 
-	d.client = client
+	d.service = client.Disk
 }
 
 // Read reads the live disk list.
 func (d *disksDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
+	if d.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	disks, err := d.client.Service.ListAllDisks(ctx)
+	disks, err := d.service.ListAllDisks(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Disks", err.Error())
 

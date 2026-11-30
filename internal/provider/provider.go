@@ -14,18 +14,21 @@ import (
 
 // Provider is the root terraform-plugin-framework provider implementation.
 type Provider struct {
-	client  *Client
+	factory ServiceFactory
 	version string
 }
 
-// New returns a new Provider. The version reported by the provider is the given
-// value ("dev" for development builds, the Makefile's VERSION for releases).
-func New(version string) *Provider {
+// New returns a new Provider built with the given service factory. The
+// factory is responsible for constructing the concrete domain services; it
+// runs at Configure time from the provider configuration. The version
+// reported by the provider is the given value ("dev" for development builds,
+// the Makefile's VERSION for releases).
+func New(factory ServiceFactory, version string) *Provider {
 	if version == "" {
 		version = "dev"
 	}
 
-	return &Provider{client: nil, version: version}
+	return &Provider{factory: factory, version: version}
 }
 
 // providerModel mirrors the provider configuration block.
@@ -69,6 +72,15 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 
 // Configure builds the lima client from the provider configuration.
 func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	if p.factory == nil {
+		resp.Diagnostics.AddError(
+			"Unable to Configure the Lima Provider",
+			"No service factory was provided at startup.",
+		)
+
+		return
+	}
+
 	var model providerModel
 
 	diags := req.Config.Get(ctx, &model)
@@ -88,7 +100,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		startTimeout = time.Duration(model.StartTimeoutSec) * time.Second
 	}
 
-	client, err := newClient(model.LimactlPath, model.LimaHome, timeout, startTimeout)
+	client, err := p.factory(model.LimactlPath, model.LimaHome, timeout, startTimeout)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Configure the Lima Provider",
@@ -98,8 +110,6 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		return
 	}
 
-	p.client = client
-
 	resp.ResourceData = client
 	resp.DataSourceData = client
 }
@@ -108,13 +118,13 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		func() resource.Resource {
-			return &instanceResource{client: nil}
+			return &instanceResource{service: nil}
 		},
 		func() resource.Resource {
-			return &diskResource{client: nil}
+			return &diskResource{service: nil}
 		},
 		func() resource.Resource {
-			return &networkResource{client: nil}
+			return &networkResource{service: nil}
 		},
 	}
 }
@@ -123,16 +133,16 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		func() datasource.DataSource {
-			return &hostDataSource{client: nil}
+			return &hostDataSource{service: nil}
 		},
 		func() datasource.DataSource {
-			return &instancesDataSource{client: nil}
+			return &instancesDataSource{service: nil}
 		},
 		func() datasource.DataSource {
-			return &disksDataSource{client: nil}
+			return &disksDataSource{service: nil}
 		},
 		func() datasource.DataSource {
-			return &networksDataSource{client: nil}
+			return &networksDataSource{service: nil}
 		},
 	}
 }

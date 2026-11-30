@@ -11,13 +11,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 
+	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
-	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 // diskResource implements the lima_disk resource.
 type diskResource struct {
-	client *Client
+	service domain.DiskService
 }
 
 // Metadata returns the full resource type name.
@@ -79,12 +79,12 @@ func (r *diskResource) Configure(_ context.Context, req resource.ConfigureReques
 		return
 	}
 
-	r.client = client
+	r.service = client.Disk
 }
 
 // Create creates the disk via the lima library.
 func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -106,7 +106,7 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	err = r.client.Service.CreateDisk(ctx, cfg.name, cfg.sizeBytes, cfg.format)
+	err = r.service.CreateDisk(ctx, cfg.name, cfg.sizeBytes, cfg.format)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Disk", err.Error())
 
@@ -119,7 +119,7 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 // Read refreshes the Terraform state from the live disk.
 func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -134,9 +134,9 @@ func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *r
 		return
 	}
 
-	disk, err := r.client.Service.ListDisk(ctx, model.Name.ValueString())
+	disk, err := r.service.ListDisk(ctx, model.Name.ValueString())
 	if err != nil {
-		if errors.Is(err, lima.ErrDiskNotFound) {
+		if errors.Is(err, domain.ErrDiskNotFound) {
 			resp.State.RemoveResource(ctx)
 
 			return
@@ -153,7 +153,7 @@ func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *r
 
 // Update resizes the disk when the size changed in the plan.
 func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -193,7 +193,7 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 
-	err = r.client.Service.ResizeDisk(ctx, plan.Name.ValueString(), sizeBytes)
+	err = r.service.ResizeDisk(ctx, plan.Name.ValueString(), sizeBytes)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Resize Disk", err.Error())
 
@@ -206,7 +206,7 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 // Delete removes the disk from Lima.
 func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
+	if r.service == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -221,9 +221,9 @@ func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		return
 	}
 
-	err := r.client.Service.DeleteDisk(ctx, model.Name.ValueString())
+	err := r.service.DeleteDisk(ctx, model.Name.ValueString())
 	if err != nil {
-		if errors.Is(err, lima.ErrDiskNotFound) {
+		if errors.Is(err, domain.ErrDiskNotFound) {
 			// Already gone; remove from state.
 			return
 		}
@@ -249,7 +249,7 @@ func (r *diskResource) refreshDisk(ctx context.Context, model *DiskModel) {
 		return
 	}
 
-	disk, err := r.client.Service.ListDisk(ctx, model.Name.ValueString())
+	disk, err := r.service.ListDisk(ctx, model.Name.ValueString())
 	if err != nil {
 		return
 	}
@@ -261,7 +261,7 @@ func (r *diskResource) refreshDisk(ctx context.Context, model *DiskModel) {
 type diskCreateInput struct {
 	name      string
 	sizeBytes int64
-	format    lima.DiskFormat
+	format    domain.DiskFormat
 }
 
 // diskCreateInputFromModel validates the Terraform model.
@@ -285,7 +285,7 @@ func diskCreateInputFromModel(model *DiskModel) (diskCreateInput, error) {
 	cfg.sizeBytes = sizeBytes
 
 	if !model.Format.IsNull() && !model.Format.IsUnknown() {
-		cfg.format = lima.DiskFormat(model.Format.ValueString())
+		cfg.format = domain.DiskFormat(model.Format.ValueString())
 	}
 
 	return cfg, nil

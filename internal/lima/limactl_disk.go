@@ -99,18 +99,3 @@ func isDiskInUse(err error) bool {
 func isDiskShrink(err error) bool {
 	return isErrorReason(err, ErrDiskShrink, "shrinking")
 }
-
-// InUse reports whether a running instance currently holds the disk.
-func (d Disk) InUse() bool { return d.Instance != "" }
-
-// Disk mirrors one line of `Limactl disk list --json` output.
-type Disk struct {
-	Name        string     `json:"name"`
-	Size        int64      `json:"size"`
-	Format      DiskFormat `json:"format"`
-	Dir         string     `json:"dir"`
-	Instance    string     `json:"instance"`
-	InstanceDir string     `json:"instanceDir"`
-	MountPoint  string     `json:"mountPoint"`
-	FSType      string     `json:"fsType"`
-}

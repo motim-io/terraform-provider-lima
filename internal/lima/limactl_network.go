@@ -75,15 +75,6 @@ func (l Controller) ListNetwork(ctx context.Context, name string) (Network, erro
 	return Network{}, ErrNetworkNotFound
 }
 
-// Network mirrors one line of `Limactl network list --json` output.
-type Network struct {
-	Name      string            `json:"name"`
-	Mode      NetworkCreateMode `json:"mode"`
-	Gateway   string            `json:"gateway"`
-	Netmask   string            `json:"netmask"`
-	Interface string            `json:"interface"`
-}
-
 // isNetworkReserved reports whether err indicates a reserved network name.
 func isNetworkReserved(err error) bool {
 	return isErrorReason(err, ErrNetworkReserved, "conflicts with a lima default network")

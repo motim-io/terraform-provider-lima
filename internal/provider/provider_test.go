@@ -16,7 +16,7 @@ const providerTypeName = "lima"
 func TestNewReturnsProvider(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New("0.1.0")
+	p := limaProvider.New(nil, "0.1.0")
 	if p == nil {
 		t.Fatal("New() returned nil")
 	}
@@ -25,7 +25,7 @@ func TestNewReturnsProvider(t *testing.T) {
 func TestProviderMetadata(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New("0.1.0")
+	p := limaProvider.New(nil, "0.1.0")
 
 	var resp provider.MetadataResponse
 
@@ -43,7 +43,7 @@ func TestProviderMetadata(t *testing.T) {
 func TestProviderSchema(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New("0.1.0")
+	p := limaProvider.New(nil, "0.1.0")
 
 	var resp provider.SchemaResponse
 
@@ -59,7 +59,7 @@ func TestProviderSchema(t *testing.T) {
 func TestResources(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New("0.1.0")
+	p := limaProvider.New(nil, "0.1.0")
 	factories := p.Resources(context.Background())
 
 	want := []string{"lima_instance", "lima_disk", "lima_network"}
@@ -84,7 +84,7 @@ func TestResources(t *testing.T) {
 func TestDataSources(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New("0.1.0")
+	p := limaProvider.New(nil, "0.1.0")
 	factories := p.DataSources(context.Background())
 
 	want := []string{"lima_host", "lima_instances", "lima_disks", "lima_networks"}
@@ -103,5 +103,18 @@ func TestDataSources(t *testing.T) {
 		if resp.TypeName != want[factoryIndex] {
 			t.Errorf("factory %d Metadata().TypeName = %q, want %q", factoryIndex, resp.TypeName, want[factoryIndex])
 		}
+	}
+}
+
+func TestConfigureNilFactory(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New(nil, "0.1.0")
+
+	var resp provider.ConfigureResponse
+	p.Configure(context.Background(), provider.ConfigureRequest{}, &resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Configure() with nil factory should report an error diagnostic")
 	}
 }

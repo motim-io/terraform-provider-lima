@@ -1,0 +1,26 @@
+package domain
+
+import "errors"
+
+// Sentinel errors returned by the Lima resource operations. Consumers match
+// them with errors.Is.
+var (
+	// ErrInstanceNotFound is returned when a Lima instance is not found.
+	ErrInstanceNotFound = errors.New("lima instance not found")
+	// ErrInstanceProtected is returned when trying to delete a protected instance.
+	ErrInstanceProtected = errors.New("instance is protected")
+
+	// ErrDiskNotFound is returned when a disk is not found.
+	ErrDiskNotFound = errors.New("lima disk not found")
+	// ErrDiskExists is returned when a disk with the given name already exists.
+	ErrDiskExists = errors.New("lima disk already exists")
+	// ErrDiskShrink is returned when trying to shrink a disk.
+	ErrDiskShrink = errors.New("lima disk shrinking is not supported")
+	// ErrDiskInUse is returned when trying to delete a disk that is currently in use.
+	ErrDiskInUse = errors.New("disk is in use")
+
+	// ErrNetworkNotFound is returned when a Lima network is not found.
+	ErrNetworkNotFound = errors.New("lima network not found")
+	// ErrNetworkReserved is returned when a network name conflicts with a Lima default network.
+	ErrNetworkReserved = errors.New("network name conflicts with a Lima default network")
+)
