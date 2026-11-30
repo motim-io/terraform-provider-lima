@@ -2158,7 +2158,11 @@ func TestHasImages(t *testing.T) {
 		},
 		{
 			name: "valid image",
-			doc:  map[string]any{"images": []any{map[string]any{"location": "/img.qcow2", "arch": "x86_64", "digest": "sha256:abc"}}},
+			doc: map[string]any{
+				"images": []any{map[string]any{
+					"location": "/img.qcow2", "arch": "x86_64", "digest": "sha256:abc",
+				}},
+			},
 			want: true,
 		},
 		{

@@ -28,7 +28,11 @@ func TestCreateInstance(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=2", "--memory=4"},
-		YAML:          []byte("cpus: 2\nmemory: 4GiB\nimages:\n  - location: https://example.com/image.qcow2\n    arch: x86_64\n    digest: sha256:abc123\n"), Hash: testConfigHash,
+		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
+			"  - location: https://example.com/image.qcow2\n" +
+			"    arch: x86_64\n" +
+			"    digest: sha256:abc123\n"),
+		Hash: testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)

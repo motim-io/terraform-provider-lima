@@ -266,14 +266,19 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 	tmpDir := t.TempDir()
 	templatePath := filepath.Join(tmpDir, "test-template.yaml")
 
-	templateContent := `
+	alpineURL := "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
+		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
+	alpineDigest := "sha512:" +
+		"737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0" +
+		"f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
+	templateContent := fmt.Sprintf(`
 cpus: 4
 memory: 8GiB
 images:
-  - location: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2
+  - location: %s
     arch: aarch64
-    digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c
-`
+    digest: %s
+`, alpineURL, alpineDigest)
 
 	err = os.WriteFile(templatePath, []byte(templateContent), 0o600)
 	if err != nil {
@@ -554,7 +559,11 @@ func TestAccValidateYAML(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: &mockTemplateClient{},
+		Indent:     2,
+	})
 	if err != nil {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}
@@ -599,7 +608,11 @@ func TestAccResolveBaseLima(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: &mockTemplateClient{},
+		Indent:     2,
+	})
 	if err != nil {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}
@@ -783,7 +796,11 @@ func TestAccParseMapping(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: &mockTemplateClient{},
+		Indent:     2,
+	})
 	if err != nil {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}
@@ -851,7 +868,11 @@ func TestAccToOrdered(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: &mockTemplateClient{},
+		Indent:     2,
+	})
 	if err != nil {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}
@@ -874,7 +895,11 @@ func TestAccApplyOverridesNone(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: &mockTemplateClient{},
+		Indent:     2,
+	})
 	if err != nil {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}
@@ -1663,7 +1688,11 @@ func TestAccMarshalDeterministic(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &abi.GoYAML{}, Controller: &mockTemplateClient{}, Indent: 2})
+	router, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Controller: &mockTemplateClient{},
+		Indent:     2,
+	})
 	if err != nil {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}

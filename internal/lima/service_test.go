@@ -1955,7 +1955,10 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 	svc := lima.NewService(ctrl, nil, lima.NewKeyedLock(), nil, 30*time.Second, 0, lima.ServiceOptions{})
 
 	cfg := &lima.InstanceConfig{
-		Config: "cpus: 2\nmemory: 4GiB\ndisk: 50\nimages:\n- location: https://example.com/img.qcow2\n  arch: x86_64\n  digest: sha256:abc",
+		Config: "cpus: 2\nmemory: 4GiB\ndisk: 50\nimages:\n" +
+			"- location: https://example.com/img.qcow2\n" +
+			"  arch: x86_64\n" +
+			"  digest: sha256:abc",
 	}
 
 	err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)

@@ -7,7 +7,9 @@ const (
 		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
 
 	// TestAlpineImageDigest is the SHA512 digest for the Alpine Linux cloud image.
-	TestAlpineImageDigest = "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
+	TestAlpineImageDigest = "sha512:" +
+		"737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0" +
+		"f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
 
 	// TestExampleImageURL is a placeholder image URL used in tests.
 	TestExampleImageURL = "https://example.com/image.qcow2"

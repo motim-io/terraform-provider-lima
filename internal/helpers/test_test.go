@@ -275,7 +275,8 @@ func TestStatefulCommand(t *testing.T) {
 func TestTestHostInfoJSON(t *testing.T) {
 	t.Parallel()
 
-	json := helpers.TestHostInfoJSON("1.0.0", "/tmp/lima", []string{"vz", "qemu"}, "linux", "amd64", map[string]string{"ubuntu": "https://example.com"})
+	json := helpers.TestHostInfoJSON("1.0.0", "/tmp/lima", []string{"vz", "qemu"},
+		"linux", "amd64", map[string]string{"ubuntu": "https://example.com"})
 
 	if json == "" {
 		t.Error("TestHostInfoJSON() returned empty string")
