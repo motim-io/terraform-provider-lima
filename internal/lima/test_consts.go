@@ -3,7 +3,8 @@ package lima
 // Test constants used across test files.
 const (
 	// TestAlpineImageURL is the Alpine Linux cloud image URL used in tests.
-	TestAlpineImageURL = "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
+	TestAlpineImageURL = "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
+		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
 
 	// TestAlpineImageDigest is the SHA512 digest for the Alpine Linux cloud image.
 	TestAlpineImageDigest = "sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"

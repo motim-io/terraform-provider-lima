@@ -97,14 +97,15 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	}
 
 	// Create instance with inline YAML config
+	imageURL := lima.TestAlpineImageURL
+	imageDigest := lima.TestAlpineImageDigest
 	yamlContent := "cpus: 2\n" +
 		"memory: 4GiB\n" +
 		"disk: 50GiB\n" +
 		"networks:\n  - lima: tf-lima-network-" + suffix + "\n" +
-		"images:\n  - location: https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
-		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2\n" +
+		"images:\n  - location: " + imageURL + "\n" +
 		"    arch: aarch64\n" +
-		"    digest: sha512:737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c\n"
+		"    digest: " + imageDigest + "\n"
 	resolvedCfg := &lima.ResolvedConfig{
 		YAML:          []byte(yamlContent),
 		RequiredFlags: []string{"--tty=false"},
