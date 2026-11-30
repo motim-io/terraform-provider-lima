@@ -7,6 +7,8 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
+var errOriginal = errors.New("original")
+
 func TestWrap(t *testing.T) {
 	t.Parallel()
 
@@ -24,7 +26,7 @@ func TestWrap(t *testing.T) {
 		},
 		{
 			name: "wrapped error",
-			err:  errors.New("original"),
+			err:  errOriginal,
 			msg:  "context",
 			want: "context: original",
 		},

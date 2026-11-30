@@ -17,6 +17,8 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+var errExitStatus1 = errors.New("exit status 1")
+
 // ── Acceptance Test Macros ───────────────────────────────────────────────────
 // These tests verify real-world integration scenarios across Lima components.
 // Atomic command tests live in their respective module test files.
@@ -2000,7 +2002,7 @@ func TestAccHasCommandErrorReason(t *testing.T) {
 		[]string{"version"},
 		"",
 		"time=\"2026-07-27T07:54:14+02:00\" level=error msg=\"protected\"",
-		errors.New("exit status 1"),
+		errExitStatus1,
 	)
 
 	if !lima.HasCommandErrorReasonFunc(err, "protected") {
@@ -2061,7 +2063,7 @@ func TestAccCommandError(t *testing.T) {
 		[]string{"version"},
 		"stdout",
 		"stderr message",
-		errors.New("exit status 1"),
+		errExitStatus1,
 	)
 
 	errMsg := err.Error()
@@ -2083,7 +2085,7 @@ func TestAccCommandErrorMessage(t *testing.T) {
 		[]string{"version"},
 		"stdout",
 		"time=\"2026-07-27T07:54:14+02:00\" level=error msg=\"test error msg\"",
-		errors.New("exit status 1"),
+		errExitStatus1,
 	)
 
 	msg := func() *lima.CommandError {
