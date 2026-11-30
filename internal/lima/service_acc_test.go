@@ -478,15 +478,15 @@ func TestAccMergeSlice(t *testing.T) {
 
 	// Entry "a" should have updated value
 	for _, item := range merged {
-		m, ok := item.(map[string]any)
+		entry, ok := item.(map[string]any)
 		if !ok {
 			t.Error("MergeSlice entry is not a map")
 
 			continue
 		}
 
-		if m["name"] == "a" && m["value"] != 10 {
-			t.Errorf("MergeSlice entry 'a' value = %v, want 10", m["value"])
+		if entry["name"] == "a" && entry["value"] != 10 {
+			t.Errorf("MergeSlice entry 'a' value = %v, want 10", entry["value"])
 		}
 	}
 }
@@ -534,8 +534,8 @@ func TestAccBuildSrcByName(t *testing.T) {
 		t.Fatalf("BuildSrcByName() matched = %d, want 2", len(matched))
 	}
 
-	disk1, ok := srcByName["disk1"]
-	if !ok {
+	disk1, hasDisk1 := srcByName["disk1"]
+	if !hasDisk1 {
 		t.Fatal("BuildSrcByName() missing 'disk1'")
 	}
 
@@ -686,7 +686,7 @@ func TestAccFilterZeroValues(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	m := map[string]any{
+	inputMap := map[string]any{
 		"cpus":       2,
 		"memory":     "4GiB",
 		"empty_str":  "",
@@ -695,7 +695,7 @@ func TestAccFilterZeroValues(t *testing.T) {
 		"zero_slice": []any{},
 	}
 
-	filtered := lima.FilterZeroValuesFunc(m)
+	filtered := lima.FilterZeroValuesFunc(inputMap)
 
 	if _, ok := filtered["empty_str"]; ok {
 		t.Error("FilterZeroValues() kept empty_str")
@@ -1668,17 +1668,17 @@ func TestAccMarshalDeterministic(t *testing.T) {
 		t.Fatalf("NewConfigRouter() error = %v", err)
 	}
 
-	m := map[string]any{
+	inputMap := map[string]any{
 		"cpus":   2,
 		"memory": "4GiB",
 	}
 
-	out1, err := router.MarshalDeterministic(m)
+	out1, err := router.MarshalDeterministic(inputMap)
 	if err != nil {
 		t.Fatalf("MarshalDeterministic() first call error = %v", err)
 	}
 
-	out2, err := router.MarshalDeterministic(m)
+	out2, err := router.MarshalDeterministic(inputMap)
 	if err != nil {
 		t.Fatalf("MarshalDeterministic() second call error = %v", err)
 	}
@@ -2152,7 +2152,7 @@ func cleanupVMDisks(t *testing.T, svc *lima.Service, suffix string, configs []vm
 	t.Helper()
 
 	for _, cfg := range configs {
-		for i := 0; i < cfg.diskCount; i++ {
+		for i := range cfg.diskCount {
 			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
 
 			err := svc.DeleteDisk(t.Context(), diskName)

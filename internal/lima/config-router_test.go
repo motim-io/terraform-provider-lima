@@ -2074,13 +2074,13 @@ func TestParseSizeToGiB(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ParseSizeToGiBFunc(tc.input)
-			if got != tc.want {
-				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
+			got := lima.ParseSizeToGiBFunc(test.input)
+			if got != test.want {
+				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", test.input, got, test.want)
 			}
 		})
 	}
@@ -2099,13 +2099,13 @@ func TestParseSizeToGiB_precisionRejection(t *testing.T) {
 		{"1000MiB", "0.9765625"},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.input, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.input, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ParseSizeToGiBFunc(tc.input)
-			if got != tc.want {
-				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
+			got := lima.ParseSizeToGiBFunc(test.input)
+			if got != test.want {
+				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", test.input, got, test.want)
 			}
 		})
 	}
@@ -2178,13 +2178,13 @@ func TestHasImages(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.HasImagesFunc(tc.doc)
-			if got != tc.want {
-				t.Errorf("HasImages() = %v, want %v", got, tc.want)
+			got := lima.HasImagesFunc(test.doc)
+			if got != test.want {
+				t.Errorf("HasImages() = %v, want %v", got, test.want)
 			}
 		})
 	}
@@ -2229,11 +2229,11 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			cfg := lima.InstanceConfig{ContainerdMode: tc.mode}
+			cfg := lima.InstanceConfig{ContainerdMode: test.mode}
 			doc := map[string]any{"cpus": 4}
 
 			err := router.ApplyOverrides(cfg, &doc)
@@ -2241,37 +2241,37 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 				t.Fatalf("ApplyOverrides() error = %v", err)
 			}
 
-			containerd, ok := doc["containerd"].(map[string]any)
-			if !ok {
+			containerd, hasContainerd := doc["containerd"].(map[string]any)
+			if !hasContainerd {
 				t.Fatal("ApplyOverrides() did not set containerd in doc")
 			}
 
-			systemRaw, ok := containerd["system"]
-			if !ok {
+			systemRaw, hasSystem := containerd["system"]
+			if !hasSystem {
 				t.Fatal("containerd.system not set")
 			}
 
-			system, ok := systemRaw.(bool)
-			if !ok {
+			system, isSystem := systemRaw.(bool)
+			if !isSystem {
 				t.Fatalf("containerd.system is %T, want bool", systemRaw)
 			}
 
-			if system != tc.wantSystem {
-				t.Errorf("containerd.system = %v, want %v", system, tc.wantSystem)
+			if system != test.wantSystem {
+				t.Errorf("containerd.system = %v, want %v", system, test.wantSystem)
 			}
 
-			userRaw, ok := containerd["user"]
-			if !ok {
+			userRaw, hasUser := containerd["user"]
+			if !hasUser {
 				t.Fatal("containerd.user not set")
 			}
 
-			user, ok := userRaw.(bool)
-			if !ok {
+			user, isUser := userRaw.(bool)
+			if !isUser {
 				t.Fatalf("containerd.user is %T, want bool", userRaw)
 			}
 
-			if user != tc.wantUser {
-				t.Errorf("containerd.user = %v, want %v", user, tc.wantUser)
+			if user != test.wantUser {
+				t.Errorf("containerd.user = %v, want %v", user, test.wantUser)
 			}
 		})
 	}
@@ -2293,13 +2293,13 @@ func TestParseSizeToGiB_caseInsensitive(t *testing.T) {
 		{"1kib", "0.0000009536743"},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.input, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.input, func(t *testing.T) {
 			t.Parallel()
 
-			got := lima.ParseSizeToGiBFunc(tc.input)
-			if got != tc.want {
-				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", tc.input, got, tc.want)
+			got := lima.ParseSizeToGiBFunc(test.input)
+			if got != test.want {
+				t.Errorf("ParseSizeToGiB(%q) = %q, want %q", test.input, got, test.want)
 			}
 		})
 	}

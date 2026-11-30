@@ -127,20 +127,20 @@ type versionTest struct {
 func runVersionComparison(t *testing.T, cmp func(abi.GoVersion, interfaces.Version) bool, tests []versionTest) {
 	t.Helper()
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			version, ok := tc.self.(abi.GoVersion)
+			version, ok := test.self.(abi.GoVersion)
 			if !ok {
 				t.Error("self is not abi.GoVersion")
 
 				return
 			}
 
-			got := cmp(version, tc.other)
-			if got != tc.want {
-				t.Errorf("comparison() = %v, want %v", got, tc.want)
+			got := cmp(version, test.other)
+			if got != test.want {
+				t.Errorf("comparison() = %v, want %v", got, test.want)
 			}
 		})
 	}
