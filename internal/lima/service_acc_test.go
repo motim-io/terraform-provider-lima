@@ -258,15 +258,8 @@ func TestAccNetworkIsolation(t *testing.T) {
 	networkA := fmt.Sprintf("tf-lima-network-%s-a", suffix)
 	networkB := fmt.Sprintf("tf-lima-network-%s-b", suffix)
 
-	err := svc.CreateNetwork(t.Context(), networkA, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
-	if err != nil {
-		t.Fatalf("CreateNetwork(%s) error = %v", networkA, err)
-	}
-
-	err = svc.CreateNetwork(t.Context(), networkB, lima.NetworkModeCreateUserV2, "192.168.200.0/24", "")
-	if err != nil {
-		t.Fatalf("CreateNetwork(%s) error = %v", networkB, err)
-	}
+	createTestNetwork(t, svc, networkA, "192.168.100.0/24")
+	createTestNetwork(t, svc, networkB, "192.168.200.0/24")
 
 	// ── 2. Create VMs on each network ─────────────────────────────────────
 	vmCfg := &lima.InstanceConfig{
@@ -285,15 +278,8 @@ func TestAccNetworkIsolation(t *testing.T) {
 	vmA := fmt.Sprintf("tf-lima-instance-%s-a", suffix)
 	vmB := fmt.Sprintf("tf-lima-instance-%s-b", suffix)
 
-	err = svc.CreateInstance(t.Context(), vmA, vmCfg)
-	if err != nil {
-		t.Fatalf("CreateInstance(%s) error = %v", vmA, err)
-	}
-
-	err = svc.CreateInstance(t.Context(), vmB, vmCfg)
-	if err != nil {
-		t.Fatalf("CreateInstance(%s) error = %v", vmB, err)
-	}
+	createTestInstance(t, svc, vmA, vmCfg)
+	createTestInstance(t, svc, vmB, vmCfg)
 
 	// ── 3. Verify both VMs exist ──────────────────────────────────────────
 	instances, err := svc.ListAllInstances(t.Context())
@@ -306,19 +292,8 @@ func TestAccNetworkIsolation(t *testing.T) {
 	}
 
 	// ── 4. Cleanup ────────────────────────────────────────────────────────
-	for _, name := range []string{vmA, vmB} {
-		err := svc.DeleteInstance(t.Context(), name)
-		if err != nil {
-			t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", name, err)
-		}
-	}
-
-	for _, netName := range []string{networkA, networkB} {
-		err := svc.DeleteNetwork(t.Context(), netName)
-		if err != nil {
-			t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", netName, err)
-		}
-	}
+	cleanupInstances(t, svc, vmA, vmB)
+	cleanupNetworks(t, svc, networkA, networkB)
 }
 
 // ── Template + Config Resolution Scenario ──────────────────────────────────
@@ -2125,4 +2100,48 @@ func containsSubstringMiddle(s, substr string) bool {
 	}
 
 	return false
+}
+
+// createTestNetwork creates a test network and fails the test on error.
+func createTestNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
+	t.Helper()
+
+	err := svc.CreateNetwork(t.Context(), name, lima.NetworkModeCreateUserV2, subnet, "")
+	if err != nil {
+		t.Fatalf("CreateNetwork(%s) error = %v", name, err)
+	}
+}
+
+// createTestInstance creates a test instance and fails the test on error.
+func createTestInstance(t *testing.T, svc *lima.Service, name string, cfg *lima.InstanceConfig) {
+	t.Helper()
+
+	err := svc.CreateInstance(t.Context(), name, cfg)
+	if err != nil {
+		t.Fatalf("CreateInstance(%s) error = %v", name, err)
+	}
+}
+
+// cleanupInstances deletes the given instances, logging errors but continuing.
+func cleanupInstances(t *testing.T, svc *lima.Service, names ...string) {
+	t.Helper()
+
+	for _, name := range names {
+		err := svc.DeleteInstance(t.Context(), name)
+		if err != nil {
+			t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", name, err)
+		}
+	}
+}
+
+// cleanupNetworks deletes the given networks, logging errors but continuing.
+func cleanupNetworks(t *testing.T, svc *lima.Service, names ...string) {
+	t.Helper()
+
+	for _, name := range names {
+		err := svc.DeleteNetwork(t.Context(), name)
+		if err != nil {
+			t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", name, err)
+		}
+	}
 }
