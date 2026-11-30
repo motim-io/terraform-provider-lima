@@ -914,7 +914,7 @@ func TestAccBuildFlags(t *testing.T) {
 
 	flags := lima.BuildFlagsFunc(cfg)
 
-	flagStr := string(flags[0])
+	flagStr := flags[0]
 	if !containsSubstring(flagStr, "--arch") {
 		t.Log("BuildFlags() missing --arch flag")
 	}
