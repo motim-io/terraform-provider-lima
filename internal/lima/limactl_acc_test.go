@@ -11,7 +11,7 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// ── Controller-Level Acceptance Tests ────────────────────────────────────────
+// ── Controller-Level Acceptance Tests ──
 // These tests verify real Lima integration through the Controller directly.
 // They test binary verification, version parsing, and linked resource flows.
 
@@ -65,7 +65,6 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 	diskName := "tf-lima-disk-" + suffix
 
-	// ── 1. Create network ─────────────────────────────────────────────────
 	// Lima creates UNIX sockets at <home>/<instance>/ssh.sock.<pid>
 	// UNIX_PATH_MAX=104, so we need a short home path.
 	// t.TempDir() creates paths ~70 chars — too long. Use /tmp/lima-test-<suffix>.
@@ -92,13 +91,12 @@ func TestAccControllerLinkedResources(t *testing.T) {
 		t.Fatalf("CreateNetwork(%s) error = %v", networkName, err)
 	}
 
-	// ── 2. Create disk ────────────────────────────────────────────────────
 	err = client.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
 	if err != nil {
 		t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
 	}
 
-	// ── 3. Create instance ────────────────────────────────────────────────
+	// Create instance with inline YAML config
 	yamlContent := "cpus: 2\n" +
 		"memory: 4GiB\n" +
 		"disk: 50GiB\n" +
@@ -117,80 +115,87 @@ func TestAccControllerLinkedResources(t *testing.T) {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
 
-	// ── 4. Verify all resources exist ─────────────────────────────────────
+	// Verify all resources exist
+	verifyInstanceExists(t, client, instanceName)
+	verifyDiskExists(t, client, diskName)
+	verifyNetworkExists(t, client, networkName)
+
+	// Cleanup
+	cleanupControllerResources(t, client, instanceName, diskName, networkName)
+}
+
+// verifyInstanceExists checks that an instance exists by name.
+func verifyInstanceExists(t *testing.T, client lima.Controller, name string) {
+	t.Helper()
+
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllInstances() error = %v", err)
 	}
 
-	foundInstance := false
-
 	for _, inst := range instances {
-		if inst.Name == instanceName {
-			foundInstance = true
-
-			break
+		if inst.Name == name {
+			return
 		}
 	}
 
-	if !foundInstance {
-		t.Errorf("ListAllInstances() did not find instance %q", instanceName)
-	}
+	t.Errorf("ListAllInstances() did not find instance %q", name)
+}
+
+// verifyDiskExists checks that a disk exists by name.
+func verifyDiskExists(t *testing.T, client lima.Controller, name string) {
+	t.Helper()
 
 	disks, err := client.ListAllDisks(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllDisks() error = %v", err)
 	}
 
-	foundDisk := false
-
 	for _, disk := range disks {
-		if disk.Name == diskName {
-			foundDisk = true
-
-			break
+		if disk.Name == name {
+			return
 		}
 	}
 
-	if !foundDisk {
-		t.Errorf("ListAllDisks() did not find disk %q", diskName)
-	}
+	t.Errorf("ListAllDisks() did not find disk %q", name)
+}
+
+// verifyNetworkExists checks that a network exists by name.
+func verifyNetworkExists(t *testing.T, client lima.Controller, name string) {
+	t.Helper()
 
 	networks, err := client.ListAllNetworks(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllNetworks() error = %v", err)
 	}
 
-	foundNetwork := false
-
 	for _, net := range networks {
-		if net.Name == networkName {
-			foundNetwork = true
-
-			break
+		if net.Name == name {
+			return
 		}
 	}
 
-	if !foundNetwork {
-		t.Errorf("ListAllNetworks() did not find network %q", networkName)
+	t.Errorf("ListAllNetworks() did not find network %q", name)
+}
+
+// cleanupControllerResources deletes instance, disk, and network resources.
+func cleanupControllerResources(t *testing.T, client lima.Controller, instance, disk, network string) {
+	t.Helper()
+
+	var err error
+
+	err = client.DeleteInstance(t.Context(), instance)
+	if err != nil {
+		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", instance, err)
 	}
 
-	// ── 5. Cleanup ────────────────────────────────────────────────────────
-	// Delete instance first
-	err = client.DeleteInstance(t.Context(), instanceName)
+	err = client.DeleteDisk(t.Context(), disk)
 	if err != nil {
-		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", instanceName, err)
+		t.Logf("DeleteDisk(%s) error = %v (continuing cleanup)", disk, err)
 	}
 
-	// Delete disk
-	err = client.DeleteDisk(t.Context(), diskName)
+	err = client.DeleteNetwork(t.Context(), network)
 	if err != nil {
-		t.Logf("DeleteDisk(%s) error = %v (continuing cleanup)", diskName, err)
-	}
-
-	// Delete network
-	err = client.DeleteNetwork(t.Context(), networkName)
-	if err != nil {
-		t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", networkName, err)
+		t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", network, err)
 	}
 }
