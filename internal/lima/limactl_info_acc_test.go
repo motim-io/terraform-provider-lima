@@ -243,20 +243,10 @@ func TestAccLimaFullIntegration(t *testing.T) {
 		t.Logf("Version warning: %s", warn)
 	}
 
-	// ── 3. Create network ─────────────────────────────────────────────────
+	// ── 3. Create and verify network ──────────────────────────────────────
 	netName := "tf-lima-network-" + suffix
+	createAndCleanupNetwork(t, svc, netName, "192.168.200.0/24")
 
-	err = svc.CreateNetwork(t.Context(), netName, lima.NetworkModeCreateUserV2, "192.168.200.0/24", "")
-	if err != nil {
-		t.Fatalf("CreateNetwork(%s) error = %v", netName, err)
-	}
-
-	// Ensure network cleanup
-	defer func() {
-		_ = svc.DeleteNetwork(t.Context(), netName)
-	}()
-
-	// ── 4. List networks ──────────────────────────────────────────────────
 	networks, err := svc.ListAllNetworks(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllNetworks() error = %v", err)
@@ -264,20 +254,10 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	t.Logf("Found %d networks", len(networks))
 
-	// ── 5. Create disk ────────────────────────────────────────────────────
+	// ── 4. Create and verify disk ─────────────────────────────────────────
 	diskName := "tf-lima-disk-" + suffix
+	createAndCleanupDisk(t, svc, diskName)
 
-	err = svc.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
-	if err != nil {
-		t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
-	}
-
-	// Ensure disk cleanup
-	defer func() {
-		_ = svc.DeleteDisk(t.Context(), diskName)
-	}()
-
-	// ── 6. List disks ─────────────────────────────────────────────────────
 	disks, err := svc.ListAllDisks(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllDisks() error = %v", err)
@@ -285,63 +265,12 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	t.Logf("Found %d disks", len(disks))
 
-	// ── 7. Create instance ────────────────────────────────────────────────
-	// Alpine doesn't have systemd, so Lima's built-in containerd installer won't work.
+	// ── 5. Create, edit, and operate instance ─────────────────────────────
 	instName := "tf-lima-instance-" + suffix
+	createAndCleanupInstance(t, svc, instName)
+	operateInstance(t, svc, instName)
 
-	err = svc.CreateInstance(t.Context(), instName, &lima.InstanceConfig{
-		Images:         []lima.InstanceImage{testImage()},
-		CPUs:           1,
-		Memory:         lima.TestDiskSize,
-		Disk:           "20GiB",
-		ContainerdMode: lima.ContainerdNone,
-	})
-	if err != nil {
-		t.Fatalf("CreateInstance(%s) error = %v", instName, err)
-	}
-
-	// Ensure instance cleanup
-	defer func() {
-		_ = svc.DeleteInstance(t.Context(), instName)
-	}()
-
-	// ── 8. Edit instance ──────────────────────────────────────────────────
-	// Alpine doesn't have systemd, so Lima's built-in containerd installer won't work.
-	err = svc.EditInstance(t.Context(), instName, &lima.InstanceConfig{
-		CPUs:           2,
-		Memory:         "4GiB",
-		Disk:           "30GiB",
-		VMType:         lima.InstanceTypeQEMU,
-		MountType:      lima.MountTypeVirtioFS,
-		ContainerdMode: lima.ContainerdNone,
-	})
-	if err != nil {
-		t.Fatalf("EditInstance(%s) error = %v", instName, err)
-	}
-
-	// ── 9. Start and stop ─────────────────────────────────────────────────
-	err = svc.StartInstance(t.Context(), instName)
-	if err != nil {
-		t.Fatalf("StartInstance(%s) error = %v", instName, err)
-	}
-
-	err = svc.StopInstance(t.Context(), instName)
-	if err != nil {
-		t.Fatalf("StopInstance(%s) error = %v", instName, err)
-	}
-
-	// ── 10. Protect and unprotect ─────────────────────────────────────────
-	err = svc.ProtectInstance(t.Context(), instName)
-	if err != nil {
-		t.Fatalf("ProtectInstance(%s) error = %v", instName, err)
-	}
-
-	err = svc.UnprotectInstance(t.Context(), instName)
-	if err != nil {
-		t.Fatalf("UnprotectInstance(%s) error = %v", instName, err)
-	}
-
-	// ── 11. List instances ────────────────────────────────────────────────
+	// ── 6. List instances ─────────────────────────────────────────────────
 	instances, err := svc.ListAllInstances(t.Context())
 	if err != nil {
 		t.Fatalf("ListAllInstances() error = %v", err)
@@ -349,11 +278,98 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	t.Logf("Found %d instances", len(instances))
 
-	// ── 12. Template resolution ───────────────────────────────────────────
+	// ── 7. Template resolution ────────────────────────────────────────────
 	tmpl, err := svc.ResolveTemplate(t.Context(), "template:default")
 	if err != nil {
 		t.Fatalf("ResolveTemplate() error = %v", err)
 	}
 
 	t.Logf("Template 'default' has %d images", len(tmpl.Images))
+}
+
+// createAndCleanupNetwork creates a network and registers cleanup.
+func createAndCleanupNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
+	t.Helper()
+
+	err := svc.CreateNetwork(t.Context(), name, lima.NetworkModeCreateUserV2, subnet, "")
+	if err != nil {
+		t.Fatalf("CreateNetwork(%s) error = %v", name, err)
+	}
+
+	defer func() {
+		_ = svc.DeleteNetwork(t.Context(), name)
+	}()
+}
+
+// createAndCleanupDisk creates a disk and registers cleanup.
+func createAndCleanupDisk(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	err := svc.CreateDisk(t.Context(), name, 1024, lima.DiskFormatRaw)
+	if err != nil {
+		t.Fatalf("CreateDisk(%s) error = %v", name, err)
+	}
+
+	defer func() {
+		_ = svc.DeleteDisk(t.Context(), name)
+	}()
+}
+
+// createAndCleanupInstance creates an instance and registers cleanup.
+func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	err := svc.CreateInstance(t.Context(), name, &lima.InstanceConfig{
+		Images:         []lima.InstanceImage{testImage()},
+		CPUs:           1,
+		Memory:         lima.TestDiskSize,
+		Disk:           "20GiB",
+		ContainerdMode: lima.ContainerdNone,
+	})
+	if err != nil {
+		t.Fatalf("CreateInstance(%s) error = %v", name, err)
+	}
+
+	defer func() {
+		_ = svc.DeleteInstance(t.Context(), name)
+	}()
+}
+
+// operateInstance performs edit, start, stop, protect, and unprotect operations.
+func operateInstance(t *testing.T, svc *lima.Service, name string) {
+	t.Helper()
+
+	editCfg := &lima.InstanceConfig{
+		CPUs:           2,
+		Memory:         "4GiB",
+		Disk:           "30GiB",
+		VMType:         lima.InstanceTypeQEMU,
+		MountType:      lima.MountTypeVirtioFS,
+		ContainerdMode: lima.ContainerdNone,
+	}
+
+	err := svc.EditInstance(t.Context(), name, editCfg)
+	if err != nil {
+		t.Fatalf("EditInstance(%s) error = %v", name, err)
+	}
+
+	err = svc.StartInstance(t.Context(), name)
+	if err != nil {
+		t.Fatalf("StartInstance(%s) error = %v", name, err)
+	}
+
+	err = svc.StopInstance(t.Context(), name)
+	if err != nil {
+		t.Fatalf("StopInstance(%s) error = %v", name, err)
+	}
+
+	err = svc.ProtectInstance(t.Context(), name)
+	if err != nil {
+		t.Fatalf("ProtectInstance(%s) error = %v", name, err)
+	}
+
+	err = svc.UnprotectInstance(t.Context(), name)
+	if err != nil {
+		t.Fatalf("UnprotectInstance(%s) error = %v", name, err)
+	}
 }
