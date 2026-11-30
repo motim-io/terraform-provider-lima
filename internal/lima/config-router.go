@@ -304,20 +304,22 @@ func parseSizeToGiB(size string) string {
 func buildOverrideFlags(cfg InstanceConfig) []string {
 	var flags []string
 
+	flags = append(flags, buildBasicFlags(cfg)...)
+	flags = append(flags, buildStorageFlags(cfg)...)
+	flags = append(flags, buildBehaviorFlags(cfg)...)
+
+	return flags
+}
+
+func buildBasicFlags(cfg InstanceConfig) []string {
+	var flags []string
+
 	if cfg.Arch != "" {
 		flags = append(flags, "--arch="+string(cfg.Arch))
 	}
 
 	if cfg.CPUs > 0 {
 		flags = append(flags, "--cpus="+strconv.Itoa(cfg.CPUs))
-	}
-
-	if cfg.Disk != "" {
-		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
-	}
-
-	if cfg.Memory != "" {
-		flags = append(flags, "--memory="+parseSizeToGiB(cfg.Memory))
 	}
 
 	if cfg.MountType != "" {
@@ -328,16 +330,36 @@ func buildOverrideFlags(cfg InstanceConfig) []string {
 		flags = append(flags, "--network="+string(cfg.NetworkMode))
 	}
 
+	return flags
+}
+
+func buildStorageFlags(cfg InstanceConfig) []string {
+	var flags []string
+
+	if cfg.Disk != "" {
+		flags = append(flags, "--disk="+parseSizeToGiB(cfg.Disk))
+	}
+
+	if cfg.Memory != "" {
+		flags = append(flags, "--memory="+parseSizeToGiB(cfg.Memory))
+	}
+
+	if cfg.VMType != "" {
+		flags = append(flags, "--vm-type="+string(cfg.VMType))
+	}
+
+	return flags
+}
+
+func buildBehaviorFlags(cfg InstanceConfig) []string {
+	var flags []string
+
 	if cfg.Protected {
 		flags = append(flags, "--protected")
 	}
 
 	if cfg.Autostart {
 		flags = append(flags, "--autostart")
-	}
-
-	if cfg.VMType != "" {
-		flags = append(flags, "--vm-type="+string(cfg.VMType))
 	}
 
 	if cfg.Plain {
