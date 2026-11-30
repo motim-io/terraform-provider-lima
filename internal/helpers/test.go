@@ -12,6 +12,9 @@ import (
 // fakeCommandPerm is the file permission for test fake CLI binaries.
 const fakeCommandPerm = 0o755
 
+// fakeDataPerm is the file permission for test fake data files.
+const fakeDataPerm = 0o600
+
 // TestTarget returns the test execution target based on TF_TEST_TARGET env var.
 // Returns "unit", "acc", or "" (empty = run all).
 func TestTarget(t *testing.T) string {
@@ -246,7 +249,7 @@ func CreateStatefulFakeCommand(t *testing.T, tmpDir, binaryName string,
 	}
 
 	// Initialize counter file
-	writeErr = os.WriteFile(counterFile, []byte("0"), 0o644)
+	writeErr = os.WriteFile(counterFile, []byte("0"), fakeDataPerm)
 	if writeErr != nil {
 		t.Fatalf("failed to create counter file: %v", writeErr)
 	}

@@ -28,7 +28,7 @@ func TestCreateInstance(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=2", "--memory=4"},
-		YAML:          []byte("test config"), Hash: testConfigHash,
+		YAML:          []byte("cpus: 2\nmemory: 4GiB\nimages:\n  - location: https://example.com/image.qcow2\n    arch: x86_64\n    digest: sha256:abc123\n"), Hash: testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -950,10 +950,27 @@ func TestListInstance_UnmatchedInstances(t *testing.T) {
 	// Create a custom fake that writes to stderr (not stdout).
 	binary := filepath.Join(tmpDir, "limactl")
 
-	err := os.WriteFile(binary, []byte(`#!/bin/sh
+	f, err := os.OpenFile(binary, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatalf("OpenFile error: %v", err)
+	}
+
+	_, err = f.WriteString(`#!/bin/sh
 echo "unmatched instances" >&2
 exit 1
-`), 0o700)
+`)
+	if err != nil {
+		_ = f.Close()
+
+		t.Fatalf("Write error: %v", err)
+	}
+
+	err = f.Close()
+	if err != nil {
+		t.Fatalf("Close error: %v", err)
+	}
+
+	err = os.Chmod(binary, 0o700)
 	if err != nil {
 		t.Fatalf("failed to create fake command: %v", err)
 	}
