@@ -58,7 +58,7 @@ func TestAccResolveTemplate(t *testing.T) {
 	svc := lima.NewDefaultService()
 
 	// ── 1. Resolve the default template ───────────────────────────────────
-	tmplRef := "template:default"
+	tmplRef := lima.TestTemplateName
 
 	tmpl, err := svc.ResolveTemplate(t.Context(), tmplRef)
 	if err != nil {
@@ -323,7 +323,7 @@ func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
 		Images:         []lima.InstanceImage{testImage()},
 		CPUs:           1,
 		Memory:         lima.TestDiskSize,
-		Disk:           "20GiB",
+		Disk:           lima.TestDiskSize,
 		ContainerdMode: lima.ContainerdNone,
 	})
 	if err != nil {
@@ -341,8 +341,8 @@ func operateInstance(t *testing.T, svc *lima.Service, name string) {
 
 	editCfg := &lima.InstanceConfig{
 		CPUs:           2,
-		Memory:         "4GiB",
-		Disk:           "30GiB",
+		Memory:         lima.TestMemorySize,
+		Disk:           lima.Test30GiB,
 		VMType:         lima.InstanceTypeQEMU,
 		MountType:      lima.MountTypeVirtioFS,
 		ContainerdMode: lima.ContainerdNone,

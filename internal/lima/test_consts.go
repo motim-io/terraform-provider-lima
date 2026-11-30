@@ -88,4 +88,67 @@ const (
 
 	// TestFloatValue is a float value used in tests.
 	TestFloatValue = "0.5"
+
+	// Test30GiB is a disk size of 30GiB used in tests.
+	Test30GiB = "30GiB"
+
+	// TestLimactlBinary is the limactl binary name used in tests.
+	TestLimactlBinary = "limactl"
+
+	// TestDiskListKey is the disk list command key used in tests.
+	TestDiskListKey = "disk list --json"
+
+	// TestDiskCloneKey is the disk clone command key used in tests.
+	TestDiskCloneKey = "disk clone --tty=false source dest"
+
+	// TestOutputCreated is the "created" output string used in tests.
+	TestOutputCreated = "created"
+
+	// TestKey is a generic test key used in maps.
+	TestKey = "key"
+
+	// TestEmpty is the empty string used in test names.
+	TestEmpty = "empty"
+
+	// TestUnit is the "unit" test mode string.
+	TestUnit = "unit"
+
+	// TestAccMode is the "acc" acceptance test mode string.
+	TestAccMode = "acc"
+
+	// TestInvalid is the "invalid" string used in error test names.
+	TestInvalid = "invalid"
+
+	// TestHello is the "hello" string used in test inputs.
+	TestHello = "hello"
+
+	// TestString is the "string" type name used in tests.
+	TestString = "string"
+
+	// TestName is the generic "test" name used in tests.
+	TestName = "test"
+
+	// TestVersionString is the "1.2.3" version string used in tests.
+	TestVersionString = "1.2.3"
+
+	// TestSimpleMapName is the "simple map" test name.
+	TestSimpleMapName = "simple map"
+
+	// TestEmptyStringName is the "empty string" test name.
+	TestEmptyStringName = "empty string"
+
+	// Test1MiBName is the "1 MiB" test name.
+	Test1MiBName = "1 MiB"
+
+	// Test1GiBName is the "1 GiB" test name.
+	Test1GiBName = "1 GiB"
+
+	// Test50GiBName is the "50 GiB" test name.
+	Test50GiBName = "50 GiB"
+
+	// TestSha256ABC is the SHA256 digest used in tests.
+	TestSha256ABC = "sha256:abc"
+
+	// TestOutputCloned is the "cloned" output string used in tests.
+	TestOutputCloned = "cloned"
 )

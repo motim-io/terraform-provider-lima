@@ -653,7 +653,7 @@ func testTemplateImageLocationsMultiple(t *testing.T) {
 		Images: []lima.TemplateImage{
 			{Location: "https://example.com/disk.qcow2", Arch: testHostArch},
 			{Location: "https://example.com/rootfs.ext4", Arch: testHostArch},
-			{Location: "", Arch: "x86_64"},
+			{Location: "", Arch: lima.TestArchX86_64},
 		},
 	}).ImageLocations()
 
@@ -696,7 +696,7 @@ func testInstanceConfigViewImageLocationsMultiple(t *testing.T) {
 		Images: []lima.Image{
 			{Location: "https://example.com/disk1.qcow2", Arch: testHostArch},
 			{Location: "https://example.com/disk2.qcow2", Arch: testHostArch},
-			{Location: "", Arch: "x86_64"},
+			{Location: "", Arch: lima.TestArchX86_64},
 		},
 	}).ImageLocations()
 
@@ -962,7 +962,7 @@ func TestListInstance_UnmatchedInstances(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	// Create a custom fake that writes to stderr (not stdout).
-	binaryName := "limactl"
+	binaryName := lima.TestLimactlBinary
 	binaryPath := filepath.Join(tmpDir, binaryName)
 
 	f, err := os.Create(binaryPath)

@@ -78,7 +78,7 @@ func TestControllerInfo(t *testing.T) {
 		[]string{testVMTypeQEMU, testVMTypeVZ}, testHostOS, testHostArch,
 		map[string]string{testInfoTemplateName: testUbuntuImage})
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"info": infoJSON,
+		lima.TestInfoCommand: infoJSON,
 	})
 
 	client := lima.Controller{

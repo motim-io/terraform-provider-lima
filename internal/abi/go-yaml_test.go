@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 func TestMarshal(t *testing.T) {
@@ -16,8 +17,8 @@ func TestMarshal(t *testing.T) {
 		input any
 	}{
 		{
-			name:  "simple map",
-			input: map[string]any{"key": "value"},
+			name:  lima.TestSimpleMapName,
+			input: map[string]any{"key": lima.TestValueKey},
 		},
 		{
 			name:  "empty map",
@@ -57,8 +58,8 @@ func TestUnmarshal(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:  "simple map",
-			input: "key: value\n",
+			name:  lima.TestSimpleMapName,
+			input: "key: " + lima.TestValueKey + "\n",
 			dest:  &map[string]any{},
 		},
 		{
@@ -99,7 +100,7 @@ func TestMarshalWithOptions(t *testing.T) {
 
 	yaml := abi.GoYAML{}
 
-	data, err := yaml.MarshalWithOptions(map[string]any{"key": "value"}, yaml.Indent(4))
+	data, err := yaml.MarshalWithOptions(map[string]any{"key": lima.TestValueKey}, yaml.Indent(4))
 	if err != nil {
 		t.Fatalf("MarshalWithOptions() error: %v", err)
 	}
@@ -141,12 +142,12 @@ func TestToMapSlice(t *testing.T) {
 		input map[string]any
 	}{
 		{
-			name:  "simple map",
+			name:  lima.TestSimpleMapName,
 			input: map[string]any{"b": 2, "a": 1},
 		},
 		{
 			name:  "nested map",
-			input: map[string]any{"outer": map[string]any{"inner": "value"}},
+			input: map[string]any{"outer": map[string]any{"inner": lima.TestValueKey}},
 		},
 		{
 			name:  "slice",

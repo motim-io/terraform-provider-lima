@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 func TestTestTarget(t *testing.T) {
@@ -16,19 +17,19 @@ func TestTestTarget(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "empty",
+			name:  lima.TestEmpty,
 			value: "",
 			want:  "",
 		},
 		{
-			name:  "unit",
-			value: "unit",
-			want:  "unit",
+			name:  lima.TestUnit,
+			value: lima.TestUnit,
+			want:  lima.TestUnit,
 		},
 		{
-			name:  "acc",
-			value: "acc",
-			want:  "acc",
+			name:  lima.TestAccMode,
+			value: lima.TestAccMode,
+			want:  lima.TestAccMode,
 		},
 		{
 			name:  "uppercase UNIT",
@@ -36,8 +37,8 @@ func TestTestTarget(t *testing.T) {
 			want:  "unit",
 		},
 		{
-			name:  "invalid",
-			value: "invalid",
+			name:  lima.TestInvalid,
+			value: lima.TestInvalid,
 			want:  "",
 		},
 	}
@@ -95,7 +96,7 @@ func TestCreateFakeCommandWithExit(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	binary := helpers.CreateFakeCommandWithExit(t, tmpDir, "exit-cmd", map[string]helpers.ExitCommand{
-		"hello": {Output: "world", ExitCode: 42},
+		lima.TestHello: {Output: "world", ExitCode: 42},
 	}, 0)
 
 	_, err := os.Stat(binary)
@@ -113,9 +114,9 @@ func TestTestFnName(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "string",
-			input: "hello",
-			want:  "string",
+			name:  lima.TestString,
+			input: lima.TestHello,
+			want:  lima.TestString,
 		},
 		{
 			name:  "int",
@@ -124,7 +125,7 @@ func TestTestFnName(t *testing.T) {
 		},
 		{
 			name:  "struct",
-			input: struct{ Name string }{Name: "test"},
+			input: struct{ Name string }{Name: lima.TestName},
 			want:  "struct { Name string }",
 		},
 	}
@@ -150,7 +151,7 @@ func TestTestMarshalStringSlice(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "empty",
+			name:  lima.TestEmpty,
 			input: []string{},
 			want:  "[]",
 		},
@@ -185,8 +186,8 @@ func TestCreateFakeCommand(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	binary := helpers.CreateFakeCommand(t, tmpDir, "test-cmd", map[string]string{
-		"hello": "world",
-		"foo":   "bar",
+		lima.TestHello: "world",
+		"foo":          "bar",
 	})
 
 	_, err := os.Stat(binary)
@@ -215,7 +216,7 @@ func TestCreateStatefulFakeCommand(t *testing.T) {
 	tmpDir := t.TempDir()
 	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-cmd", []helpers.StatefulCommand{
 		{
-			Key:            "test",
+			Key:            lima.TestName,
 			BeforeOutput:   "before",
 			BeforeExitCode: 0,
 			AfterOutput:    "after",
@@ -237,12 +238,12 @@ func TestExitCommand(t *testing.T) {
 
 	// Verify ExitCommand struct is accessible
 	cmd := helpers.ExitCommand{
-		Output:   "test",
+		Output:   lima.TestName,
 		ExitCode: 42,
 	}
 
-	if cmd.Output != "test" {
-		t.Errorf("ExitCommand.Output = %q, want %q", cmd.Output, "test")
+	if cmd.Output != lima.TestName {
+		t.Errorf("ExitCommand.Output = %q, want %q", cmd.Output, lima.TestName)
 	}
 
 	if cmd.ExitCode != 42 {
@@ -255,7 +256,7 @@ func TestStatefulCommand(t *testing.T) {
 
 	// Verify StatefulCommand struct is accessible
 	cmd := helpers.StatefulCommand{
-		Key:            "test",
+		Key:            lima.TestName,
 		BeforeOutput:   "before",
 		BeforeExitCode: 0,
 		AfterOutput:    "after",
@@ -263,8 +264,8 @@ func TestStatefulCommand(t *testing.T) {
 		Transitions:    2,
 	}
 
-	if cmd.Key != "test" {
-		t.Errorf("StatefulCommand.Key = %q, want %q", cmd.Key, "test")
+	if cmd.Key != lima.TestName {
+		t.Errorf("StatefulCommand.Key = %q, want %q", cmd.Key, lima.TestName)
 	}
 
 	if cmd.Transitions != 2 {

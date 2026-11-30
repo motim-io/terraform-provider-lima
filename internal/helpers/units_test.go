@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 func TestParseSize(t *testing.T) {
@@ -47,15 +48,15 @@ func parseSizeTests() []struct {
 		wantErr bool
 	}{
 		{"1 KiB", "1KiB", 1024, false},
-		{"1 MiB", "1MiB", 1048576, false},
-		{"1 GiB", "1GiB", 1073741824, false},
+		{lima.Test1MiBName, "1MiB", 1048576, false},
+		{lima.Test1GiBName, "1GiB", 1073741824, false},
 		{"1 TiB", "1TiB", 1099511627776, false},
-		{"50 GiB", "50GiB", 53687091200, false},
+		{lima.Test50GiBName, "50GiB", 53687091200, false},
 		{"1 KB", "1KB", 1000, false},
 		{"1 MB", "1MB", 1000000, false},
 		{"1 GB", "1GB", 1000000000, false},
-		{"invalid format", "invalid", 0, true},
-		{"empty string", "", 0, true},
+		{"invalid format", lima.TestInvalid, 0, true},
+		{lima.TestEmptyStringName, "", 0, true},
 		{"overflow EiB", "10EiB", 0, true},
 		{"overflow EB", "10EB", 0, true},
 	}
@@ -187,11 +188,11 @@ func TestDeepCopy(t *testing.T) {
 	}{
 		{
 			name:  "map",
-			input: map[string]any{"key": "value"},
+			input: map[string]any{lima.TestKey: lima.TestValueKey},
 		},
 		{
 			name:  "nested map",
-			input: map[string]any{"outer": map[string]any{"inner": "value"}},
+			input: map[string]any{"outer": map[string]any{"inner": lima.TestValueKey}},
 		},
 		{
 			name:  "slice",
@@ -199,11 +200,11 @@ func TestDeepCopy(t *testing.T) {
 		},
 		{
 			name:  "nested slice",
-			input: []any{map[string]any{"key": "value"}, 2},
+			input: []any{map[string]any{lima.TestKey: lima.TestValueKey}, 2},
 		},
 		{
 			name:  "scalar",
-			input: "string",
+			input: lima.TestString,
 		},
 	}
 
@@ -309,7 +310,7 @@ func isZeroTests() []struct {
 		},
 		{
 			name:  "non-empty string",
-			input: "hello",
+			input: lima.TestHello,
 			want:  false,
 		},
 		{
@@ -339,7 +340,7 @@ func TestHashDocument(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "empty",
+			name:  lima.TestEmpty,
 			input: []byte{},
 			want:  "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 		},
@@ -371,7 +372,7 @@ func TestSortedMap(t *testing.T) {
 		want  []string
 	}{
 		{
-			name:  "empty",
+			name:  lima.TestEmpty,
 			input: map[string]string{},
 			want:  nil,
 		},

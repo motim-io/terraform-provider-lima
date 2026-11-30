@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 var errOriginal = errors.New("original")
@@ -21,7 +22,7 @@ func TestWrap(t *testing.T) {
 		{
 			name: "nil error",
 			err:  nil,
-			msg:  "test",
+			msg:  lima.TestName,
 			want: "",
 		},
 		{

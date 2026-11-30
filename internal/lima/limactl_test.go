@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
-	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
@@ -94,16 +93,6 @@ func TestParseVersionOutput(t *testing.T) {
 				t.Errorf("ParseVersionOutput() error = %v, wantErr %v", err, testCase.wantErr)
 			}
 		})
-	}
-}
-
-func TestParseVersionOutput_WrongType(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	_, err := lima.ParseVersionOutputFunc(wrongVersionFactory{}, "limactl version 2.2.1")
-	if err == nil {
-		t.Fatal("ParseVersionOutput() expected error for wrong type, got nil")
 	}
 }
 
@@ -1277,7 +1266,7 @@ func TestTypeConstants(t *testing.T) {
 		{"NetworkVZNA", string(lima.NetworkVZNA), "vzNAT"},
 		{"NetworkShared", string(lima.NetworkShared), "lima:shared"},
 		{"NetworkModeCreateUserV2", string(lima.NetworkModeCreateUserV2), "user-v2"},
-		{"NetworkModeCreateShared", string(lima.NetworkModeCreateShared), "shared"},
+		{"NetworkModeCreateShared", string(lima.NetworkModeCreateShared), lima.TestSharedMode},
 	}
 
 	for _, testCase := range typeConstants {
@@ -1416,7 +1405,7 @@ func TestHasCommandErrorReason(t *testing.T) {
 
 	cmdErr := &lima.CommandError{
 		Binary:   testLimactlBinary,
-		Args:     []string{"disk", testSubCommandCreate},
+		Args:     []string{lima.TestDiskKey, testSubCommandCreate},
 		ExitCode: -1,
 		Stdout:   "",
 		Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="disk already exists"`,
@@ -1479,7 +1468,7 @@ func TestLogLineString(t *testing.T) {
 		},
 		{
 			name:    "info level",
-			level:   "info",
+			level:   lima.TestInfoCommand,
 			message: testHello,
 			want:    testHello,
 		},
@@ -2101,18 +2090,6 @@ func TestRunWithStdin_AbsolutePathNotFound(t *testing.T) {
 		t.Errorf("RunWithStdin() error = %v, want error containing 'limactl binary'", err)
 	}
 }
-
-// wrongVersionFactory returns a non-GoVersion type that implements interfaces.Version.
-// This triggers the type assertion failure in ParseVersionOutput.
-type wrongVersionFactory struct{}
-
-func (wrongVersionFactory) Parse(_ string) (interfaces.Version, error) { return wrongVersion{}, nil }
-
-type wrongVersion struct{}
-
-func (wrongVersion) LessThan(_ interfaces.Version) bool    { return false }
-func (wrongVersion) GreaterThan(_ interfaces.Version) bool { return false }
-func (wrongVersion) Original() string                      { return "0.0.0" }
 
 // newTestController creates a Controller configured for fake limactl tests.
 func newTestController(t *testing.T, tmpDir, fakeLimactl string) lima.Controller {

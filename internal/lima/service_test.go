@@ -994,7 +994,7 @@ func TestServiceCreateDiskKeyedLock(t *testing.T) {
 	// Fake returns disk JSON for list → ListDisk finds the disk → waitForDiskPresence succeeds
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
 		testCmdDiskCreateData: testOutputCreated,
-		"disk list --json":    `{"name":"data","size":1073741824,"format":"raw"}`,
+		lima.TestDiskListKey:  `{"name":"data","size":1073741824,"format":"raw"}`,
 	})
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
@@ -1479,7 +1479,7 @@ func newConfigRouterService(t *testing.T, tmpDir string, cmds map[string]string)
 func newTestInstanceConfigWithImages() *lima.InstanceConfig {
 	return newTestInstanceConfig(func(c *lima.InstanceConfig) {
 		c.Images = []lima.InstanceImage{
-			{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+			{Location: "lima.TestExampleImageURL", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
 		}
 		c.CPUs = 2
 	})
@@ -1798,7 +1798,7 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"create --tty=false --config=-": "created",
+		"create --tty=false --config=-": lima.TestOutputCreated,
 	})
 
 	ctrl := &lima.Controller{
@@ -1828,7 +1828,7 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"clone --tty=false source dest": "cloned",
+		lima.TestDiskCloneKey: lima.TestOutputCloned,
 	})
 
 	ctrl := &lima.Controller{
@@ -1861,12 +1861,12 @@ func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	// Disk exists on first 2 polls, disappears on 3rd.
-	// Key matches "disk list --json" (no name) because ListDisk → ListAllDisks.
+	// Key matches lima.TestDiskListKey (no name) because ListDisk → ListAllDisks.
 	diskJSON := `{"name":"disk1","size":1024,"instance":""}`
 
 	fakeLimactl := helpers.CreateStatefulFakeCommand(t, tmpDir, "limactl", []helpers.StatefulCommand{
 		{
-			Key:            "disk list --json",
+			Key:            lima.TestDiskListKey,
 			BeforeOutput:   diskJSON,
 			BeforeExitCode: 0,
 			AfterOutput:    "",
@@ -1901,10 +1901,10 @@ func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 	tmpDir := t.TempDir()
 	// Disk does NOT exist on first 3 calls (1 ListDisk check + 2 polls),
 	// appears on 4th call.
-	// Key matches "disk list --json" (no name) because ListDisk → ListAllDisks.
+	// Key matches lima.TestDiskListKey (no name) because ListDisk → ListAllDisks.
 	fakeLimactl := helpers.CreateStatefulFakeCommand(t, tmpDir, "limactl", []helpers.StatefulCommand{
 		{
-			Key:            "disk list --json",
+			Key:            lima.TestDiskListKey,
 			BeforeOutput:   "",
 			BeforeExitCode: 0,
 			AfterOutput:    `{"name":"disk1","size":1024,"instance":""}`,
@@ -1940,7 +1940,7 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"create --tty=false --config=-": "created",
+		"create --tty=false --config=-": lima.TestOutputCreated,
 	})
 
 	ctrl := &lima.Controller{
@@ -1973,7 +1973,7 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"clone --tty=false source dest": "cloned",
+		lima.TestDiskCloneKey: lima.TestOutputCloned,
 	})
 
 	ctrl := &lima.Controller{
@@ -2003,7 +2003,7 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"create --tty=false --name=test": "created",
+		"create --tty=false --name=test": lima.TestOutputCreated,
 	})
 
 	ctrl := &lima.Controller{
@@ -2044,7 +2044,7 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"clone --tty=false source dest": "cloned",
+		lima.TestDiskCloneKey: lima.TestOutputCloned,
 	})
 
 	ctrl := &lima.Controller{

@@ -5,6 +5,7 @@ import (
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 // mockVersion is a mock implementation of interfaces.Version for testing wrong-type cases.
@@ -25,9 +26,9 @@ func TestParse(t *testing.T) {
 	}{
 		{
 			name:    "valid version",
-			input:   "1.2.3",
+			input:   lima.TestVersionString,
 			wantErr: false,
-			wantVer: "1.2.3",
+			wantVer: lima.TestVersionString,
 		},
 		{
 			name:    "valid version with pre-release",
@@ -150,9 +151,9 @@ func TestOriginal(t *testing.T) {
 	t.Parallel()
 
 	v := abi.GoVersion{}
-	parsed, _ := v.Parse("1.2.3")
+	parsed, _ := v.Parse(lima.TestVersionString)
 
-	if parsed.Original() != "1.2.3" {
-		t.Errorf("Original() = %q, want %q", parsed.Original(), "1.2.3")
+	if parsed.Original() != lima.TestVersionString {
+		t.Errorf("Original() = %q, want %q", parsed.Original(), lima.TestVersionString)
 	}
 }

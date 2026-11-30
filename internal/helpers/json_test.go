@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
+	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 func TestParseJSONLines(t *testing.T) {
@@ -79,7 +80,7 @@ func parseJSONLinesTests() []struct {
 			},
 		},
 		{
-			name:  "empty string",
+			name:  lima.TestEmptyStringName,
 			input: "",
 			want:  []Item{},
 		},

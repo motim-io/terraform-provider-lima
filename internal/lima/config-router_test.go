@@ -149,11 +149,11 @@ func TestResolve_TypedOnly(t *testing.T) {
 	router, _ := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Images = []lima.InstanceImage{
-		{Location: "https://example.com/image.qcow2", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+		{Location: lima.TestExampleImageURL, Arch: lima.ArchAARCH64, Digest: "lima.TestSha256ABC123"},
 	}
 	cfg.CPUs = 8
 	cfg.Memory = "8GiB"
-	cfg.Disk = "50GiB"
+	cfg.Disk = lima.TestLargeDiskSize
 	cfg.Arch = lima.ArchAARCH64
 	cfg.VMType = lima.InstanceTypeVZ
 	cfg.Protected = true
@@ -910,7 +910,7 @@ func TestDeepCopy_Map(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	input := map[string]any{"key": testValue, "nested": map[string]any{"a": 1}}
+	input := map[string]any{lima.TestKey: testValue, "nested": map[string]any{"a": 1}}
 
 	result, assertionOk := lima.DeepCopyFunc(input).(map[string]any)
 	if !assertionOk {
@@ -1244,8 +1244,8 @@ func TestDocImages_WithImages(t *testing.T) {
 	t.Parallel()
 
 	doc := map[string]any{
-		"images": []any{
-			map[string]any{"location": "https://example.com/img.qcow2", "Arch": testArchX86_64},
+		lima.TestImagesKey: []any{
+			map[string]any{lima.TestLocationKey: "https://example.com/img.qcow2", "Arch": testArchX86_64},
 		},
 	}
 
@@ -1278,7 +1278,7 @@ func TestDocImages_WrongType(t *testing.T) {
 	t.Parallel()
 
 	doc := map[string]any{
-		"images": "not a slice",
+		lima.TestImagesKey: "not a slice",
 	}
 
 	imgs := lima.DocImagesFunc(doc)
@@ -1373,7 +1373,7 @@ func TestResolveLimaTemplate_NoImages(t *testing.T) {
 		t.Error("ResolveBase() missing base key")
 	}
 
-	if _, hasImages := doc["images"]; hasImages {
+	if _, hasImages := doc[lima.TestImagesKey]; hasImages {
 		t.Error("ResolveBase() should not have images key")
 	}
 }
@@ -2040,15 +2040,15 @@ func parseSizeToGiBTests() []struct {
 		input string
 		want  string
 	}{
-		{"20 GiB", "20GiB", "20"},
+		{"20 GiB", lima.TestDiskSize, "20"},
 		{"1 GiB", "1GiB", "1"},
 		{"1024 MiB", "1024MiB", "1"},
 		{"2048 MiB", "2048MiB", "2"},
 		{"1048576 KiB", "1048576KiB", "1"},
 		{"plain 8", "8", "8"},
-		{"plain 0.5", "0.5", "0.5"},
+		{"plain 0.5", lima.TestFloatValue, lima.TestFloatValue},
 		{"lower gib", "20gib", "20"},
-		{"invalid format", "not-a-size", "not-a-size"},
+		{"invalid format", lima.TestNotASize, lima.TestNotASize},
 		{"empty string", "", ""},
 	}
 }
@@ -2062,7 +2062,7 @@ func TestParseSizeToGiB_precisionRejection(t *testing.T) {
 	}{
 		{"3GiB", "3"},
 		{"5GiB", "5"},
-		{"100GiB", "100"},
+		{lima.TestExtraLargeDiskSize, "100"},
 		{"1000MiB", "0.9765625"},
 	}
 
@@ -2102,13 +2102,13 @@ func hasImagesTests() []struct {
 	want bool
 } {
 	validImage := map[string]any{
-		"location": "/img.qcow2", "arch": "x86_64", "digest": "sha256:abc",
+		lima.TestLocationKey: lima.TestImgPath, lima.TestArchKey: lima.TestArchX86_64, lima.TestDigestKey: lima.TestSha256ABC,
 	}
 	validImageWithLocation := map[string]any{
-		"location": "/img.qcow2", "digest": "sha256:abc",
+		lima.TestLocationKey: lima.TestImgPath, lima.TestDigestKey: "lima.TestSha256ABC",
 	}
 	validImageWithArch := map[string]any{
-		"location": "/img.qcow2", "arch": "x86_64",
+		lima.TestLocationKey: lima.TestImgPath, lima.TestArchKey: "x86_64",
 	}
 
 	return []struct {
@@ -2116,29 +2116,33 @@ func hasImagesTests() []struct {
 		doc  map[string]any
 		want bool
 	}{
-		{"no images key", map[string]any{"cpus": 4}, false},
-		{"nil images", map[string]any{"images": nil}, false},
-		{"images not a slice", map[string]any{"images": "not-a-slice"}, false},
-		{"empty images slice", map[string]any{"images": []any{}}, false},
+		{"no images key", map[string]any{lima.TestCPUKey: 4}, false},
+		{"nil images", map[string]any{lima.TestImagesKey: nil}, false},
+		{"images not a slice", map[string]any{lima.TestImagesKey: "not-a-slice"}, false},
+		{"empty images slice", map[string]any{lima.TestImagesKey: []any{}}, false},
 		{
 			"image missing location",
-			map[string]any{"images": []any{map[string]any{"arch": "x86_64", "digest": "sha256:abc"}}},
+			map[string]any{
+				lima.TestImagesKey: []any{map[string]any{
+					lima.TestArchKey: "x86_64", lima.TestDigestKey: "lima.TestSha256ABC",
+				}},
+			},
 			false,
 		},
-		{"image missing arch", map[string]any{"images": []any{validImageWithLocation}}, false},
-		{"image missing digest", map[string]any{"images": []any{validImageWithArch}}, false},
-		{"valid image", map[string]any{"images": []any{validImage}}, true},
+		{"image missing arch", map[string]any{lima.TestImagesKey: []any{validImageWithLocation}}, false},
+		{"image missing digest", map[string]any{lima.TestImagesKey: []any{validImageWithArch}}, false},
+		{"valid image", map[string]any{lima.TestImagesKey: []any{validImage}}, true},
 		{
 			"mixed images — one valid",
 			map[string]any{
-				"images": []any{
-					map[string]any{"location": "", "arch": ""},
+				lima.TestImagesKey: []any{
+					map[string]any{lima.TestLocationKey: "", lima.TestArchKey: ""},
 					validImage,
 				},
 			},
 			true,
 		},
-		{"non-map element in slice", map[string]any{"images": []any{"not-a-map"}}, false},
+		{"non-map element in slice", map[string]any{lima.TestImagesKey: []any{"not-a-map"}}, false},
 	}
 }
 
@@ -2155,7 +2159,7 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 			t.Parallel()
 
 			cfg := lima.InstanceConfig{ContainerdMode: test.mode}
-			doc := map[string]any{"cpus": 4}
+			doc := map[string]any{lima.TestCPUKey: 4}
 
 			err := router.ApplyOverrides(cfg, &doc)
 			if err != nil {

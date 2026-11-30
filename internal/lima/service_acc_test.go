@@ -217,7 +217,7 @@ func TestAccNetworkIsolation(t *testing.T) {
 		},
 		CPUs:   1,
 		Memory: lima.TestDiskSize,
-		Disk:   "20GiB",
+		Disk:   lima.TestDiskSize,
 	}
 
 	vmA := fmt.Sprintf("tf-lima-instance-%s-a", suffix)
@@ -267,8 +267,8 @@ func testTypedConfig(t *testing.T, svc *lima.Service) {
 			},
 		},
 		CPUs:   2,
-		Memory: "4GiB",
-		Disk:   "50GiB",
+		Memory: lima.TestMemorySize,
+		Disk:   lima.TestLargeDiskSize,
 	}
 
 	name := "tf-lima-instance-" + randomSuffix()
@@ -311,7 +311,7 @@ func testLimaTemplate(t *testing.T, svc *lima.Service) {
 	t.Helper()
 
 	limaCfg := &lima.InstanceConfig{
-		Template: "template:default",
+		Template: lima.TestTemplateName,
 		Images: []lima.InstanceImage{
 			{
 				Location: lima.TestAlpineImageURL,
@@ -371,7 +371,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	// ── 1. Create instance ────────────────────────────────────────────────
@@ -426,13 +426,13 @@ func TestAccParseSizeToGiB(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"100GiB", "100"},
+		{lima.TestExtraLargeDiskSize, "100"},
 		{"1GiB", "1"},
 		{"1024MiB", "1"},
 		{"2048MiB", "2"},
 		{"1048576KiB", "1"},
 		{"8", "8"},
-		{"0.5", "0.5"},
+		{lima.TestFloatValue, lima.TestFloatValue},
 		{"20gib", "20"},
 		{"not-a-size", "not-a-size"},
 		{"", ""},
@@ -455,25 +455,25 @@ func TestAccMergeMaps(t *testing.T) {
 	t.Parallel()
 
 	dst := map[string]any{
-		"cpus":   2,
-		"memory": "4GiB",
-		"shared": "keep",
-		"mounts": []any{map[string]any{"name": "src", "dir": "/src"}},
+		lima.TestCPUKey:    2,
+		lima.TestMemoryKey: lima.TestMemorySize,
+		"shared":           "keep",
+		"mounts":           []any{map[string]any{lima.TestNameKey: "src", "dir": "/src"}},
 	}
 	src := map[string]any{
-		"cpus":   4,
-		"disk":   "50GiB",
-		"shared": "override",
-		"mounts": []any{map[string]any{"name": "dst", "dir": "/dst"}},
+		lima.TestCPUKey:     4,
+		lima.TestDiskKey:    lima.TestLargeDiskSize,
+		lima.TestSharedMode: "override",
+		"mounts":            []any{map[string]any{lima.TestNameKey: "dst", "dir": "/dst"}},
 	}
 
 	merged := lima.MergeMapsFunc(dst, src)
 
-	if merged["cpus"] != 4 {
-		t.Errorf("MergeMaps cpus = %v, want 4", merged["cpus"])
+	if merged[lima.TestCPUKey] != 4 {
+		t.Errorf("MergeMaps cpus = %v, want 4", merged[lima.TestCPUKey])
 	}
 
-	if merged["disk"] != "50GiB" {
+	if merged["disk"] != lima.TestLargeDiskSize {
 		t.Errorf("MergeMaps disk = %v, want '50GiB'", merged["disk"])
 	}
 
@@ -481,8 +481,8 @@ func TestAccMergeMaps(t *testing.T) {
 		t.Errorf("MergeMaps shared = %v, want 'override'", merged["shared"])
 	}
 
-	if merged["memory"] != "4GiB" {
-		t.Errorf("MergeMaps kept dst memory = %v, want '4GiB'", merged["memory"])
+	if merged[lima.TestMemoryKey] != lima.TestMemorySize {
+		t.Errorf("MergeMaps kept dst memory = %v, want '4GiB'", merged[lima.TestMemoryKey])
 	}
 }
 
@@ -494,12 +494,12 @@ func TestAccMergeSlice(t *testing.T) {
 	t.Parallel()
 
 	dst := []any{
-		map[string]any{"name": "a", "value": 1},
-		map[string]any{"name": "b", "value": 2},
+		map[string]any{lima.TestNameKey: "a", lima.TestValueKey: 1},
+		map[string]any{lima.TestNameKey: "b", lima.TestValueKey: 2},
 	}
 	src := []any{
-		map[string]any{"name": "a", "value": 10},
-		map[string]any{"name": "c", "value": 3},
+		map[string]any{lima.TestNameKey: "a", lima.TestValueKey: 10},
+		map[string]any{lima.TestNameKey: "c", lima.TestValueKey: 3},
 	}
 
 	merged := lima.MergeSliceFunc(dst, src)
@@ -516,8 +516,8 @@ func TestAccMergeSlice(t *testing.T) {
 			continue
 		}
 
-		if entry["name"] == "a" && entry["value"] != 10 {
-			t.Errorf("MergeSlice entry 'a' value = %v, want 10", entry["value"])
+		if entry[lima.TestNameKey] == "a" && entry[lima.TestValueKey] != 10 {
+			t.Errorf("MergeSlice entry 'a' value = %v, want 10", entry[lima.TestValueKey])
 		}
 	}
 }
@@ -530,11 +530,14 @@ func TestAccMergeDstOverSrc(t *testing.T) {
 	t.Parallel()
 
 	dst := []any{
-		map[string]any{"cpus": 2},
-		map[string]any{"memory": "4GiB"},
+		map[string]any{lima.TestCPUKey: 2},
+		map[string]any{lima.TestMemoryKey: lima.TestMemorySize},
 	}
-	srcByName := map[string]any{"cpus": map[string]any{"value": 4}, "disk": map[string]any{"value": "50GiB"}}
-	matched := map[string]bool{"cpus": true}
+	srcByName := map[string]any{
+		lima.TestCPUKey:  map[string]any{lima.TestValueKey: 4},
+		lima.TestDiskKey: map[string]any{lima.TestValueKey: lima.TestLargeDiskSize},
+	}
+	matched := map[string]bool{lima.TestCPUKey: true}
 
 	merged := lima.MergeDstOverSrcFunc(dst, srcByName, matched)
 
@@ -552,8 +555,8 @@ func TestAccBuildSrcByName(t *testing.T) {
 	t.Parallel()
 
 	slice := []any{
-		map[string]any{"name": "disk1", "size": 1024},
-		map[string]any{"name": "disk2", "size": 2048},
+		map[string]any{lima.TestNameKey: "disk1", "size": 1024},
+		map[string]any{lima.TestNameKey: "disk2", "size": 2048},
 	}
 
 	srcByName, matched := lima.BuildSrcByNameFunc(slice)
@@ -644,7 +647,7 @@ func TestAccResolveBaseLima(t *testing.T) {
 	}
 
 	cfg := lima.InstanceConfig{
-		Template: "template:default",
+		Template: lima.TestTemplateName,
 	}
 
 	base, err := router.ResolveBase(t.Context(), cfg)
@@ -665,11 +668,11 @@ func TestAccHasImages(t *testing.T) {
 	t.Parallel()
 
 	withImages := map[string]any{
-		"images": []any{
+		lima.TestImagesKey: []any{
 			map[string]any{
-				"location": "https://example.com/image.qcow2",
-				"arch":     "x86_64",
-				"digest":   "sha256:abc",
+				lima.TestLocationKey: lima.TestExampleImageURL,
+				lima.TestArchKey:     lima.TestArchX86_64,
+				lima.TestDigestKey:   lima.TestSha256ABC,
 			},
 		},
 	}
@@ -678,14 +681,14 @@ func TestAccHasImages(t *testing.T) {
 	}
 
 	withoutImages := map[string]any{
-		"cpus": 2,
+		lima.TestCPUKey: 2,
 	}
 	if lima.HasImagesFunc(withoutImages) {
 		t.Error("HasImages(withoutImages) = true, want false")
 	}
 
 	emptyImages := map[string]any{
-		"images": []any{},
+		lima.TestImagesKey: []any{},
 	}
 	if lima.HasImagesFunc(emptyImages) {
 		t.Error("HasImages(empty slice) = true, want false")
@@ -705,11 +708,11 @@ func TestAccConfiguresAnything(t *testing.T) {
 	}
 
 	withImages := map[string]any{
-		"images": []any{
+		lima.TestImagesKey: []any{
 			map[string]any{
-				"location": "https://example.com/image.qcow2",
-				"arch":     "x86_64",
-				"digest":   "sha256:abc",
+				lima.TestLocationKey: lima.TestExampleImageURL,
+				lima.TestArchKey:     lima.TestArchX86_64,
+				lima.TestDigestKey:   lima.TestSha256ABC,
 			},
 		},
 	}
@@ -726,12 +729,12 @@ func TestAccFilterZeroValues(t *testing.T) {
 	t.Parallel()
 
 	inputMap := map[string]any{
-		"cpus":       2,
-		"memory":     "4GiB",
-		"empty_str":  "",
-		"zero_int":   0,
-		"nil_field":  nil,
-		"zero_slice": []any{},
+		lima.TestCPUKey:    2,
+		lima.TestMemoryKey: lima.TestMemorySize,
+		"empty_str":        "",
+		"zero_int":         0,
+		"nil_field":        nil,
+		"zero_slice":       []any{},
 	}
 
 	filtered := lima.FilterZeroValuesFunc(inputMap)
@@ -744,7 +747,7 @@ func TestAccFilterZeroValues(t *testing.T) {
 		t.Error("FilterZeroValues() kept zero_int")
 	}
 
-	if _, ok := filtered["cpus"]; !ok {
+	if _, ok := filtered[lima.TestCPUKey]; !ok {
 		t.Error("FilterZeroValues() removed cpus")
 	}
 }
@@ -780,7 +783,7 @@ func TestAccNormalizeValue(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	m := map[string]any{"key": "value"}
+	m := map[string]any{lima.TestKey: lima.TestValueKey}
 
 	result := lima.NormalizeValueFunc(m)
 	if result == nil {
@@ -866,8 +869,8 @@ func TestAccBuildFlags(t *testing.T) {
 	cfg := lima.InstanceConfig{
 		Arch:        lima.ArchX86_64,
 		CPUs:        4,
-		Memory:      "8GiB",
-		Disk:        "100GiB",
+		Memory:      lima.TestSmallDiskSize,
+		Disk:        lima.TestExtraLargeDiskSize,
 		MountType:   lima.MountType9P,
 		Protected:   true,
 		Autostart:   true,
@@ -934,7 +937,7 @@ func TestAccApplyOverridesNone(t *testing.T) {
 		ContainerdMode: lima.ContainerdNone,
 	}
 
-	doc := map[string]any{"cpus": 2}
+	doc := map[string]any{lima.TestCPUKey: 2}
 
 	err = router.ApplyOverrides(cfg, &doc)
 	if err != nil {
@@ -1018,7 +1021,7 @@ func TestAccServiceRenameInstance(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), oldName, cfg)
@@ -1061,7 +1064,7 @@ func TestAccServiceProtectInstance(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
@@ -1125,7 +1128,7 @@ func TestAccServiceAutostart(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
@@ -1264,7 +1267,7 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
@@ -1330,7 +1333,7 @@ func TestAccVerifyTemplate(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
@@ -1351,7 +1354,7 @@ func TestAccVerifyTemplate(t *testing.T) {
 		t.Fatal("ListInstance() returned empty config")
 	}
 
-	match, err := svc.VerifyTemplate(t.Context(), "template:default", inst)
+	match, err := svc.VerifyTemplate(t.Context(), lima.TestTemplateName, inst)
 	if err != nil {
 		t.Fatalf("VerifyTemplate() error = %v", err)
 	}
@@ -1483,7 +1486,7 @@ func TestAccServiceDeleteInstanceKeyedLock(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
@@ -1616,7 +1619,7 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 		},
 		CPUs:   2,
 		Memory: lima.TestDiskSize,
-		Disk:   "10GiB",
+		Disk:   lima.TestLargeMemorySize,
 	}
 
 	err := svc.CreateInstance(t.Context(), instanceName, cfg)
@@ -1724,8 +1727,8 @@ func TestAccMarshalDeterministic(t *testing.T) {
 	}
 
 	inputMap := map[string]any{
-		"cpus":   2,
-		"memory": "4GiB",
+		lima.TestCPUKey:    2,
+		lima.TestMemoryKey: lima.TestMemorySize,
 	}
 
 	out1, err := router.MarshalDeterministic(inputMap)
@@ -1751,13 +1754,13 @@ func TestAccNewController(t *testing.T) {
 	t.Parallel()
 
 	ctrl := lima.NewController(lima.ControllerOptions{
-		Path:       "limactl",
+		Path:       lima.TestLimactlBinary,
 		Home:       "/tmp/lima-test",
 		MinVersion: nil,
 		MaxVersion: nil,
 	})
 
-	if ctrl.Path != "limactl" {
+	if ctrl.Path != lima.TestLimactlBinary {
 		t.Errorf("Controller.Path = %q, want 'limactl'", ctrl.Path)
 	}
 
@@ -1912,8 +1915,8 @@ func TestAccLogLineString(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	line1 := lima.LogLine{Level: "", Message: "plain message"}
-	if line1.String() != "plain message" {
+	line1 := lima.LogLine{Level: "", Message: lima.TestPlainMessage}
+	if line1.String() != lima.TestPlainMessage {
 		t.Errorf("LogLine.String() (no level) = %q, want 'plain message'", line1.String())
 	}
 
@@ -1971,8 +1974,8 @@ func TestAccHasCommandErrorReason(t *testing.T) {
 
 	err := lima.BuildCommandErrorFunc(
 		context.Background(),
-		"limactl",
-		[]string{"version"},
+		lima.TestLimactlBinary,
+		[]string{lima.TestVersionCommand},
 		"",
 		"time=\"2026-07-27T07:54:14+02:00\" level=error msg=\"protected\"",
 		errExitStatus1,
@@ -2032,8 +2035,8 @@ func TestAccCommandError(t *testing.T) {
 
 	err := lima.BuildCommandErrorFunc(
 		context.Background(),
-		"limactl",
-		[]string{"version"},
+		lima.TestLimactlBinary,
+		[]string{lima.TestVersionCommand},
 		"stdout",
 		"stderr message",
 		errExitStatus1,
@@ -2054,8 +2057,8 @@ func TestAccCommandErrorMessage(t *testing.T) {
 
 	err := lima.BuildCommandErrorFunc(
 		context.Background(),
-		"limactl",
-		[]string{"version"},
+		lima.TestLimactlBinary,
+		[]string{lima.TestVersionCommand},
 		"stdout",
 		"time=\"2026-07-27T07:54:14+02:00\" level=error msg=\"test error msg\"",
 		errExitStatus1,
@@ -2160,8 +2163,8 @@ func createVMInstance(t *testing.T, svc *lima.Service, name string) {
 			},
 		},
 		CPUs:   2,
-		Memory: "4GiB",
-		Disk:   "50GiB",
+		Memory: lima.TestMemorySize,
+		Disk:   lima.TestLargeDiskSize,
 	}
 
 	err := svc.CreateInstance(t.Context(), name, vmCfg)
@@ -2176,8 +2179,8 @@ func editVMInstance(t *testing.T, svc *lima.Service, name string) {
 
 	editCfg := &lima.InstanceConfig{
 		CPUs:           4,
-		Memory:         "8GiB",
-		Disk:           "100GiB",
+		Memory:         lima.TestSmallDiskSize,
+		Disk:           lima.TestExtraLargeDiskSize,
 		VMType:         lima.InstanceTypeQEMU,
 		MountType:      lima.MountTypeVirtioFS,
 		ContainerdMode: lima.ContainerdNone,
