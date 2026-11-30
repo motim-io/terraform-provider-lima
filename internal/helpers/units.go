@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -68,9 +69,13 @@ func iecBytes(value float64, unit string) (int64, error) {
 	case "TIB":
 		bytes = iecScaled(value, tib)
 	case "PIB":
-		bytes = iecScaled(value, kib*mib)
+		bytes = iecScaled(value, tib*kib)
 	case "EIB":
-		bytes = iecScaled(value, gib*kib*kib)
+		if value > math.MaxInt64/float64(tib*mib) {
+			return 0, errSizeOverflow
+		}
+
+		bytes = iecScaled(value, tib*mib)
 	}
 
 	if bytes < 0 {
@@ -101,6 +106,10 @@ func decimalBytes(value float64, unit string) (int64, error) {
 	case "PB":
 		bytes = decimalScaled(value, peta)
 	case "EB":
+		if value > math.MaxInt64/float64(exa) {
+			return 0, errSizeOverflow
+		}
+
 		bytes = decimalScaled(value, exa)
 	}
 

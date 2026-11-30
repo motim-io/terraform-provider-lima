@@ -67,12 +67,12 @@ func TestParseSize(t *testing.T) {
 		},
 		{
 			name:    "overflow EiB",
-			input:   "9EiB",
+			input:   "10EiB",
 			wantErr: true,
 		},
 		{
 			name:    "overflow EB",
-			input:   "9EB",
+			input:   "10EB",
 			wantErr: true,
 		},
 	}
