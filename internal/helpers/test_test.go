@@ -10,7 +10,8 @@ import (
 func TestTestTarget(t *testing.T) {
 	// Save and restore TF_TEST_TARGET
 	orig := os.Getenv("TF_TEST_TARGET")
-	defer func() { _ = os.Setenv("TF_TEST_TARGET", orig) }()
+
+	t.Cleanup(func() { _ = os.Setenv("TF_TEST_TARGET", orig) })
 
 	tests := []struct {
 		name  string
@@ -46,7 +47,7 @@ func TestTestTarget(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_ = os.Setenv("TF_TEST_TARGET", tt.value)
+			t.Setenv("TF_TEST_TARGET", tt.value)
 
 			got := helpers.TestTarget(t)
 			if got != tt.want {
@@ -57,17 +58,14 @@ func TestTestTarget(t *testing.T) {
 }
 
 func TestSkipTestUnit(t *testing.T) {
-	t.Parallel()
-
 	// Save and restore TF_TEST_TARGET
 	orig := os.Getenv("TF_TEST_TARGET")
-	defer func() { _ = os.Setenv("TF_TEST_TARGET", orig) }()
+
+	t.Cleanup(func() { _ = os.Setenv("TF_TEST_TARGET", orig) })
 
 	// When TF_TEST_TARGET=acc, SkipTestUnit should skip
 	t.Run("skip when acc", func(t *testing.T) {
-		t.Parallel()
-
-		_ = os.Setenv("TF_TEST_TARGET", "acc")
+		t.Setenv("TF_TEST_TARGET", "acc")
 
 		skipped := false
 		mockT := &testing.T{}
@@ -84,16 +82,13 @@ func TestSkipTestUnit(t *testing.T) {
 }
 
 func TestSkipTestAcc(t *testing.T) {
-	t.Parallel()
-
 	// Save and restore TF_TEST_TARGET
 	orig := os.Getenv("TF_TEST_TARGET")
-	defer func() { _ = os.Setenv("TF_TEST_TARGET", orig) }()
+
+	t.Cleanup(func() { _ = os.Setenv("TF_TEST_TARGET", orig) })
 
 	t.Run("skip when unit", func(t *testing.T) {
-		t.Parallel()
-
-		_ = os.Setenv("TF_TEST_TARGET", "unit")
+		t.Setenv("TF_TEST_TARGET", "unit")
 
 		skipped := false
 
