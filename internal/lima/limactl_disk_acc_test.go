@@ -23,11 +23,12 @@ func TestAccDiskImport(t *testing.T) {
 	svc := lima.NewDefaultService()
 
 	tmpDir := t.TempDir()
-	diskPath := filepath.Join(tmpDir, "import-source.img")
+	diskName := "import-source.img"
+	diskPath := filepath.Join(tmpDir, diskName)
 	importDiskName := "tf-lima-disk-" + suffix + "-imported"
 
 	// ── 1. Create a sparse disk file ──────────────────────────────────────
-	f, err := os.Create(diskPath)
+	f, err := os.OpenFile(filepath.Join(tmpDir, diskName), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		t.Fatalf("Create(%s) error = %v", diskPath, err)
 	}

@@ -953,7 +953,7 @@ func TestListInstance_UnmatchedInstances(t *testing.T) {
 	err := os.WriteFile(binary, []byte(`#!/bin/sh
 echo "unmatched instances" >&2
 exit 1
-`), 0o755)
+`), 0o700)
 	if err != nil {
 		t.Fatalf("failed to create fake command: %v", err)
 	}
