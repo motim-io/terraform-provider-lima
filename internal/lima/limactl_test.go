@@ -18,6 +18,14 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+// testWorldWritableSymlinkPerm is the permission used for the intentionally
+// world-writable symlink created to verify VerifyBinarySafe error handling.
+const testWorldWritableSymlinkPerm = 0o777
+
+// testWorldWritableFilePerm is the permission used for the intentionally
+// world-writable file created to verify VerifyBinarySafe error handling.
+const testWorldWritableFilePerm = 0o666
+
 // ── ParseVersionOutput ───────────────────────────────────────────────────────
 
 // parseVersionOutputTests defines test cases for ParseVersionOutput.
@@ -183,7 +191,7 @@ func TestVerifyBinarySafe_WorldWritableSymlink(t *testing.T) {
 	}
 
 	// Make the symlink itself world-writable
-	chmodErr := os.Chmod(symlink, 0o777)
+	chmodErr := os.Chmod(symlink, testWorldWritableSymlinkPerm)
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod symlink: %v", chmodErr)
 	}
@@ -255,7 +263,7 @@ func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
 		t.Fatalf("failed to create world-writable file: %v", writeErr)
 	}
 
-	chmodErr := os.Chmod(worldWritable, 0o666)
+	chmodErr := os.Chmod(worldWritable, testWorldWritableFilePerm)
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod world-writable file: %v", chmodErr)
 	}
@@ -875,7 +883,7 @@ else
 fi
 `
 
-	writeErr := os.WriteFile(fakeHelpBin, []byte(fakeHelpScript), 0o755)
+	writeErr := os.WriteFile(fakeHelpBin, []byte(fakeHelpScript), testFakeBinaryPerm)
 	if writeErr != nil {
 		t.Fatalf("failed to create fake help script: %v", writeErr)
 	}
@@ -1023,7 +1031,7 @@ else
 fi
 `
 
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
+	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), testFakeBinaryPerm)
 	if writeErr != nil {
 		t.Fatalf("failed to create fake limactl: %v", writeErr)
 	}
@@ -1218,7 +1226,7 @@ if [ "$1" = "--version" ]; then
 fi
 `
 
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), 0o755)
+	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), testFakeBinaryPerm)
 	if writeErr != nil {
 		t.Fatalf("failed to create fake limactl: %v", writeErr)
 	}

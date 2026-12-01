@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -606,7 +607,7 @@ func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, e
 		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("read template %q: %w", path, err)
 	}
