@@ -186,7 +186,7 @@ func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultSer
 	}
 
 	if opts.Home == "" {
-		opts.Home = defaultLimaHome
+		opts.Home = defaultLimaHome()
 	}
 
 	if opts.Timeout <= 0 {
@@ -202,13 +202,15 @@ func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultSer
 
 // newDefaultController builds a Controller from the normalized options.
 func newDefaultController(opts NewDefaultServiceOptions) (*Controller, ControllerOptions) {
-	versionFactory := abi.VersionFactory{}
+	versionFactory := abi.VersionFactory{GoVersion: abi.GoVersion{}}
 	minVer, _ := versionFactory.Parse(minLimactlVersion)
 	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
 
 	optsController := ControllerOptions{
 		Path:          opts.Path,
 		Home:          opts.Home,
+		Environment:   nil,
+		NamePrefix:    "",
 		WaitDelay:     limactlWaitDelay,
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,

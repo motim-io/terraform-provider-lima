@@ -1,73 +1,179 @@
 package lima
 
-import "github.com/motim/terraform-provider-lima/internal/helpers"
+import (
+	"context"
+	"io"
+	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
+)
 
 // export_test.go exports internal symbols for use by lima_test package.
 // This file is in package lima (not lima_test) so it can access private symbols.
 
-// ── Functions exported for testing ──────────────────────────────────────────
+// ── Functions exported for testing ───────────────────────────────────────────
 
-var (
-	BuildCommandErrorFunc        = buildCommandError
-	BuildFlagsFunc               = buildFlags
-	BuildOverrideFlagsFunc       = buildOverrideFlags
-	BuildSrcByNameFunc           = buildSrcByName
-	ConfiguresAnythingFunc       = configuresAnything
-	DeepCopyFunc                 = helpers.DeepCopy
-	DocImagesFunc                = docImages
-	FilterZeroValuesFunc         = helpers.FilterZeroValues
-	HasCommandErrorReasonFunc    = hasCommandErrorReason
-	HashDocumentFunc             = helpers.HashDocument
-	HasImagesFunc                = hasImages
-	MergeDstOverSrcFunc          = mergeDstOverSrc
-	MergeMapsFunc                = mergeMaps
-	MergeSliceFunc               = mergeSlice
-	NormalizeValueFunc           = normalizeValue
-	ParseSizeToGiBFunc           = parseSizeToGiB
-	ParseVersionOutputFunc       = parseVersionOutput
-	RedactArgsFunc               = redactArgs
-	RedactEnvValueFunc           = redactEnvValue
-	SanitizeStderrLinesFunc      = sanitizeStderrLines
-	SortedMapFunc                = helpers.SortedMap
-	WrapFunc                     = helpers.Wrap
-	TemplateExistsFunc           = templateExists
-	UnquoteMessageFunc           = unquoteMessage
-	DecodeFallbackFunc           = decodeFallback
-	UnsupportedLimactlVersionErr = unsupportedLimactlVersionError
-	ResolveSymlinkFunc           = resolveSymlink
-	VerifyBinarySafeFunc         = verifyBinarySafe
-	ValidateSocketPathFunc       = validateSocketPath
-	IsDiskExistsFunc             = isDiskExists
-	IsDiskInUseFunc              = isDiskInUse
-	IsDiskShrinkFunc             = isDiskShrink
-	IsInstanceProtectedFunc      = isInstanceProtected
-	IsNetworkReservedFunc        = isNetworkReserved
-	PollLoopFunc                 = PollLoop
-	ExponentialDelayFunc         = ExponentialDelay
-	NewPollerFunc                = NewPoller
-	NewKeyedLockFunc             = NewKeyedLock
-	NewConfigRouterFunc          = NewConfigRouter
-	NewServiceFunc               = NewService
-	NewDefaultServiceFunc        = NewDefaultService
-	NewControllerFunc            = NewController
-	AwaitSharedSetupFunc         = AwaitSharedSetup
-	LockKeyFunc                  = LockKey
-	PollFunc                     = Poll
-	VerifyTemplateFunc           = verifyTemplate
-	TimeoutErrorFunc             = TimeoutError
-	ParseHostInfoFunc            = parseHostInfo
-)
+func BuildCommandErrorFunc(ctx context.Context, binary string, args []string,
+	stdout, stderr string, runErr error,
+) error {
+	return buildCommandError(ctx, binary, args, stdout, stderr, runErr)
+}
+
+func BuildFlagsFunc(cfg InstanceConfig) []string {
+	return buildFlags(cfg)
+}
+
+func BuildOverrideFlagsFunc(cfg InstanceConfig) []string {
+	return buildOverrideFlags(cfg)
+}
+
+func BuildSrcByNameFunc(src []any) (map[string]any, []string) {
+	return buildSrcByName(src)
+}
+
+func ConfiguresAnythingFunc(doc map[string]any) bool {
+	return configuresAnything(doc)
+}
+
+func DeepCopyFunc(input any) any {
+	return helpers.DeepCopy(input)
+}
+
+func DocImagesFunc(doc map[string]any) []any {
+	return docImages(doc)
+}
+
+func FilterZeroValuesFunc(m map[string]any) map[string]any {
+	return helpers.FilterZeroValues(m)
+}
+
+func HasCommandErrorReasonFunc(err error, reason string) bool {
+	return hasCommandErrorReason(err, reason)
+}
+
+func HashDocumentFunc(doc []byte) string {
+	return helpers.HashDocument(doc)
+}
+
+func HasImagesFunc(doc map[string]any) bool {
+	return hasImages(doc)
+}
+
+func MergeDstOverSrcFunc(dst []any, srcByName map[string]any, matched map[string]bool) []any {
+	return mergeDstOverSrc(dst, srcByName, matched)
+}
+
+func MergeMapsFunc(dst, src map[string]any) map[string]any {
+	return mergeMaps(dst, src)
+}
+
+func MergeSliceFunc(dst, src []any) []any {
+	return mergeSlice(dst, src)
+}
+
+func NormalizeValueFunc(value any) any {
+	return normalizeValue(value)
+}
+
+func ParseSizeToGiBFunc(size string) string {
+	return parseSizeToGiB(size)
+}
+
+func ParseVersionOutputFunc(factory abi.VersionFactory, out string) (abi.GoVersion, error) {
+	return parseVersionOutput(factory, out)
+}
+
+func RedactArgsFunc(args []string) []string {
+	return redactArgs(args)
+}
+
+func RedactEnvValueFunc(key string) bool {
+	return redactEnvValue(key)
+}
+
+func SanitizeStderrLinesFunc(stderr string) []logLine {
+	return sanitizeStderrLines(stderr)
+}
+
+func SortedMapFunc(entries map[string]string) []string {
+	return helpers.SortedMap(entries)
+}
+
+func TemplateExistsFunc(path string) bool {
+	return templateExists(path)
+}
+
+func UnquoteMessageFunc(raw string) string {
+	return unquoteMessage(raw)
+}
+
+func DecodeFallbackFunc(input string) string {
+	return decodeFallback(input)
+}
+
+func ResolveSymlinkFunc(path string) (string, error) {
+	return resolveSymlink(path)
+}
+
+func VerifyBinarySafeFunc(path string) (string, error) {
+	return verifyBinarySafe(path)
+}
+
+func ValidateSocketPathFunc(name, home string) error {
+	return validateSocketPath(name, home)
+}
+
+func IsDiskExistsFunc(err error) bool {
+	return isDiskExists(err)
+}
+
+func IsDiskInUseFunc(err error) bool {
+	return isDiskInUse(err)
+}
+
+func IsDiskShrinkFunc(err error) bool {
+	return isDiskShrink(err)
+}
+
+func IsInstanceProtectedFunc(err error) bool {
+	return isInstanceProtected(err)
+}
+
+func IsNetworkReservedFunc(err error) bool {
+	return isNetworkReserved(err)
+}
+
+func PollLoopFunc(ctx context.Context, check func(ctx context.Context) (bool, string, error),
+	opts PollerOptions,
+) (string, error) {
+	return PollLoop(ctx, check, opts)
+}
+
+func ExponentialDelayFunc(delay, initial, ceiling time.Duration) time.Duration {
+	return ExponentialDelay(delay, initial, ceiling)
+}
+
+func VerifyTemplateFunc(ctx context.Context, client TemplateClient, ref string, inst Instance) (TemplateMatch, error) {
+	return verifyTemplate(ctx, client, ref, inst)
+}
+
+func TimeoutErrorFunc(timeout time.Duration, state string, start time.Time) *PollError {
+	return TimeoutError(timeout, state, start)
+}
+
+func ParseHostInfoFunc(r io.Reader) (HostInfo, error) {
+	return parseHostInfo(r)
+}
 
 // ── Types exported for testing ──────────────────────────────────────────────
 
 type LogLine = logLine
 type CommandError = commandError
 
-var (
-	LogLineType         = (*LogLine)(nil)
-	ErrCommandErrorType = (*CommandError)(nil)
-	ErrPollErrorType    = (*PollError)(nil)
-)
+func UnsupportedLimactlVersionErr(installed, minimum string) error {
+	return unsupportedLimactlVersionError(installed, minimum)
+}
 
 // ── Constants exported for testing ──────────────────────────────────────────
 
@@ -94,5 +200,3 @@ const (
 	MinLimactlVersion           = minLimactlVersion
 	MaxTestedLimactlVersion     = maxTestedLimactlVersion
 )
-
-var DefaultLimaHome = defaultLimaHome

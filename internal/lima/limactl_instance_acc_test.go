@@ -33,12 +33,12 @@ func TestAccInstanceClone(t *testing.T) {
 	// ── 1. Create source instance ─────────────────────────────────────────
 	sourceName := "tf-lima-instance-" + suffix + "-src"
 
-	err := svc.CreateInstance(t.Context(), sourceName, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   1,
-		Memory: lima.TestDiskSize,
-		Disk:   lima.TestDiskSize,
-	})
+	err := svc.CreateInstance(t.Context(), sourceName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", sourceName, err)
 	}
@@ -51,12 +51,12 @@ func TestAccInstanceClone(t *testing.T) {
 	// ── 2. Clone instance ─────────────────────────────────────────────────
 	cloneName := "tf-lima-instance-" + suffix + "-clone"
 
-	err = svc.CloneInstance(t.Context(), sourceName, cloneName, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   2,
-		Memory: lima.TestMemorySize,
-		Disk:   lima.Test30GiB,
-	})
+	err = svc.CloneInstance(t.Context(), sourceName, cloneName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 2
+		cfg.Memory = lima.TestMemorySize
+		cfg.Disk = lima.Test30GiB
+	}))
 	if err != nil {
 		t.Fatalf("CloneInstance(%s, %s) error = %v", sourceName, cloneName, err)
 	}
@@ -95,12 +95,12 @@ func TestAccInstanceRename(t *testing.T) {
 	newName := "tf-lima-instance-" + suffix + "-new"
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	err := svc.CreateInstance(t.Context(), oldName, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   1,
-		Memory: lima.TestDiskSize,
-		Disk:   lima.TestDiskSize,
-	})
+	err := svc.CreateInstance(t.Context(), oldName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", oldName, err)
 	}
@@ -170,16 +170,16 @@ func createStopDisabledInstance(t *testing.T, svc *lima.Service, name string) {
 
 	falseVal := false
 
-	err := svc.CreateInstance(t.Context(), name, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   1,
-		Memory: lima.TestDiskSize,
-		Disk:   lima.TestDiskSize,
-		Containerd: lima.ContainerdConfig{
+	err := svc.CreateInstance(t.Context(), name, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+		cfg.Containerd = lima.ContainerdConfig{
 			System: &falseVal,
 			User:   &falseVal,
-		},
-	})
+		}
+	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
@@ -235,12 +235,12 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   1,
-		Memory: lima.TestDiskSize,
-		Disk:   lima.TestDiskSize,
-	})
+	err := svc.CreateInstance(t.Context(), instanceName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
@@ -286,12 +286,12 @@ func TestAccInstanceAutostart(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	err := svc.CreateInstance(t.Context(), instanceName, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   1,
-		Memory: lima.TestDiskSize,
-		Disk:   lima.TestDiskSize,
-	})
+	err := svc.CreateInstance(t.Context(), instanceName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
@@ -328,13 +328,13 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	baseName := "tf-lima-instance-" + suffix
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	createCfg := &lima.InstanceConfig{
-		Images:         []lima.InstanceImage{testImage()},
-		CPUs:           1,
-		Memory:         lima.TestDiskSize,
-		Disk:           lima.TestDiskSize,
-		ContainerdMode: lima.ContainerdNone,
-	}
+	createCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+		cfg.ContainerdMode = lima.ContainerdNone
+	})
 
 	err := svc.CreateInstance(t.Context(), baseName, createCfg)
 	if err != nil {
@@ -372,15 +372,15 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 func editInstance(t *testing.T, svc *lima.Service, name string) {
 	t.Helper()
 
-	editCfg := &lima.InstanceConfig{
-		Images:         []lima.InstanceImage{testImage()},
-		CPUs:           2,
-		Memory:         lima.TestMemorySize,
-		Disk:           lima.Test30GiB,
-		VMType:         lima.InstanceTypeQEMU,
-		MountType:      lima.MountTypeVirtioFS,
-		ContainerdMode: lima.ContainerdNone,
-	}
+	editCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 2
+		cfg.Memory = lima.TestMemorySize
+		cfg.Disk = lima.Test30GiB
+		cfg.VMType = lima.InstanceTypeQEMU
+		cfg.MountType = lima.MountTypeVirtioFS
+		cfg.ContainerdMode = lima.ContainerdNone
+	})
 
 	err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {
@@ -400,12 +400,12 @@ func requireRenameInstance(t *testing.T, svc *lima.Service, from, to string) {
 func requireCloneInstance(t *testing.T, svc *lima.Service, source, cloneName string) {
 	t.Helper()
 
-	err := svc.CloneInstance(t.Context(), source, cloneName, &lima.InstanceConfig{
-		Images: []lima.InstanceImage{testImage()},
-		CPUs:   4,
-		Memory: lima.TestSmallDiskSize,
-		Disk:   lima.TestLargeDiskSize,
-	})
+	err := svc.CloneInstance(t.Context(), source, cloneName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 4
+		cfg.Memory = lima.TestSmallDiskSize
+		cfg.Disk = lima.TestLargeDiskSize
+	}))
 	if err != nil {
 		t.Fatalf("CloneInstance(%s, %s) error = %v", source, cloneName, err)
 	}

@@ -319,13 +319,13 @@ func createAndCleanupDisk(t *testing.T, svc *lima.Service, name string) {
 func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
 	t.Helper()
 
-	err := svc.CreateInstance(t.Context(), name, &lima.InstanceConfig{
-		Images:         []lima.InstanceImage{testImage()},
-		CPUs:           1,
-		Memory:         lima.TestDiskSize,
-		Disk:           lima.TestDiskSize,
-		ContainerdMode: lima.ContainerdNone,
-	})
+	err := svc.CreateInstance(t.Context(), name, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{testImage()}
+		cfg.CPUs = 1
+		cfg.Memory = lima.TestDiskSize
+		cfg.Disk = lima.TestDiskSize
+		cfg.ContainerdMode = lima.ContainerdNone
+	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
@@ -339,14 +339,14 @@ func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
 func operateInstance(t *testing.T, svc *lima.Service, name string) {
 	t.Helper()
 
-	editCfg := &lima.InstanceConfig{
-		CPUs:           2,
-		Memory:         lima.TestMemorySize,
-		Disk:           lima.Test30GiB,
-		VMType:         lima.InstanceTypeQEMU,
-		MountType:      lima.MountTypeVirtioFS,
-		ContainerdMode: lima.ContainerdNone,
-	}
+	editCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+		cfg.Memory = lima.TestMemorySize
+		cfg.Disk = lima.Test30GiB
+		cfg.VMType = lima.InstanceTypeQEMU
+		cfg.MountType = lima.MountTypeVirtioFS
+		cfg.ContainerdMode = lima.ContainerdNone
+	})
 
 	err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {

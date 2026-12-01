@@ -159,7 +159,7 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 // Protected/Autostart are carried inside the rendered YAML document — limactl
 // create/edit/clone reject --protected and --autostart as unknown flags — so no
 // flags are produced here.
-func buildFlags(cfg InstanceConfig) []string {
+func buildFlags(_ InstanceConfig) []string {
 	return nil
 }
 
@@ -606,7 +606,7 @@ func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, e
 		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
 	}
 
-	data, err := os.ReadFile(path) //nolint:gosec // path validated by TemplateExists above
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read template %q: %w", path, err)
 	}

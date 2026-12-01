@@ -29,19 +29,9 @@ func TestAccDiskImport(t *testing.T) {
 	// ── 1. Create a sparse disk file ──────────────────────────────────────
 	diskPath := filepath.Join(tmpDir, diskName)
 
-	f, err := os.Create(diskPath)
+	err := os.Truncate(diskPath, 1<<30) // 1 GiB sparse file
 	if err != nil {
-		t.Fatalf("Create(%s) error = %v", diskPath, err)
-	}
-
-	err = f.Truncate(1 << 30) // 1 GiB
-	if err != nil {
-		t.Fatalf("Truncate error = %v", err)
-	}
-
-	err = f.Close()
-	if err != nil {
-		t.Fatalf("Close error = %v", err)
+		t.Fatalf("Truncate(%s) error = %v", diskPath, err)
 	}
 
 	// ── 2. Import disk into Lima ──────────────────────────────────────────

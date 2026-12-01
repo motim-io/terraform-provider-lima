@@ -58,14 +58,16 @@ func TestUnmarshal(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:  lima.TestSimpleMapName,
-			input: "key: " + lima.TestValueKey + "\n",
-			dest:  &map[string]any{},
+			name:    lima.TestSimpleMapName,
+			input:   "key: " + lima.TestValueKey + "\n",
+			dest:    &map[string]any{},
+			wantErr: false,
 		},
 		{
-			name:  "string",
-			input: "hello\n",
-			dest:  new(string),
+			name:    "string",
+			input:   "hello\n",
+			dest:    new(string),
+			wantErr: false,
 		},
 		{
 			name:    "invalid yaml",

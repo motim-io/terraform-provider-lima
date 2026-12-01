@@ -18,11 +18,11 @@ const (
 	maxTestedLimactlVersion = "2.3.0"
 )
 
-// Lima home directory defaults.
-var (
-	// DefaultLimaHome is Lima's default home directory, resolved from ~/.lima.
-	defaultLimaHome = filepath.Join(os.Getenv("HOME"), ".lima")
-)
+// defaultLimaHome is Lima's default home directory, resolved from ~/.lima.
+// Evaluated lazily so it reflects the HOME environment at call time.
+func defaultLimaHome() string {
+	return filepath.Join(os.Getenv("HOME"), ".lima")
+}
 
 // Lima subprocess defaults.
 const (

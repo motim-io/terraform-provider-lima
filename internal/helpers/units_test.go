@@ -119,41 +119,56 @@ func TestFormatSize(t *testing.T) {
 	}
 }
 
-func TestGiBFlagValue(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
+// gibFlagValueTests defines test cases for GiBFlagValue.
+func gibFlagValueTests() []struct {
+	name    string
+	bytes   int64
+	want    string
+	wantErr bool
+} {
+	return []struct {
 		name    string
 		bytes   int64
 		want    string
 		wantErr bool
 	}{
 		{
-			name:  "1 GiB",
-			bytes: 1073741824,
-			want:  "1",
+			name:    "1 GiB",
+			bytes:   1073741824,
+			want:    "1",
+			wantErr: false,
 		},
 		{
-			name:  "50 GiB",
-			bytes: 53687091200,
-			want:  "50",
+			name:    "50 GiB",
+			bytes:   53687091200,
+			want:    "50",
+			wantErr: false,
 		},
 		{
-			name:  "1 MiB",
-			bytes: 1048576,
-			want:  "0.0009765625",
+			name:    "1 MiB",
+			bytes:   1048576,
+			want:    "0.0009765625",
+			wantErr: false,
 		},
 		{
 			name:    "zero",
 			bytes:   0,
+			want:    "",
 			wantErr: true,
 		},
 		{
 			name:    "negative",
 			bytes:   -1,
+			want:    "",
 			wantErr: true,
 		},
 	}
+}
+
+func TestGiBFlagValue(t *testing.T) {
+	t.Parallel()
+
+	tests := gibFlagValueTests()
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

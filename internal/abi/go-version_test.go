@@ -40,11 +40,13 @@ func TestParse(t *testing.T) {
 			name:    "invalid version",
 			input:   "not-a-version",
 			wantErr: true,
+			wantVer: "",
 		},
 		{
 			name:    "empty version",
 			input:   "",
 			wantErr: true,
+			wantVer: "",
 		},
 	}
 

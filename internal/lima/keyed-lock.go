@@ -21,6 +21,7 @@ type KeyedLockOptions struct {
 // NewKeyedLock creates a new KeyedLock.
 func NewKeyedLock() *KeyedLock {
 	return &KeyedLock{
+		Parent:   sync.Mutex{},
 		Children: make(map[string]*sync.Mutex),
 		RefCount: make(map[string]int),
 	}

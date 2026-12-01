@@ -136,7 +136,6 @@ func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (st
 
 	var stdout, stderr bytes.Buffer
 
-	//nolint:gosec // resolvedPath is validated by verifyBinarySafe (symlink resolved, regular file, not world-writable)
 	cmd := exec.CommandContext(ctx, resolvedPath, args...)
 
 	var env []string

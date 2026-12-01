@@ -82,11 +82,14 @@ func TestControllerInfo(t *testing.T) {
 	})
 
 	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	info, err := client.Info(t.Context())
 	if err != nil {
@@ -106,11 +109,14 @@ func TestControllerInfo_Error(t *testing.T) {
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
 	client := lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	_, err := client.Info(t.Context())
 	if err == nil {

@@ -26,13 +26,14 @@ func TestAccRunVersion(t *testing.T) {
 	}
 
 	client := lima.Controller{
-		Path:       path,
-		Home:       t.TempDir(),
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+		Path:          path,
+		Home:          t.TempDir(),
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		Environment:   nil,
+		VersionParser: testVersionFactory()}
 
 	// Test version command
 	out, err := client.Run(t.Context(), "--version")
@@ -89,13 +90,14 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 func buildLinkedResourcesController(path string) lima.Controller {
 	return lima.Controller{
-		Path:       path,
-		Home:       "/tmp/lima-test-" + randomSuffix(),
-		NamePrefix: testVMName,
-		WaitDelay:  30 * time.Second,
-		MinVersion: testParsedMinVersion(),
-		MaxVersion: testParsedMinVersion(),
-	}
+		Path:          path,
+		Home:          "/tmp/lima-test-" + randomSuffix(),
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		Environment:   nil,
+		VersionParser: testVersionFactory()}
 }
 
 func createLinkedResources(t *testing.T, client lima.Controller,
@@ -117,7 +119,8 @@ func createLinkedResources(t *testing.T, client lima.Controller,
 	resolvedCfg := &lima.ResolvedConfig{
 		YAML:          []byte(yamlContent),
 		RequiredFlags: []string{"--tty=false"},
-	}
+		OverrideFlags: nil,
+		Hash:          ""}
 
 	err = client.CreateInstance(t.Context(), instanceName, resolvedCfg)
 	if err != nil {

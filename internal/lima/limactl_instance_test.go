@@ -32,7 +32,8 @@ func TestCreateInstance(t *testing.T) {
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
 			"    digest: sha256:abc123\n"),
-		Hash: testConfigHash,
+		OverrideFlags: nil,
+		Hash:          testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -73,7 +74,9 @@ func TestCreateInstance_Error(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=2"},
-		YAML:          []byte("config"), Hash: testConfigHash,
+		YAML:          []byte("config"),
+		OverrideFlags: nil,
+		Hash:          testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -187,7 +190,9 @@ func TestEditInstance(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=4"},
-		YAML:          []byte("edited config"), Hash: testConfigHash,
+		YAML:          []byte("edited config"),
+		OverrideFlags: nil,
+		Hash:          testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), "test-instance", resolved)
@@ -321,7 +326,9 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 
 	resolved := &lima.ResolvedConfig{
 		RequiredFlags: []string{"--cpus=8"},
-		YAML:          []byte("cloned config"), Hash: testConfigHash,
+		YAML:          []byte("cloned config"),
+		OverrideFlags: nil,
+		Hash:          testConfigHash,
 	}
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", resolved)
@@ -651,9 +658,9 @@ func testTemplateImageLocationsMultiple(t *testing.T) {
 
 	got := (lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/disk.qcow2", Arch: testHostArch},
-			{Location: "https://example.com/rootfs.ext4", Arch: testHostArch},
-			{Location: "", Arch: lima.TestArchX86_64},
+			{Location: "https://example.com/disk.qcow2", Arch: testHostArch, Digest: ""},
+			{Location: "https://example.com/rootfs.ext4", Arch: testHostArch, Digest: ""},
+			{Location: "", Arch: lima.TestArchX86_64, Digest: ""},
 		},
 	}).ImageLocations()
 
@@ -830,8 +837,8 @@ func testVerifyTemplateConsistentMatch(t *testing.T) {
 	}
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch},
-			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch, Digest: ""},
+			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: ""},
 		},
 	}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateConsistent)
@@ -848,7 +855,7 @@ func testVerifyTemplateMismatch(t *testing.T) {
 	}
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: ""},
 		},
 	}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateMismatch)
@@ -861,7 +868,7 @@ func testVerifyTemplateUnknownNoInstance(t *testing.T) {
 	instConfig := lima.InstanceConfigView{Images: []lima.Image{}}
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/template.qcow2", Arch: testHostArch},
+			{Location: "https://example.com/template.qcow2", Arch: testHostArch, Digest: ""},
 		},
 	}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateUnknown)
@@ -957,6 +964,10 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 		t.Errorf("VerifyTemplate() error = %v, want error containing 'resolve template'", err)
 	}
 }
+
+// testFakeBinaryPerm is the file permission for the fake binaries created in tests.
+const testFakeBinaryPerm = 0o755
+
 func TestListInstance_UnmatchedInstances(t *testing.T) {
 	t.Parallel()
 
@@ -965,34 +976,25 @@ func TestListInstance_UnmatchedInstances(t *testing.T) {
 	binaryName := lima.TestLimactlBinary
 	binaryPath := filepath.Join(tmpDir, binaryName)
 
-	f, err := os.Create(binaryPath)
-	if err != nil {
-		t.Fatalf("Create error: %v", err)
-	}
-
-	_, err = f.WriteString(`#!/bin/sh
+	script := `#!/bin/sh
 echo "unmatched instances" >&2
 exit 1
-`)
-	if err != nil {
-		_ = f.Close()
+`
 
+	err := os.WriteFile(binaryPath, []byte(script), testFakeBinaryPerm)
+	if err != nil {
 		t.Fatalf("Write error: %v", err)
 	}
 
-	err = f.Close()
-	if err != nil {
-		t.Fatalf("Close error: %v", err)
-	}
-
-	// Make the fake command executable.
-	err = os.Chmod(binaryPath, 0o700)
-	if err != nil {
-		t.Fatalf("Chmod error: %v", err)
-	}
-
 	client := lima.Controller{
-		Path: binaryPath,
+		Path:          binaryPath,
+		Home:          "",
+		Environment:   nil,
+		NamePrefix:    "",
+		VersionParser: testVersionFactory(),
+		WaitDelay:     0,
+		MinVersion:    nil,
+		MaxVersion:    nil,
 	}
 
 	_, err = client.ListInstance(context.Background(), "my-inst")

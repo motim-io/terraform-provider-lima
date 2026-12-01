@@ -59,9 +59,10 @@ func parseJSONLinesTests() []struct {
 		wantErr bool
 	}{
 		{
-			name:  "single line",
-			input: `{"name":"a","value":1}`,
-			want:  []Item{{Name: "a", Value: 1}},
+			name:    "single line",
+			input:   `{"name":"a","value":1}`,
+			want:    []Item{{Name: "a", Value: 1}},
+			wantErr: false,
 		},
 		{
 			name:  "multiple lines",
@@ -70,6 +71,7 @@ func parseJSONLinesTests() []struct {
 				{Name: "a", Value: 1},
 				{Name: "b", Value: 2},
 			},
+			wantErr: false,
 		},
 		{
 			name:  "empty lines",
@@ -78,15 +80,18 @@ func parseJSONLinesTests() []struct {
 				{Name: "a", Value: 1},
 				{Name: "b", Value: 2},
 			},
+			wantErr: false,
 		},
 		{
-			name:  lima.TestEmptyStringName,
-			input: "",
-			want:  []Item{},
+			name:    lima.TestEmptyStringName,
+			input:   "",
+			want:    []Item{},
+			wantErr: false,
 		},
 		{
 			name:    "invalid json",
 			input:   `not json`,
+			want:    nil,
 			wantErr: true,
 		},
 	}

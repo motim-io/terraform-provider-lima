@@ -26,11 +26,12 @@ func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *li
 	return &lima.Controller{
 		Path:          path,
 		Home:          tmpDir,
+		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: abi.VersionFactory{},
+		VersionParser: testVersionFactory(),
 	}
 }
 
@@ -43,11 +44,12 @@ func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
 	return &lima.Controller{
 		Path:          path,
 		Home:          tmpDir,
+		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: abi.VersionFactory{},
+		VersionParser: testVersionFactory(),
 	}
 }
 
@@ -63,7 +65,7 @@ func newTestService(t *testing.T, ctrl *lima.Controller) *lima.Service {
 	})
 
 	return lima.NewService(ctrl, nil, nil, poller,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 }
 
 // newTestServiceWithKeyedLock creates a Service with a KeyedLock and nil ConfigRouter.
@@ -80,7 +82,7 @@ func newTestServiceWithKeyedLock(t *testing.T, ctrl *lima.Controller) *lima.Serv
 	keyedLock := lima.NewKeyedLock()
 
 	return lima.NewService(ctrl, nil, keyedLock, poller,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 }
 
 // newTestInstanceConfig returns a fully initialized InstanceConfig with optional overrides.
@@ -111,7 +113,7 @@ func TestNewService(t *testing.T) {
 	})
 
 	svc := lima.NewService(ctrl, nil, nil, poller,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	if svc == nil {
 		t.Fatal("NewService() returned nil")
@@ -1444,7 +1446,8 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: abi.VersionFactory{},
+		VersionParser: testVersionFactory(),
+		Environment:   nil,
 	}
 
 	svc := newTestService(t, ctrl)
@@ -1466,11 +1469,11 @@ func newConfigRouterService(t *testing.T, tmpDir string, cmds map[string]string)
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML:       abi.GoYAML{},
-	})
+		Indent:     0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	return svc
 }
@@ -1546,11 +1549,11 @@ func TestServiceCreateInstanceConfigRouterError(t *testing.T) {
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML:       abi.GoYAML{},
-	})
+		Indent:     0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
 		c.CPUs = 2
@@ -1573,11 +1576,11 @@ func TestServiceCloneInstanceConfigRouterError(t *testing.T) {
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML:       abi.GoYAML{},
-	})
+		Indent:     0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
 		c.CPUs = 2
@@ -1600,11 +1603,11 @@ func TestServiceEditInstanceConfigRouterError(t *testing.T) {
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML:       abi.GoYAML{},
-	})
+		Indent:     0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
 		c.CPUs = 2
@@ -1629,11 +1632,11 @@ func TestServiceCreateInstanceConfigRouterResolveError(t *testing.T) {
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML:       abi.GoYAML{},
-	})
+		Indent:     0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	// Empty config — ConfigRouter.Resolve returns ErrEmptyConfig
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
@@ -1660,11 +1663,11 @@ func TestServiceCloneInstanceConfigRouterNoResolve(t *testing.T) {
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML:       abi.GoYAML{},
-	})
+		Indent:     0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	cfg := newTestInstanceConfig(func(c *lima.InstanceConfig) {
 		c.Config = ""
@@ -1689,13 +1692,15 @@ func TestServiceEditInstanceConfigRouterResolveError(t *testing.T) {
 	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
 		Controller: &mockTemplateClient{},
 		YAML: &mockYAML{
-			unmarshalErr: errMockUnmarshal,
+			marshalErr:            nil,
+			unmarshalErr:          errMockUnmarshal,
+			marshalWithOptionsErr: nil,
 		},
-	})
+		Indent: 0})
 
 	keyedLock := lima.NewKeyedLock()
 	svc := lima.NewService(ctrl, configRouter, keyedLock, nil,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	cfg := newTestInstanceConfig(nil)
 
@@ -1728,7 +1733,7 @@ func TestServiceDeleteInstanceKeepPolling(t *testing.T) {
 	})
 
 	svc := lima.NewService(ctrl, nil, nil, poller,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err == nil {
@@ -1757,7 +1762,7 @@ func TestServiceCreateDiskPollingSuccess(t *testing.T) {
 	})
 
 	svc := lima.NewService(ctrl, nil, nil, poller,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	err := svc.CreateDisk(t.Context(), "data", 1024, lima.DiskFormatRaw)
 	if err != nil {
@@ -1786,7 +1791,7 @@ func TestServiceDeleteNetworkKeepPolling(t *testing.T) {
 	})
 
 	svc := lima.NewService(ctrl, nil, nil, poller,
-		30*time.Second, 60*time.Second, lima.ServiceOptions{})
+		30*time.Second, 60*time.Second, testServiceOptions())
 
 	err := svc.DeleteNetwork(t.Context(), "mynet")
 	if err == nil {
@@ -1802,19 +1807,23 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 	})
 
 	ctrl := &lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		WaitDelay:     0,
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	// Service with nil ConfigRouter and nil KeyedLock — uses Controller.CreateInstance
 	// with resolved=nil, which returns ErrCreateInstanceRequiresConfig.
 	// This exercises the Service path without KeyedLock.
-	svc := lima.NewService(ctrl, nil, nil, nil, 0, 0, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, nil, nil, 0, 0, testServiceOptions())
 
-	cfg := &lima.InstanceConfig{
-		CPUs: 2,
-	}
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
 
 	err := svc.CreateInstance(context.Background(), "test-no-lock", cfg)
 	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
@@ -1832,14 +1841,17 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 	})
 
 	ctrl := &lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  5 * time.Second,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	// Service with nil ConfigRouter and nil KeyedLock — bypasses locking.
-	svc := lima.NewService(ctrl, nil, nil, nil, 30*time.Second, 0, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, nil, nil, 30*time.Second, 0, testServiceOptions())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1876,9 +1888,14 @@ func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 	}, 0)
 
 	ctrl := &lima.Controller{
-		Path: fakeLimactl,
-		Home: tmpDir,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		Environment:   nil,
+		NamePrefix:    "",
+		VersionParser: testVersionFactory(),
+		WaitDelay:     0,
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -1887,7 +1904,7 @@ func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 		MaxDelay:     50 * time.Millisecond,
 	})
 
-	svc := lima.NewService(ctrl, nil, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
 
 	err := svc.DeleteDisk(context.Background(), "disk1")
 	if err != nil {
@@ -1914,9 +1931,14 @@ func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 	}, 0)
 
 	ctrl := &lima.Controller{
-		Path: fakeLimactl,
-		Home: tmpDir,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		Environment:   nil,
+		NamePrefix:    "",
+		VersionParser: testVersionFactory(),
+		WaitDelay:     0,
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -1925,7 +1947,7 @@ func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 		MaxDelay:     50 * time.Millisecond,
 	})
 
-	svc := lima.NewService(ctrl, nil, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
 
 	err := svc.CreateDisk(context.Background(), "disk1", 1024, lima.DiskFormatRaw)
 	if err != nil {
@@ -1944,22 +1966,26 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 	})
 
 	ctrl := &lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		WaitDelay:     0,
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	// Service with nil ConfigRouter and KeyedLock — bypasses config resolution,
 	// but Controller.CreateInstance returns ErrCreateInstanceRequiresConfig when
 	// resolved is nil. This exercises the Service path with KeyedLock.
-	svc := lima.NewService(ctrl, nil, lima.NewKeyedLock(), nil, 30*time.Second, 0, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, lima.NewKeyedLock(), nil, 30*time.Second, 0, testServiceOptions())
 
-	cfg := &lima.InstanceConfig{
-		Config: "cpus: 2\nmemory: 4GiB\ndisk: 50\nimages:\n" +
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Config = "cpus: 2\nmemory: 4GiB\ndisk: 50\nimages:\n" +
 			"- location: https://example.com/img.qcow2\n" +
 			"  arch: x86_64\n" +
-			"  digest: sha256:abc",
-	}
+			"  digest: sha256:abc"
+	})
 
 	err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)
 	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
@@ -1977,15 +2003,18 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 	})
 
 	ctrl := &lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  5 * time.Second,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
 	keyedLock := lima.NewKeyedLock()
 
-	svc := lima.NewService(ctrl, nil, keyedLock, nil, 30*time.Second, 0, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, nil, keyedLock, nil, 30*time.Second, 0, testServiceOptions())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -2007,29 +2036,35 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 	})
 
 	ctrl := &lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  5 * time.Second,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
-	failingYAML := &mockYAML{unmarshalErr: errYAMLParse}
-	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{}})
+	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},
+		Indent: 0})
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
 		MaxRetries:   3,
 		InitialDelay: 100 * time.Millisecond,
-	})
+		MaxDelay:     0})
 
-	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cfg := lima.InstanceConfig{CPUs: 2}
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
 
-	err := svc.CreateInstance(ctx, "test", &cfg)
+	err := svc.CreateInstance(ctx, "test", cfg)
 	if err == nil {
 		t.Fatal("expected error from ConfigRouter.Resolve failure")
 	}
@@ -2048,29 +2083,35 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 	})
 
 	ctrl := &lima.Controller{
-		Path:       fakeLimactl,
-		Home:       tmpDir,
-		NamePrefix: testVMName,
-		WaitDelay:  5 * time.Second,
-	}
+		Path:          fakeLimactl,
+		Home:          tmpDir,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil}
 
-	failingYAML := &mockYAML{unmarshalErr: errYAMLParse}
-	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{}})
+	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},
+		Indent: 0})
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
 		MaxRetries:   3,
 		InitialDelay: 100 * time.Millisecond,
-	})
+		MaxDelay:     0})
 
-	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, lima.ServiceOptions{})
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cfg := lima.InstanceConfig{CPUs: 2}
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
 
-	err := svc.CloneInstance(ctx, "source", "dest", &cfg)
+	err := svc.CloneInstance(ctx, "source", "dest", cfg)
 	if err == nil {
 		t.Fatal("expected error from ConfigRouter.Resolve failure")
 	}
