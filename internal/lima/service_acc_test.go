@@ -2216,8 +2216,8 @@ func editVMInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 4
 		cfg.Memory = lima.TestSmallDiskSize
 		cfg.Disk = lima.TestExtraLargeDiskSize
-		cfg.VMType = lima.InstanceTypeQEMU
-		cfg.MountType = lima.MountTypeVirtioFS
+		cfg.VMType = lima.InstanceTypeVZ
+		cfg.MountType = lima.MountTypeReverseSSHFS
 		cfg.ContainerdMode = lima.ContainerdNone
 		cfg.NetworkMode = lima.NetworkShared
 	})

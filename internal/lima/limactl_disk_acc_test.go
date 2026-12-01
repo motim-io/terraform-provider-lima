@@ -29,7 +29,12 @@ func TestAccDiskImport(t *testing.T) {
 	// ── 1. Create a sparse disk file ──────────────────────────────────────
 	diskPath := filepath.Join(tmpDir, diskName)
 
-	err := os.Truncate(diskPath, 1<<30) // 1 GiB sparse file
+	err := os.WriteFile(diskPath, nil, 0o600)
+	if err != nil {
+		t.Fatalf("WriteFile(%s) error = %v", diskPath, err)
+	}
+
+	err = os.Truncate(diskPath, 1<<30) // 1 GiB sparse file
 	if err != nil {
 		t.Fatalf("Truncate(%s) error = %v", diskPath, err)
 	}

@@ -377,8 +377,8 @@ func editInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.Test30GiB
-		cfg.VMType = lima.InstanceTypeQEMU
-		cfg.MountType = lima.MountTypeVirtioFS
+		cfg.VMType = lima.InstanceTypeVZ
+		cfg.MountType = lima.MountTypeReverseSSHFS
 		cfg.ContainerdMode = lima.ContainerdNone
 	})
 

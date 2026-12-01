@@ -296,9 +296,9 @@ func createAndCleanupNetwork(t *testing.T, svc *lima.Service, name, subnet strin
 		t.Fatalf("CreateNetwork(%s) error = %v", name, err)
 	}
 
-	defer func() {
+	t.Cleanup(func() {
 		_ = svc.DeleteNetwork(t.Context(), name)
-	}()
+	})
 }
 
 // createAndCleanupDisk creates a disk and registers cleanup.
@@ -310,9 +310,9 @@ func createAndCleanupDisk(t *testing.T, svc *lima.Service, name string) {
 		t.Fatalf("CreateDisk(%s) error = %v", name, err)
 	}
 
-	defer func() {
+	t.Cleanup(func() {
 		_ = svc.DeleteDisk(t.Context(), name)
-	}()
+	})
 }
 
 // createAndCleanupInstance creates an instance and registers cleanup.
@@ -330,9 +330,9 @@ func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
 
-	defer func() {
+	t.Cleanup(func() {
 		_ = svc.DeleteInstance(t.Context(), name)
-	}()
+	})
 }
 
 // operateInstance performs edit, start, stop, protect, and unprotect operations.
@@ -343,8 +343,8 @@ func operateInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.Test30GiB
-		cfg.VMType = lima.InstanceTypeQEMU
-		cfg.MountType = lima.MountTypeVirtioFS
+		cfg.VMType = lima.InstanceTypeVZ
+		cfg.MountType = lima.MountTypeReverseSSHFS
 		cfg.ContainerdMode = lima.ContainerdNone
 	})
 
