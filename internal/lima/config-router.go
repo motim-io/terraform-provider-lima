@@ -389,12 +389,7 @@ func mergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			copied, assertionOk := deepCopy(src).([]any)
-			if !assertionOk {
-				// coverage: deepCopy([]any) always returns []any — unreachable branch.
-				return src
-			}
-
+			copied, _ := deepCopy(src).([]any)
 			return copied
 		}
 	}

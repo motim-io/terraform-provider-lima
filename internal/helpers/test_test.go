@@ -305,3 +305,65 @@ func containsHelper(s, substr string) bool {
 
 	return false
 }
+
+func TestSkipTestUnitSkipsWhenAcc(t *testing.T) {
+	t.Run("skips when acc", func(t *testing.T) {
+		t.Setenv("TF_TEST_TARGET", "acc")
+		helpers.SkipTestUnit(t)
+		t.Error("SkipTestUnit() should have skipped the test")
+	})
+}
+
+func TestSkipTestAccSkipsWhenUnit(t *testing.T) {
+	t.Run("skips when unit", func(t *testing.T) {
+		t.Setenv("TF_TEST_TARGET", "unit")
+		helpers.SkipTestAcc(t)
+		t.Error("SkipTestAcc() should have skipped the test")
+	})
+}
+
+func TestCreateFakeCommandMultiPartKey(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateFakeCommand(t, tmpDir, "multi-cmd", map[string]string{
+		"disk list --json": "ok",
+	})
+
+	if _, err := os.Stat(binary); err != nil {
+		t.Fatalf("CreateFakeCommand() failed to create binary: %v", err)
+	}
+}
+
+func TestCreateFakeCommandWithExitMultiPartKey(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateFakeCommandWithExit(t, tmpDir, "multi-exit-cmd", map[string]helpers.ExitCommand{
+		"disk list --json": {Output: "ok", ExitCode: 7},
+	}, 0)
+
+	if _, err := os.Stat(binary); err != nil {
+		t.Fatalf("CreateFakeCommandWithExit() failed to create binary: %v", err)
+	}
+}
+
+func TestCreateStatefulFakeCommandMultiPartKey(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "multi-stateful-cmd", []helpers.StatefulCommand{
+		{
+			Key:            "disk list --json",
+			BeforeOutput:   "before",
+			BeforeExitCode: 0,
+			AfterOutput:    "after",
+			AfterExitCode:  0,
+			Transitions:    1,
+		},
+	}, 0)
+
+	if _, err := os.Stat(binary); err != nil {
+		t.Fatalf("CreateStatefulFakeCommand() failed to create binary: %v", err)
+	}
+}

@@ -159,3 +159,31 @@ func TestOriginal(t *testing.T) {
 		t.Errorf("Original() = %q, want %q", parsed.Original(), lima.TestVersionString)
 	}
 }
+
+func TestVersionFactoryParse(t *testing.T) {
+	t.Parallel()
+
+	factory := abi.VersionFactory{}
+
+	t.Run("valid version", func(t *testing.T) {
+		t.Parallel()
+
+		result, err := factory.Parse(lima.TestVersionString)
+		if err != nil {
+			t.Fatalf("Parse() unexpected error: %v", err)
+		}
+
+		if result.Original() != lima.TestVersionString {
+			t.Errorf("Parse() = %q, want %q", result.Original(), lima.TestVersionString)
+		}
+	})
+
+	t.Run("invalid version", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := factory.Parse("not-a-version")
+		if err == nil {
+			t.Error("Parse() expected error, got nil")
+		}
+	})
+}

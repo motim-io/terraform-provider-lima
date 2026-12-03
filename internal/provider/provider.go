@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // Provider is the root terraform-plugin-framework provider implementation.
@@ -31,12 +32,14 @@ func New(factory ServiceFactory, version string) *Provider {
 	return &Provider{factory: factory, version: version}
 }
 
-// providerModel mirrors the provider configuration block.
+// providerModel mirrors the provider configuration block. Plain strings and
+// ints are not used here because optional attributes arrive as null values,
+// which the framework cannot reflect into a plain int64/string target.
 type providerModel struct {
-	LimactlPath     string `tfsdk:"limactl_path"`
-	LimaHome        string `tfsdk:"lima_home"`
-	TimeoutSeconds  int64  `tfsdk:"timeout_seconds"`
-	StartTimeoutSec int64  `tfsdk:"start_timeout_seconds"`
+	LimactlPath     types.String `tfsdk:"limactl_path"`
+	LimaHome        types.String `tfsdk:"lima_home"`
+	TimeoutSeconds  types.Int64  `tfsdk:"timeout_seconds"`
+	StartTimeoutSec types.Int64  `tfsdk:"start_timeout_seconds"`
 }
 
 // Metadata returns implementation-specific metadata for the provider.
@@ -91,16 +94,16 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 	}
 
 	timeout := defaultTimeout
-	if model.TimeoutSeconds > 0 {
-		timeout = time.Duration(model.TimeoutSeconds) * time.Second
+	if model.TimeoutSeconds.ValueInt64() > 0 {
+		timeout = time.Duration(model.TimeoutSeconds.ValueInt64()) * time.Second
 	}
 
 	startTimeout := defaultStartTimeout
-	if model.StartTimeoutSec > 0 {
-		startTimeout = time.Duration(model.StartTimeoutSec) * time.Second
+	if model.StartTimeoutSec.ValueInt64() > 0 {
+		startTimeout = time.Duration(model.StartTimeoutSec.ValueInt64()) * time.Second
 	}
 
-	client, err := p.factory(model.LimactlPath, model.LimaHome, timeout, startTimeout)
+	client, err := p.factory(model.LimactlPath.ValueString(), model.LimaHome.ValueString(), timeout, startTimeout)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Configure the Lima Provider",

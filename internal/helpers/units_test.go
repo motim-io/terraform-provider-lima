@@ -478,3 +478,104 @@ func TestImageLocations(t *testing.T) {
 		})
 	}
 }
+
+func TestParseSizeLargeIECUnits(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    int64
+		wantErr bool
+	}{
+		{"1 PiB", "1PiB", 1125899906842624, false},
+		{"2 EiB", "2EiB", 2305843009213693952, false},
+		{"overflow GiB", "1000000000000GiB", 0, true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := helpers.ParseSize(test.input)
+			if test.wantErr {
+				if err == nil {
+					t.Error("ParseSize() expected error, got nil")
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ParseSize() unexpected error: %v", err)
+			}
+
+			if got != test.want {
+				t.Errorf("ParseSize() = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func TestParseSizeLargeDecimalUnits(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    int64
+		wantErr bool
+	}{
+		{"1 TB", "1TB", 1000000000000, false},
+		{"1 PB", "1PB", 1000000000000000, false},
+		{"2 EB", "2EB", 2000000000000000000, false},
+		{"overflow GB", "10000000000GB", 0, true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := helpers.ParseSize(test.input)
+			if test.wantErr {
+				if err == nil {
+					t.Error("ParseSize() expected error, got nil")
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ParseSize() unexpected error: %v", err)
+			}
+
+			if got != test.want {
+				t.Errorf("ParseSize() = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func TestGiBFlagValueNotRepresentable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		bytes int64
+	}{
+		{"1 TiB plus 1 KiB", 1<<40 + 1<<10},
+		{"1 TiB plus 1 byte", 1<<40 + 1},
+		{"16 TiB plus 1 MiB", 1<<44 + 1<<20},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := helpers.GiBFlagValue(test.bytes)
+			if err == nil {
+				t.Error("GiBFlagValue() expected error, got nil")
+			}
+		})
+	}
+}

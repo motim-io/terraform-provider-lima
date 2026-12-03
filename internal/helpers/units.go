@@ -59,70 +59,76 @@ func isIECUnit(unit string) bool {
 func iecBytes(value float64, unit string) (int64, error) {
 	var bytes int64
 
+	var err error
+
 	switch strings.ToUpper(unit) {
 	case "KIB":
-		bytes = iecScaled(value, kib)
+		bytes, err = iecScaled(value, kib)
 	case "MIB":
-		bytes = iecScaled(value, mib)
+		bytes, err = iecScaled(value, mib)
 	case "GIB":
-		bytes = iecScaled(value, gib)
+		bytes, err = iecScaled(value, gib)
 	case "TIB":
-		bytes = iecScaled(value, tib)
+		bytes, err = iecScaled(value, tib)
 	case "PIB":
-		bytes = iecScaled(value, tib*kib)
+		bytes, err = iecScaled(value, tib*kib)
 	case "EIB":
-		if value > math.MaxInt64/float64(tib*mib) {
-			return 0, errSizeOverflow
-		}
-
-		bytes = iecScaled(value, tib*mib)
+		bytes, err = iecScaled(value, tib*mib)
 	}
 
-	if bytes < 0 {
-		return 0, errSizeOverflow
+	if err != nil {
+		return 0, err
 	}
 
 	return bytes, nil
 }
 
 // iecScaled converts a float value times a byte constant to int64.
-func iecScaled(value float64, bytesPerUnit int64) int64 {
-	return int64(value * float64(bytesPerUnit))
+func iecScaled(value float64, bytesPerUnit int64) (int64, error) {
+	product := value * float64(bytesPerUnit)
+	if product > float64(math.MaxInt64) || product < float64(math.MinInt64) {
+		return 0, errSizeOverflow
+	}
+
+	return int64(product), nil
 }
 
 // decimalBytes returns bytes for a decimal (SI) unit suffix.
 func decimalBytes(value float64, unit string) (int64, error) {
 	var bytes int64
 
+	var err error
+
 	switch unit {
 	case "KB":
-		bytes = decimalScaled(value, kilo)
+		bytes, err = decimalScaled(value, kilo)
 	case "MB":
-		bytes = decimalScaled(value, mega)
+		bytes, err = decimalScaled(value, mega)
 	case "GB":
-		bytes = decimalScaled(value, giga)
+		bytes, err = decimalScaled(value, giga)
 	case "TB":
-		bytes = decimalScaled(value, tera)
+		bytes, err = decimalScaled(value, tera)
 	case "PB":
-		bytes = decimalScaled(value, peta)
+		bytes, err = decimalScaled(value, peta)
 	case "EB":
-		if value > math.MaxInt64/float64(exa) {
-			return 0, errSizeOverflow
-		}
-
-		bytes = decimalScaled(value, exa)
+		bytes, err = decimalScaled(value, exa)
 	}
 
-	if bytes < 0 {
-		return 0, errSizeOverflow
+	if err != nil {
+		return 0, err
 	}
 
 	return bytes, nil
 }
 
 // decimalScaled converts a float value times a byte constant to int64.
-func decimalScaled(value float64, bytesPerUnit int64) int64 {
-	return int64(value * float64(bytesPerUnit))
+func decimalScaled(value float64, bytesPerUnit int64) (int64, error) {
+	product := value * float64(bytesPerUnit)
+	if product > float64(math.MaxInt64) || product < float64(math.MinInt64) {
+		return 0, errSizeOverflow
+	}
+
+	return int64(product), nil
 }
 
 const (
@@ -181,21 +187,14 @@ func GiBFlagValue(bytes int64) (string, error) {
 	}
 
 	gib := float64(bytes) / gib
-	gibStr := strconv.FormatFloat(gib, 'f', -1, 32)
-
-	parsed, parseErr := strconv.ParseFloat(gibStr, 32)
-	if parseErr != nil {
-		return "", fmt.Errorf("converting %s to GiB: %w", FormatSize(bytes), parseErr)
-	}
-
-	if float64(float32(parsed)) != parsed {
+	if float64(float32(gib)) != gib {
 		return "", fmt.Errorf(
 			"%s cannot be passed to Lima exactly: its --memory and --disk flags take GiB as a 32-bit float, "+
 				"and this value would be rounded. Use a size that is a whole number of MiB: %w",
 			FormatSize(bytes), errGiBNotRepresentable)
 	}
 
-	return gibStr, nil
+	return strconv.FormatFloat(gib, 'f', -1, 32), nil
 }
 
 // DeepCopy creates a deep copy of a YAML tree (map[string]any / []any).

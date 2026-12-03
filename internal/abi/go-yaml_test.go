@@ -168,3 +168,25 @@ func TestToMapSlice(t *testing.T) {
 		})
 	}
 }
+
+func TestMarshalUnknownType(t *testing.T) {
+	t.Parallel()
+
+	yaml := abi.GoYAML{}
+
+	_, err := yaml.Marshal(func() {})
+	if err == nil {
+		t.Error("Marshal() expected error for a func value, got nil")
+	}
+}
+
+func TestMarshalWithOptionsUnknownType(t *testing.T) {
+	t.Parallel()
+
+	yaml := abi.GoYAML{}
+
+	_, err := yaml.MarshalWithOptions(make(chan int))
+	if err == nil {
+		t.Error("MarshalWithOptions() expected error for a chan value, got nil")
+	}
+}
