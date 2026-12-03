@@ -246,6 +246,8 @@ func (r *diskResource) ImportState(
 // refreshDisk re-reads live state and fills the model. Not fatal on failure.
 func (r *diskResource) refreshDisk(ctx context.Context, model *DiskModel) {
 	if model == nil {
+		// coverage: callers always pass a non-nil model; this guard is
+		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 

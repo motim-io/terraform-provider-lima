@@ -1,6 +1,7 @@
 package helpers_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -577,5 +578,24 @@ func TestGiBFlagValueNotRepresentable(t *testing.T) {
 				t.Error("GiBFlagValue() expected error, got nil")
 			}
 		})
+	}
+}
+
+func TestParseSizeParseFloatError(t *testing.T) {
+	t.Parallel()
+
+	// A 400-digit mantissa overflows float64; ParseFloat returns an error
+	// ("value out of range") and ParseSize must surface it.
+	got, err := helpers.ParseSize(strings.Repeat("9", 400) + "GB")
+	if err == nil {
+		t.Fatal("ParseSize() expected error for out-of-range float, got nil")
+	}
+
+	if got != 0 {
+		t.Errorf("ParseSize() = %d, want 0", got)
+	}
+
+	if !strings.Contains(err.Error(), "parse size value") {
+		t.Errorf("ParseSize() error = %q, want substring %q", err.Error(), "parse size value")
 	}
 }

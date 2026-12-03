@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -10,28 +11,14 @@ import (
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
-func newNetworkResource(t *testing.T, svc *fakeNetworkService) resource.Resource {
-	t.Helper()
-
-	p := limaProvider.New(nil, "0.1.0")
-	factory := p.Resources(context.Background())[2]
-	r := factory()
-	client := &limaProvider.Client{Network: svc}
-	configureResource(t, r, client)
-
-	return r
-}
-
 func networkAttrs(overrides map[string]any) map[string]any {
 	attrs := map[string]any{
-		"name":    "net-1",
-		"mode":    "user-v2",
-		"gateway": "192.168.42.1/24",
+		attrName:           netName,
+		networkModeMode:    networkModeUserV2,
+		networkModeGateway: netGateway,
 	}
 
-	for k, v := range overrides {
-		attrs[k] = v
-	}
+	maps.Copy(attrs, overrides)
 
 	return attrs
 }
@@ -40,10 +27,10 @@ func TestNetworkMetadata(t *testing.T) {
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
-	r := p.Resources(context.Background())[2]()
+	res := p.Resources(context.Background())[2]()
 
 	var resp resource.MetadataResponse
-	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "lima"}, &resp)
+	res.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
 
 	if resp.TypeName != "lima_network" {
 		t.Errorf("TypeName = %q, want %q", resp.TypeName, "lima_network")
@@ -54,12 +41,12 @@ func TestNetworkSchema(t *testing.T) {
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
-	r := p.Resources(context.Background())[2]()
+	res := p.Resources(context.Background())[2]()
 
 	var resp resource.SchemaResponse
-	r.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
-	for _, name := range []string{"name", "mode", "gateway", "interface", "netmask"} {
+	for _, name := range []string{attrName, networkModeMode, networkModeGateway, networkInterface, networkNetmask} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema missing attribute %q", name)
 		}
@@ -70,23 +57,25 @@ func TestNetworkCreate(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := createResponse(t, r)
-	r.Create(context.Background(), createRequest(t, r, networkAttrs(nil)), resp)
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, networkAttrs(nil)), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
 
-	if svc.lastCreate == nil {
+	switch {
+	case svc.lastCreate == nil:
 		t.Fatal("CreateNetwork was not called")
-	} else if svc.lastCreate.name != "net-1" {
-		t.Errorf("CreateNetwork name = %q, want %q", svc.lastCreate.name, "net-1")
-	} else if svc.lastCreate.mode != domain.NetworkModeCreateUserV2 {
-		t.Errorf("CreateNetwork mode = %q, want %q", svc.lastCreate.mode, "user-v2")
-	} else if svc.lastCreate.gateway != "192.168.42.1/24" {
-		t.Errorf("CreateNetwork gateway = %q, want %q", svc.lastCreate.gateway, "192.168.42.1/24")
+	case svc.lastCreate.name != netName:
+		t.Errorf("CreateNetwork name = %q, want %q", svc.lastCreate.name, netName)
+	case svc.lastCreate.mode != domain.NetworkModeCreateUserV2:
+		t.Errorf("CreateNetwork mode = %q, want %q", svc.lastCreate.mode, networkModeUserV2)
+	case svc.lastCreate.gateway != netGateway:
+		t.Errorf("CreateNetwork gateway = %q, want %q", svc.lastCreate.gateway, netGateway)
 	}
 
 	var model limaProvider.NetworkModel
@@ -94,12 +83,12 @@ func TestNetworkCreate(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.Name.ValueString() != "net-1" {
-		t.Errorf("state name = %q, want %q", model.Name.ValueString(), "net-1")
+	if model.Name.ValueString() != netName {
+		t.Errorf("state name = %q, want %q", model.Name.ValueString(), netName)
 	}
 
-	if model.Mode.ValueString() != "user-v2" {
-		t.Errorf("state mode = %q, want %q", model.Mode.ValueString(), "user-v2")
+	if model.Mode.ValueString() != networkModeUserV2 {
+		t.Errorf("state mode = %q, want %q", model.Mode.ValueString(), networkModeUserV2)
 	}
 }
 
@@ -107,13 +96,14 @@ func TestNetworkCreateMissingName(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
 	attrs := networkAttrs(nil)
-	attrs["name"] = nil
+	attrs[attrName] = nil
 
-	resp := createResponse(t, r)
-	r.Create(context.Background(), createRequest(t, r, attrs), resp)
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected error for missing name, got none")
@@ -129,10 +119,11 @@ func TestNetworkCreateServiceError(t *testing.T) {
 
 	svc := newFakeNetworkService()
 	svc.createErr = errFakeOp
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := createResponse(t, r)
-	r.Create(context.Background(), createRequest(t, r, networkAttrs(nil)), resp)
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, networkAttrs(nil)), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected error diagnostic, got none")
@@ -143,10 +134,10 @@ func TestNetworkCreateNoService(t *testing.T) {
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
-	r := p.Resources(context.Background())[2]()
+	res := p.Resources(context.Background())[2]()
 
-	resp := createResponse(t, r)
-	r.Create(context.Background(), createRequest(t, r, networkAttrs(nil)), resp)
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, networkAttrs(nil)), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected error diagnostic without service, got none")
@@ -157,17 +148,18 @@ func TestNetworkRead(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	svc.networks["net-1"] = domain.Network{
-		Name:      "net-1",
-		Mode:      domain.NetworkModeCreateHost,
-		Gateway:   "192.168.42.1/24",
-		Netmask:   "255.255.255.0",
-		Interface: "en0",
-	}
-	r := newNetworkResource(t, svc)
+	network := baseNetwork()
+	network.Name = netName
+	network.Mode = domain.NetworkModeCreateHost
+	network.Gateway = netGateway
+	network.Netmask = netNetmask
+	network.Interface = netInterface
+	svc.networks[netName] = network
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := readResponse(t, r, networkAttrs(nil))
-	r.Read(context.Background(), readRequest(t, r, networkAttrs(nil)), resp)
+	resp := readResponse(t, res, networkAttrs(nil))
+	res.Read(context.Background(), readRequest(t, res, networkAttrs(nil)), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -178,20 +170,20 @@ func TestNetworkRead(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.Mode.ValueString() != "host" {
-		t.Errorf("state mode = %q, want %q", model.Mode.ValueString(), "host")
+	if model.Mode.ValueString() != networkModeHost {
+		t.Errorf("state mode = %q, want %q", model.Mode.ValueString(), networkModeHost)
 	}
 
-	if model.Netmask.ValueString() != "255.255.255.0" {
-		t.Errorf("state netmask = %q, want %q", model.Netmask.ValueString(), "255.255.255.0")
+	if model.Netmask.ValueString() != netNetmask {
+		t.Errorf("state netmask = %q, want %q", model.Netmask.ValueString(), netNetmask)
 	}
 
-	if model.Interface.ValueString() != "en0" {
-		t.Errorf("state interface = %q, want %q", model.Interface.ValueString(), "en0")
+	if model.Interface.ValueString() != netInterface {
+		t.Errorf("state interface = %q, want %q", model.Interface.ValueString(), netInterface)
 	}
 
-	if model.ID.ValueString() != "net-1" {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), "net-1")
+	if model.ID.ValueString() != netName {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), netName)
 	}
 }
 
@@ -199,10 +191,11 @@ func TestNetworkReadNotFound(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := readResponse(t, r, networkAttrs(nil))
-	r.Read(context.Background(), readRequest(t, r, networkAttrs(nil)), resp)
+	resp := readResponse(t, res, networkAttrs(nil))
+	res.Read(context.Background(), readRequest(t, res, networkAttrs(nil)), resp)
 
 	if resp.Diagnostics.HasError() {
 		t.Errorf("Read() should not report error for not-found network, got %v", resp.Diagnostics)
@@ -214,10 +207,11 @@ func TestNetworkReadError(t *testing.T) {
 
 	svc := newFakeNetworkService()
 	svc.listErr = errFakeOp
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := readResponse(t, r, networkAttrs(nil))
-	r.Read(context.Background(), readRequest(t, r, networkAttrs(nil)), resp)
+	resp := readResponse(t, res, networkAttrs(nil))
+	res.Read(context.Background(), readRequest(t, res, networkAttrs(nil)), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic, got none")
@@ -228,14 +222,15 @@ func TestNetworkUpdate(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	svc.networks["net-1"] = domain.Network{Name: "net-1", Mode: domain.NetworkModeCreateHost, Netmask: "255.255.255.0"}
-	r := newNetworkResource(t, svc)
+	svc.networks[netName] = baseNetwork()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
 	planAttrs := networkAttrs(nil)
 	stateAttrs := networkAttrs(nil)
 
-	resp := updateResponse(t, r)
-	r.Update(context.Background(), updateRequest(t, r, planAttrs, stateAttrs), resp)
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -246,8 +241,8 @@ func TestNetworkUpdate(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != "net-1" {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), "net-1")
+	if model.ID.ValueString() != netName {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), netName)
 	}
 }
 
@@ -255,10 +250,10 @@ func TestNetworkUpdateNoService(t *testing.T) {
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
-	r := p.Resources(context.Background())[2]()
+	res := p.Resources(context.Background())[2]()
 
-	resp := updateResponse(t, r)
-	r.Update(context.Background(), updateRequest(t, r, networkAttrs(nil), networkAttrs(nil)), resp)
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, networkAttrs(nil), networkAttrs(nil)), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Update() expected error diagnostic without service, got none")
@@ -269,17 +264,18 @@ func TestNetworkDelete(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	svc.networks["net-1"] = domain.Network{Name: "net-1"}
-	r := newNetworkResource(t, svc)
+	svc.networks[netName] = baseNetwork()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := deleteResponse(t, r)
-	r.Delete(context.Background(), deleteRequest(t, r, networkAttrs(nil)), resp)
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(), deleteRequest(t, res, networkAttrs(nil)), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Delete() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
 
-	if _, ok := svc.networks["net-1"]; ok {
+	if _, ok := svc.networks[netName]; ok {
 		t.Error("network should have been deleted")
 	}
 }
@@ -288,10 +284,11 @@ func TestNetworkDeleteNotFound(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := deleteResponse(t, r)
-	r.Delete(context.Background(), deleteRequest(t, r, networkAttrs(nil)), resp)
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(), deleteRequest(t, res, networkAttrs(nil)), resp)
 
 	if resp.Diagnostics.HasError() {
 		t.Errorf("Delete() should be silent when network is gone, got %v", resp.Diagnostics)
@@ -303,10 +300,11 @@ func TestNetworkDeleteError(t *testing.T) {
 
 	svc := newFakeNetworkService()
 	svc.deleteErr = errFakeOp
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := deleteResponse(t, r)
-	r.Delete(context.Background(), deleteRequest(t, r, networkAttrs(nil)), resp)
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(), deleteRequest(t, res, networkAttrs(nil)), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Delete() expected error diagnostic, got none")
@@ -317,10 +315,10 @@ func TestNetworkDeleteNoService(t *testing.T) {
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
-	r := p.Resources(context.Background())[2]()
+	res := p.Resources(context.Background())[2]()
 
-	resp := deleteResponse(t, r)
-	r.Delete(context.Background(), deleteRequest(t, r, networkAttrs(nil)), resp)
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(), deleteRequest(t, res, networkAttrs(nil)), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Delete() expected error diagnostic without service, got none")
@@ -331,25 +329,141 @@ func TestNetworkImportState(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeNetworkService()
-	r := newNetworkResource(t, svc)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
 
-	resp := importResponse(t, r)
-	r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: "net-imported"}, resp)
+	assertImportedState(t, res, networkImport, func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
+		t.Helper()
+
+		var model limaProvider.NetworkModel
+		if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+			t.Fatalf("state Get diagnostics: %v", diags)
+		}
+
+		return model.ID.ValueString(), model.Name.ValueString()
+	})
+}
+
+func TestNetworkCreatePlanDecodeError(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), resource.CreateRequest{Plan: malformedPlan(t, res)}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected diagnostic for undecodable plan, got none")
+	}
+
+	if svc.lastCreate != nil {
+		t.Error("CreateNetwork should not be called for undecodable plan")
+	}
+}
+
+func TestNetworkCreateWithInterface(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	resp := createResponse(t, res)
+	attrs := networkAttrs(map[string]any{networkInterface: netInterface})
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
 
 	for _, diag := range resp.Diagnostics {
-		t.Fatalf("ImportState() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
 
-	var model limaProvider.NetworkModel
-	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
-		t.Fatalf("state Get diagnostics: %v", diags)
+	if svc.lastCreate == nil {
+		t.Fatal("CreateNetwork was not called")
 	}
 
-	if model.ID.ValueString() != "net-imported" {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), "net-imported")
+	if svc.lastCreate.iface != netInterface {
+		t.Errorf("CreateNetwork iface = %q, want %q", svc.lastCreate.iface, netInterface)
 	}
+}
 
-	if model.Name.ValueString() != "net-imported" {
-		t.Errorf("state name = %q, want %q", model.Name.ValueString(), "net-imported")
+func TestNetworkCreateRefreshFailure(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	svc.listErr = errFakeOp // refresh must silently no-op
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	assertCreateSurvivesRefreshFailure(t, res, networkAttrs(nil), netName,
+		func(t *testing.T, resp *resource.CreateResponse) string {
+			t.Helper()
+
+			var model limaProvider.NetworkModel
+			if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+				t.Fatalf("state Get diagnostics: %v", diags)
+			}
+
+			return model.Name.ValueString()
+		})
+}
+
+func TestNetworkReadNilService(t *testing.T) {
+	t.Parallel()
+
+	p := limaProvider.New(nil, "0.1.0")
+	res := p.Resources(context.Background())[2]()
+
+	resp := readResponse(t, res, networkAttrs(nil))
+	res.Read(context.Background(), readRequest(t, res, networkAttrs(nil)), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Read() expected error diagnostic without service, got none")
+	}
+}
+
+func TestNetworkReadStateDecodeError(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	state := malformedState(t, res)
+	resp := &resource.ReadResponse{State: state}
+	res.Read(context.Background(), resource.ReadRequest{State: state}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Read() expected diagnostic for undecodable state, got none")
+	}
+}
+
+func TestNetworkUpdatePlanDecodeError(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), resource.UpdateRequest{Plan: malformedPlan(t, res)}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected diagnostic for undecodable plan, got none")
+	}
+}
+
+func TestNetworkDeleteStateDecodeError(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(), resource.DeleteRequest{State: malformedState(t, res)}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Delete() expected diagnostic for undecodable state, got none")
 	}
 }

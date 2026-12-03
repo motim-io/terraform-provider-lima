@@ -215,6 +215,9 @@ func imageFromElement(element attr.Value) (domain.InstanceImage, error) {
 func attributeString(attributes map[string]attr.Value, name string) string {
 	value, ok := attributes[name]
 	if !ok {
+		// coverage: an ObjectValue always carries values for every declared
+		// attribute (the framework rejects partial objects), so a missing key is
+		// unreachable in practice.
 		return ""
 	}
 

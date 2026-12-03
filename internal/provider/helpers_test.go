@@ -3,11 +3,11 @@ package provider_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
@@ -16,156 +16,169 @@ import (
 
 // planValue builds a tftypes.Value for the given attribute map against the
 // resource schema. Every attribute not present in attrs is null.
-func planValue(t *testing.T, r resource.Resource, attrs map[string]any) (*schema.Schema, tftypes.Value) {
+func planValue(t *testing.T, res resource.Resource, attrs map[string]any) tftypes.Value {
 	t.Helper()
 
 	ctx := context.Background()
 
 	var schemaResp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	res.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
 
-	sch := schemaResp.Schema
-	tfType := sch.Type().TerraformType(ctx)
+	tfType := schemaResp.Schema.Type().TerraformType(ctx)
 
 	raw := make(map[string]any, len(attrs)+8)
-	for name := range sch.Attributes {
+	for name := range schemaResp.Schema.Attributes {
 		raw[name] = nil
 	}
 
-	for k, v := range attrs {
-		raw[k] = v
-	}
+	maps.Copy(raw, attrs)
 
 	data, err := json.Marshal(raw)
 	if err != nil {
 		t.Fatalf("marshal plan JSON: %v", err)
 	}
 
-	value, err := tftypes.ValueFromJSON(data, tfType)
+	value, err := tftypes.ValueFromJSONWithOpts(data, tfType, tftypes.ValueFromJSONOpts{})
 	if err != nil {
 		t.Fatalf("parse plan value: %v", err)
 	}
 
-	return &sch, value
-}
-
-// schemaTypeOf builds the tfType for the resource schema.
-func schemaTypeOf(t *testing.T, r resource.Resource) (tftypes.Type, *schema.Schema) {
-	t.Helper()
-
-	ctx := context.Background()
-
-	var schemaResp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
-
-	sch := schemaResp.Schema
-
-	return sch.Type().TerraformType(ctx), &sch
+	return value
 }
 
 // stateWith builds a tfsdk.State from the given attributes.
-func stateWith(t *testing.T, r resource.Resource, attrs map[string]any) tfsdk.State {
+func stateWith(t *testing.T, res resource.Resource, attrs map[string]any) tfsdk.State {
 	t.Helper()
 
-	sch, value := planValue(t, r, attrs)
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
 
-	return tfsdk.State{Schema: *sch, Raw: value}
+	return tfsdk.State{Schema: schemaResp.Schema, Raw: planValue(t, res, attrs)}
 }
 
-// nullState builds an empty (all-null) tfsdk.State for the resource.
-func nullState(t *testing.T, r resource.Resource) (tfsdk.State, tftypes.Type) {
+// nullState builds an all-null tfsdk.State for the resource.
+func nullState(t *testing.T, res resource.Resource) tfsdk.State {
 	t.Helper()
 
-	tfType, sch := schemaTypeOf(t, r)
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
 
-	return tfsdk.State{Schema: *sch, Raw: tftypes.NewValue(tfType, nil)}, tfType
+	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
+
+	return tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(tfType, nil)}
+}
+
+// tfsdkPlan builds a valid Plan value for the resource.
+func tfsdkPlan(t *testing.T, res resource.Resource, attrs map[string]any) tfsdk.Plan {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	return tfsdk.Plan{Raw: planValue(t, res, attrs), Schema: schemaResp.Schema}
+}
+
+// malformedPlan builds a Plan value that cannot be decoded into the model.
+func malformedPlan(t *testing.T, res resource.Resource) tfsdk.Plan {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	raw := tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, nil)
+
+	return tfsdk.Plan{Schema: schemaResp.Schema, Raw: raw}
+}
+
+// malformedState builds a State value that cannot be decoded into the model.
+func malformedState(t *testing.T, res resource.Resource) tfsdk.State {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	raw := tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, nil)
+
+	return tfsdk.State{Schema: schemaResp.Schema, Raw: raw}
 }
 
 // createRequest builds a CreateRequest with the given plan attributes.
-func createRequest(t *testing.T, r resource.Resource, attrs map[string]any) resource.CreateRequest {
+func createRequest(t *testing.T, res resource.Resource, attrs map[string]any) resource.CreateRequest {
 	t.Helper()
 
-	sch, value := planValue(t, r, attrs)
-
-	return resource.CreateRequest{Plan: tfsdk.Plan{Raw: value, Schema: *sch}}
+	return resource.CreateRequest{Plan: tfsdkPlan(t, res, attrs)}
 }
 
 // createResponse builds an empty CreateResponse the resource can Set state into.
-func createResponse(t *testing.T, r resource.Resource) *resource.CreateResponse {
+func createResponse(t *testing.T, res resource.Resource) *resource.CreateResponse {
 	t.Helper()
 
-	state, _ := nullState(t, r)
-
-	return &resource.CreateResponse{State: state}
+	return &resource.CreateResponse{State: nullState(t, res)}
 }
 
 // readRequest builds a ReadRequest with the given state attributes.
-func readRequest(t *testing.T, r resource.Resource, attrs map[string]any) resource.ReadRequest {
+func readRequest(t *testing.T, res resource.Resource, attrs map[string]any) resource.ReadRequest {
 	t.Helper()
 
-	return resource.ReadRequest{State: stateWith(t, r, attrs)}
+	return resource.ReadRequest{State: stateWith(t, res, attrs)}
 }
 
 // readResponse builds a ReadResponse with the given state attributes.
-func readResponse(t *testing.T, r resource.Resource, attrs map[string]any) *resource.ReadResponse {
+func readResponse(t *testing.T, res resource.Resource, attrs map[string]any) *resource.ReadResponse {
 	t.Helper()
 
-	return &resource.ReadResponse{State: stateWith(t, r, attrs)}
+	return &resource.ReadResponse{State: stateWith(t, res, attrs)}
 }
 
 // updateRequest builds an UpdateRequest with the given plan and state attributes.
-func updateRequest(t *testing.T, r resource.Resource, planAttrs, stateAttrs map[string]any) resource.UpdateRequest {
+func updateRequest(t *testing.T, res resource.Resource, planAttrs, stateAttrs map[string]any) resource.UpdateRequest {
 	t.Helper()
 
-	planSch, planValue := planValue(t, r, planAttrs)
-	state := stateWith(t, r, stateAttrs)
-
 	return resource.UpdateRequest{
-		Plan:  tfsdk.Plan{Raw: planValue, Schema: *planSch},
-		State: state,
+		Plan:  tfsdkPlan(t, res, planAttrs),
+		State: stateWith(t, res, stateAttrs),
 	}
 }
 
 // updateResponse builds an empty UpdateResponse the resource can Set state into.
-func updateResponse(t *testing.T, r resource.Resource) *resource.UpdateResponse {
+func updateResponse(t *testing.T, res resource.Resource) *resource.UpdateResponse {
 	t.Helper()
 
-	state, _ := nullState(t, r)
-
-	return &resource.UpdateResponse{State: state}
+	return &resource.UpdateResponse{State: nullState(t, res)}
 }
 
 // deleteRequest builds a DeleteRequest with the given state attributes.
-func deleteRequest(t *testing.T, r resource.Resource, attrs map[string]any) resource.DeleteRequest {
+func deleteRequest(t *testing.T, res resource.Resource, attrs map[string]any) resource.DeleteRequest {
 	t.Helper()
 
-	return resource.DeleteRequest{State: stateWith(t, r, attrs)}
+	return resource.DeleteRequest{State: stateWith(t, res, attrs)}
 }
 
 // deleteResponse builds an empty DeleteResponse.
-func deleteResponse(t *testing.T, r resource.Resource) *resource.DeleteResponse {
+func deleteResponse(t *testing.T, res resource.Resource) *resource.DeleteResponse {
 	t.Helper()
 
-	state, _ := nullState(t, r)
-
-	return &resource.DeleteResponse{State: state}
+	return &resource.DeleteResponse{State: nullState(t, res)}
 }
 
 // importResponse builds an empty ImportStateResponse with the resource schema.
-func importResponse(t *testing.T, r resource.Resource) *resource.ImportStateResponse {
+func importResponse(t *testing.T, res resource.Resource) *resource.ImportStateResponse {
 	t.Helper()
 
-	state, _ := nullState(t, r)
-
-	return &resource.ImportStateResponse{State: state}
+	return &resource.ImportStateResponse{State: nullState(t, res)}
 }
 
-// configureResource drives r's Configure method with a Client built from the given services.
-func configureResource(t *testing.T, r resource.Resource, client *limaProvider.Client) {
+// configureResource drives res's Configure method with the given services.
+func configureResource(t *testing.T, res resource.Resource, client *limaProvider.Client) {
 	t.Helper()
 
+	withConfigure, ok := res.(resource.ResourceWithConfigure)
+	if !ok {
+		t.Fatalf("resource does not implement ResourceWithConfigure (%T)", res)
+	}
+
 	resp := &resource.ConfigureResponse{}
-	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{ProviderData: client}, resp)
+	withConfigure.Configure(context.Background(), resource.ConfigureRequest{ProviderData: client}, resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -175,13 +188,13 @@ func configureResource(t *testing.T, r resource.Resource, client *limaProvider.C
 // ── data source helpers ─────────────────────────────────────────────────────
 
 // emptyDataSourceResponse builds a ReadResponse with an all-null state.
-func emptyDataSourceResponse(t *testing.T, d datasource.DataSource) *datasource.ReadResponse {
+func emptyDataSourceResponse(t *testing.T, dataSource datasource.DataSource) *datasource.ReadResponse {
 	t.Helper()
 
 	ctx := context.Background()
 
 	var schemaResp datasource.SchemaResponse
-	d.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
+	dataSource.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
 
 	sch := schemaResp.Schema
 	tfType := sch.Type().TerraformType(ctx)
@@ -191,14 +204,77 @@ func emptyDataSourceResponse(t *testing.T, d datasource.DataSource) *datasource.
 	return &datasource.ReadResponse{State: state}
 }
 
-// configureDataSource drives d's Configure method with the given client.
-func configureDataSource(t *testing.T, d datasource.DataSource, client *limaProvider.Client) {
+// configureDataSource drives ds's Configure method with the given client.
+func configureDataSource(t *testing.T, dataSource datasource.DataSource, client *limaProvider.Client) {
 	t.Helper()
 
+	withConfigure, ok := dataSource.(datasource.DataSourceWithConfigure)
+	if !ok {
+		t.Fatalf("data source does not implement DataSourceWithConfigure (%T)", dataSource)
+	}
+
 	resp := &datasource.ConfigureResponse{}
-	d.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: client}, resp)
+	withConfigure.Configure(context.Background(), datasource.ConfigureRequest{ProviderData: client}, resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+}
+
+// assertImportedState drives ImportState on res and asserts the imported ID and
+// name via the decode callback, which extracts them from the response state.
+func assertImportedState(
+	t *testing.T,
+	res resource.Resource,
+	importedID string,
+	decode func(t *testing.T, resp *resource.ImportStateResponse) (string, string),
+) {
+	t.Helper()
+
+	resp := importResponse(t, res)
+
+	withImport, ok := res.(resource.ResourceWithImportState)
+	if !ok {
+		t.Fatalf("resource does not implement ResourceWithImportState (%T)", res)
+	}
+
+	withImport.ImportState(context.Background(), resource.ImportStateRequest{ID: importedID}, resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("ImportState() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	id, name := decode(t, resp)
+
+	if id != importedID {
+		t.Errorf("state id = %q, want %q", id, importedID)
+	}
+
+	if name != importedID {
+		t.Errorf("state name = %q, want %q", name, importedID)
+	}
+}
+
+// assertCreateSurvivesRefreshFailure runs Create with a failing List service
+// (so the post-create refresh no-ops silently) and asserts that the plan-derived
+// name survives. Shared by the three resources' create-after-refresh-failure tests.
+func assertCreateSurvivesRefreshFailure(
+	t *testing.T,
+	res resource.Resource,
+	attrs map[string]any,
+	wantName string,
+	nameOf func(t *testing.T, resp *resource.CreateResponse) string,
+) {
+	t.Helper()
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if got := nameOf(t, resp); got != wantName {
+		t.Errorf("state name = %q, want %q (plan values should survive refresh failure)", got, wantName)
 	}
 }

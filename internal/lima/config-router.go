@@ -274,8 +274,8 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 
 	decodedMap, ok := normalizeValue(decoded).(map[string]any)
 	if !ok {
-		// coverage: NormalizeValue always returns map[string]any for YAML-decoded
-		// objects. This branch is unreachable with standard YAML decoding.
+		// A scalar (or list) input cannot be a typed YAML object; return an
+		// empty tree rather than failing the merge.
 		return map[string]any{}, nil
 	}
 
@@ -390,6 +390,7 @@ func mergeSlice(dst, src []any) []any {
 
 		if _, hasName := elemMap["name"]; !hasName {
 			copied, _ := deepCopy(src).([]any)
+
 			return copied
 		}
 	}

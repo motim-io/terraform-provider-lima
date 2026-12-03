@@ -2278,3 +2278,38 @@ func TestParseSizeToGiB_caseInsensitive(t *testing.T) {
 }
 
 // ── RunWithStdin ───────────────────────────────────────────────────────────
+
+func TestToTypedTree_ScalarInput(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// A scalar input marshals to a scalar YAML document; the decoded value
+	// is not a map, so ToTypedTree must return an empty tree rather than a
+	// nil error with a nil map (callers would otherwise merge a nil map).
+	tree, err := testRouter().ToTypedTree(42)
+	if err != nil {
+		t.Fatalf("ToTypedTree() error = %v", err)
+	}
+
+	if tree == nil {
+		t.Fatal("ToTypedTree() returned nil tree, want an empty (non-nil) map")
+	}
+
+	if len(tree) != 0 {
+		t.Errorf("ToTypedTree() len = %d, want 0", len(tree))
+	}
+}
+
+func TestToTypedTree_ListInput(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tree, err := testRouter().ToTypedTree([]string{"a", "b"})
+	if err != nil {
+		t.Fatalf("ToTypedTree() error = %v", err)
+	}
+
+	if len(tree) != 0 {
+		t.Errorf("ToTypedTree() len = %d, want 0", len(tree))
+	}
+}

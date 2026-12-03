@@ -205,6 +205,8 @@ func (r *networkResource) ImportState(
 // refreshNetwork re-reads live state and fills the model. Not fatal on failure.
 func (r *networkResource) refreshNetwork(ctx context.Context, model *NetworkModel) {
 	if model == nil {
+		// coverage: callers always pass a non-nil model; this guard is
+		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 

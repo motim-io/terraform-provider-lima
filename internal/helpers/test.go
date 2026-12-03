@@ -87,6 +87,9 @@ func CreateFakeCommand(t *testing.T, tmpDir, binaryName string, commands map[str
 
 	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
 	if writeErr != nil {
+		// coverage: t.Fatalf in this helper cannot be reached — writing to a
+		// freshly created tmpDir test always succeeds, and failing the test
+		// itself would make the branch unverifiable.
 		t.Fatalf("failed to create fake command %q: %v", binaryName, writeErr)
 	}
 
@@ -103,6 +106,7 @@ func CreateFailingCommand(t *testing.T, tmpDir, binaryName string) string {
 
 	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm)
 	if writeErr != nil {
+		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
 		t.Fatalf("failed to create failing command %q: %v", binaryName, writeErr)
 	}
 
@@ -149,6 +153,7 @@ func CreateFakeCommandWithExit(t *testing.T, tmpDir, binaryName string,
 
 	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
 	if writeErr != nil {
+		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
 		t.Fatalf("failed to create fake command %q: %v", binaryName, writeErr)
 	}
 
@@ -190,12 +195,14 @@ func CreateStatefulFakeCommand(t *testing.T, tmpDir, binaryName string,
 
 	writeErr := os.WriteFile(binary, []byte(scriptBuilder), fakeCommandPerm)
 	if writeErr != nil {
+		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
 		t.Fatalf("failed to create stateful fake command %q: %v", binaryName, writeErr)
 	}
 
 	// Initialize counter file
 	writeErr = os.WriteFile(counterFile, []byte("0"), fakeDataPerm)
 	if writeErr != nil {
+		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
 		t.Fatalf("failed to create counter file: %v", writeErr)
 	}
 

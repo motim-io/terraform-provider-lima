@@ -163,7 +163,7 @@ func TestOriginal(t *testing.T) {
 func TestVersionFactoryParse(t *testing.T) {
 	t.Parallel()
 
-	factory := abi.VersionFactory{}
+	factory := abi.VersionFactory{GoVersion: abi.GoVersion{}}
 
 	t.Run("valid version", func(t *testing.T) {
 		t.Parallel()

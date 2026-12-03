@@ -355,6 +355,8 @@ func (r *instanceResource) ImportState(
 // the model already holds good config values, and the next refresh fills the rest.
 func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceModel) {
 	if model == nil {
+		// coverage: callers always pass a non-nil model; this guard is
+		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 

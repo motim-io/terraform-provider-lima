@@ -6,6 +6,24 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
+const (
+	testImageImageA = "https://example.com/a.qcow2"
+	testImageImageB = "https://example.com/b.qcow2"
+)
+
+func testDisk() domain.Disk {
+	return domain.Disk{
+		Name:        "disk-1",
+		Size:        0,
+		Format:      "",
+		Dir:         "",
+		Instance:    "",
+		InstanceDir: "",
+		MountPoint:  "",
+		FSType:      "",
+	}
+}
+
 func TestDiskInUse(t *testing.T) {
 	t.Parallel()
 
@@ -14,16 +32,8 @@ func TestDiskInUse(t *testing.T) {
 		disk domain.Disk
 		want bool
 	}{
-		{
-			name: "not in use",
-			disk: domain.Disk{Name: "disk-1"},
-			want: false,
-		},
-		{
-			name: "in use",
-			disk: domain.Disk{Name: "disk-1", Instance: "instance-1"},
-			want: true,
-		},
+		{name: "not in use", disk: testDisk(), want: false},
+		{name: "in use", disk: withInstance(testDisk()), want: true},
 	}
 
 	for _, test := range tests {
@@ -37,108 +47,90 @@ func TestDiskInUse(t *testing.T) {
 	}
 }
 
+func withInstance(disk domain.Disk) domain.Disk {
+	disk.Instance = "instance-1"
+
+	return disk
+}
+
+func templateLocations(t *testing.T, images []domain.TemplateImage, want []string) {
+	t.Helper()
+
+	assertImageLocations(t, domain.Template{Images: images}.ImageLocations(), want)
+}
+
+func viewLocations(t *testing.T, images []domain.Image, want []string) {
+	t.Helper()
+
+	assertImageLocations(t, domain.InstanceConfigView{Images: images}.ImageLocations(), want)
+}
+
 func TestTemplateImageLocations(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name     string
-		template domain.Template
-		want     []string
-	}{
-		{
-			name:     "empty",
-			template: domain.Template{},
-			want:     []string{},
-		},
-		{
-			name: "all locations",
-			template: domain.Template{
-				Images: []domain.TemplateImage{
-					{Location: "https://example.com/a.qcow2"},
-					{Location: "https://example.com/b.qcow2"},
-				},
-			},
-			want: []string{"https://example.com/a.qcow2", "https://example.com/b.qcow2"},
-		},
-		{
-			name: "skips empty locations",
-			template: domain.Template{
-				Images: []domain.TemplateImage{
-					{Location: ""},
-					{Location: "https://example.com/b.qcow2"},
-				},
-			},
-			want: []string{"https://example.com/b.qcow2"},
-		},
-	}
+	t.Run("empty", func(t *testing.T) {
+		t.Parallel()
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		templateLocations(t, nil, []string{})
+	})
 
-			got := test.template.ImageLocations()
-			if len(got) != len(test.want) {
-				t.Fatalf("ImageLocations() length = %d, want %d", len(got), len(test.want))
-			}
+	t.Run("all locations", func(t *testing.T) {
+		t.Parallel()
 
-			for i, want := range test.want {
-				if got[i] != want {
-					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], want)
-				}
-			}
-		})
-	}
+		templateLocations(t, []domain.TemplateImage{
+			{Location: testImageImageA, Arch: "", Digest: ""},
+			{Location: testImageImageB, Arch: "", Digest: ""},
+		}, []string{testImageImageA, testImageImageB})
+	})
+
+	t.Run("skips empty locations", func(t *testing.T) {
+		t.Parallel()
+
+		templateLocations(t, []domain.TemplateImage{
+			{Location: "", Arch: "", Digest: ""},
+			{Location: testImageImageB, Arch: "", Digest: ""},
+		}, []string{testImageImageB})
+	})
 }
 
 func TestInstanceConfigViewImageLocations(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		view  domain.InstanceConfigView
-		want  []string
-	}{
-		{
-			name: "empty",
-			view: domain.InstanceConfigView{},
-			want: []string{},
-		},
-		{
-			name: "all locations",
-			view: domain.InstanceConfigView{
-				Images: []domain.Image{
-					{Location: "https://example.com/a.qcow2"},
-					{Location: "https://example.com/b.qcow2"},
-				},
-			},
-			want: []string{"https://example.com/a.qcow2", "https://example.com/b.qcow2"},
-		},
-		{
-			name: "skips empty locations",
-			view: domain.InstanceConfigView{
-				Images: []domain.Image{
-					{Location: ""},
-					{Location: "https://example.com/b.qcow2"},
-				},
-			},
-			want: []string{"https://example.com/b.qcow2"},
-		},
+	t.Run("empty", func(t *testing.T) {
+		t.Parallel()
+
+		viewLocations(t, nil, []string{})
+	})
+
+	t.Run("all locations", func(t *testing.T) {
+		t.Parallel()
+
+		viewLocations(t, []domain.Image{
+			{Location: testImageImageA, Arch: ""},
+			{Location: testImageImageB, Arch: ""},
+		}, []string{testImageImageA, testImageImageB})
+	})
+
+	t.Run("skips empty locations", func(t *testing.T) {
+		t.Parallel()
+
+		viewLocations(t, []domain.Image{
+			{Location: "", Arch: ""},
+			{Location: testImageImageB, Arch: ""},
+		}, []string{testImageImageB})
+	})
+}
+
+func assertImageLocations(t *testing.T, got, want []string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("ImageLocations() length = %d, want %d", len(got), len(want))
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := test.view.ImageLocations()
-			if len(got) != len(test.want) {
-				t.Fatalf("ImageLocations() length = %d, want %d", len(got), len(test.want))
-			}
-
-			for i, want := range test.want {
-				if got[i] != want {
-					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], want)
-				}
-			}
-		})
+	for i, want := range want {
+		if got[i] != want {
+			t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], want)
+		}
 	}
 }

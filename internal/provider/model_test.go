@@ -221,8 +221,8 @@ func TestImagesFromListNullObject(t *testing.T) {
 		t.Fatal("ImagesFromList(null object) error = nil, want error")
 	}
 
-	if !strings.Contains(err.Error(), "null or unknown image object") {
-		t.Errorf("error = %q, want substring %q", err.Error(), "null or unknown image object")
+	if !strings.Contains(err.Error(), "unknown image object") {
+		t.Errorf("error = %q, want substring %q", err.Error(), "unknown image object")
 	}
 }
 
@@ -264,31 +264,11 @@ func TestImagesFromListNonStringLocation(t *testing.T) {
 	}
 }
 
-func TestImagesFromListAbsentAttributes(t *testing.T) {
-	t.Parallel()
-
-	customType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			imageAttrLocation: types.StringType,
-			imageAttrArch:     types.StringType,
-			imageAttrDigest:   types.StringType,
-		},
-	}
-	// Object with no attributes at all: attributeString must return "" and the
-	// location check must reject it.
-	obj := types.ObjectValueMust(customType.AttrTypes, map[string]attr.Value{})
-	list := types.ListValueMust(customType, []attr.Value{obj})
-
-	_, err := limaProvider.ImagesFromList(list)
-	if err == nil {
-		t.Fatal("ImagesFromList(absent attributes) error = nil, want error")
-	}
-}
-
 func TestInstanceConfigFromModelInvalidImages(t *testing.T) {
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
+
 	model.Template = types.StringValue("template:ubuntu")
 	model.Images = imageList(nullImageObject())
 

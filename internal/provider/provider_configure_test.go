@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -17,15 +18,21 @@ import (
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
+var errConfigureBoom = errors.New("boom")
+
+func emptyClient() *limaProvider.Client {
+	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: nil}
+}
+
 // configureRequestFor builds a provider.ConfigureRequest for the given
 // configuration attributes.
-func configureRequestFor(t *testing.T, p *limaProvider.Provider, attrs map[string]any) provider.ConfigureRequest {
+func configureRequestFor(t *testing.T, prov *limaProvider.Provider, attrs map[string]any) provider.ConfigureRequest {
 	t.Helper()
 
 	ctx := context.Background()
 
 	var schemaResp provider.SchemaResponse
-	p.Schema(ctx, provider.SchemaRequest{}, &schemaResp)
+	prov.Schema(ctx, provider.SchemaRequest{}, &schemaResp)
 
 	sch := schemaResp.Schema
 	tfType := sch.Type().TerraformType(ctx)
@@ -35,16 +42,14 @@ func configureRequestFor(t *testing.T, p *limaProvider.Provider, attrs map[strin
 		raw[name] = nil
 	}
 
-	for k, v := range attrs {
-		raw[k] = v
-	}
+	maps.Copy(raw, attrs)
 
 	data, err := json.Marshal(raw)
 	if err != nil {
 		t.Fatalf("marshal configure JSON: %v", err)
 	}
 
-	value, err := tftypes.ValueFromJSON(data, tfType)
+	value, err := tftypes.ValueFromJSONWithOpts(data, tfType, tftypes.ValueFromJSONOpts{})
 	if err != nil {
 		t.Fatalf("parse configure value: %v", err)
 	}
@@ -57,34 +62,71 @@ func configureRequestFor(t *testing.T, p *limaProvider.Provider, attrs map[strin
 func TestNewDefaultVersion(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New(nil, "")
+	prov := limaProvider.New(nil, "")
 
 	var resp provider.MetadataResponse
-	p.Metadata(context.Background(), provider.MetadataRequest{}, &resp)
+	prov.Metadata(context.Background(), provider.MetadataRequest{}, &resp)
 
 	if resp.Version != "dev" {
 		t.Errorf("Version = %q, want %q", resp.Version, "dev")
 	}
 }
 
+func TestProviderConfigureDecodeError(t *testing.T) {
+	t.Parallel()
+
+	called := false
+	prov := limaProvider.New(func(_, _ string, _, _ time.Duration) (*limaProvider.Client, error) {
+		called = true
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	var schemaResp provider.SchemaResponse
+	prov.Schema(context.Background(), provider.SchemaRequest{}, &schemaResp)
+
+	req := provider.ConfigureRequest{
+		Config: tfsdk.Config{
+			Schema: schemaResp.Schema,
+			Raw:    tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, nil),
+		},
+	}
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), req, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Configure() expected diagnostic for undecodable config, got none")
+	}
+
+	if called {
+		t.Error("factory should not be called when config cannot be decoded")
+	}
+}
+
 func TestProviderConfigureSuccess(t *testing.T) {
 	t.Parallel()
 
-	fakeClient := &limaProvider.Client{}
+	fakeClient := emptyClient()
 
-	var gotPath, gotHome string
-	var gotTimeout, gotStart time.Duration
+	var (
+		gotPath, gotHome     string
+		gotTimeout, gotStart time.Duration
+	)
 
-	p := limaProvider.New(func(limactlPath, limaHome string, timeout, startTimeout time.Duration) (*limaProvider.Client, error) {
+	prov := limaProvider.New(func(
+		limactlPath, limaHome string, timeout, startTimeout time.Duration,
+	) (*limaProvider.Client, error) {
 		gotPath, gotHome = limactlPath, limaHome
 		gotTimeout, gotStart = timeout, startTimeout
+
 		return fakeClient, nil
 	}, "0.1.0")
 
 	resp := &provider.ConfigureResponse{}
-	p.Configure(context.Background(), configureRequestFor(t, p, map[string]any{
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
 		"limactl_path": "/custom/limactl",
-		"lima_home":    "/custom/home",
+		attrLimaHome:   "/custom/home",
 	}), resp)
 
 	for _, diag := range resp.Diagnostics {
@@ -121,13 +163,14 @@ func TestProviderConfigureTimeoutOverrides(t *testing.T) {
 
 	var gotTimeout, gotStart time.Duration
 
-	p := limaProvider.New(func(_, _ string, timeout, startTimeout time.Duration) (*limaProvider.Client, error) {
+	prov := limaProvider.New(func(_, _ string, timeout, startTimeout time.Duration) (*limaProvider.Client, error) {
 		gotTimeout, gotStart = timeout, startTimeout
-		return &limaProvider.Client{}, nil
+
+		return emptyClient(), nil
 	}, "0.1.0")
 
 	resp := &provider.ConfigureResponse{}
-	p.Configure(context.Background(), configureRequestFor(t, p, map[string]any{
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
 		"timeout_seconds":       42,
 		"start_timeout_seconds": 7,
 	}), resp)
@@ -148,12 +191,12 @@ func TestProviderConfigureTimeoutOverrides(t *testing.T) {
 func TestProviderConfigureFactoryError(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New(func(_, _ string, _, _ time.Duration) (*limaProvider.Client, error) {
-		return nil, errors.New("boom")
+	prov := limaProvider.New(func(_, _ string, _, _ time.Duration) (*limaProvider.Client, error) {
+		return nil, errConfigureBoom
 	}, "0.1.0")
 
 	resp := &provider.ConfigureResponse{}
-	p.Configure(context.Background(), configureRequestFor(t, p, map[string]any{}), resp)
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{}), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Configure() expected error diagnostic from factory, got none")
@@ -183,14 +226,22 @@ func TestResourceConfigureRejectsBadProviderData(t *testing.T) {
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[1],
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[2],
 	} {
-		factoryFn, ok := factory.(func() resource.Resource)
-		if !ok {
+		factoryFn, isFactory := factory.(func() resource.Resource)
+
+		if !isFactory {
 			t.Fatalf("factory is %T", factory)
 		}
-		r := factoryFn()
+
+		res := factoryFn()
 
 		resp := &resource.ConfigureResponse{}
-		r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{ProviderData: "not-a-client"}, resp)
+		withConfigure, isConfigurable := res.(resource.ResourceWithConfigure)
+
+		if !isConfigurable {
+			t.Fatalf("resource does not implement ResourceWithConfigure (%T)", res)
+		}
+
+		withConfigure.Configure(context.Background(), resource.ConfigureRequest{ProviderData: "not-a-client"}, resp)
 
 		if !resp.Diagnostics.HasError() {
 			t.Error("Configure() expected error diagnostic for non-Client ProviderData")
@@ -201,12 +252,18 @@ func TestResourceConfigureRejectsBadProviderData(t *testing.T) {
 func TestDataSourceConfigureRejectsBadProviderData(t *testing.T) {
 	t.Parallel()
 
-	p := limaProvider.New(nil, "0.1.0")
+	prov := limaProvider.New(nil, "0.1.0")
 	for index := range 4 {
-		d := p.DataSources(context.Background())[index]()
+		dataSource := prov.DataSources(context.Background())[index]()
 
 		resp := &datasource.ConfigureResponse{}
-		d.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: 42}, resp)
+		withConfigure, isConfigurable := dataSource.(datasource.DataSourceWithConfigure)
+
+		if !isConfigurable {
+			t.Fatalf("data source does not implement DataSourceWithConfigure (%T)", dataSource)
+		}
+
+		withConfigure.Configure(context.Background(), datasource.ConfigureRequest{ProviderData: 42}, resp)
 
 		if !resp.Diagnostics.HasError() {
 			t.Error("Configure() expected error diagnostic for non-Client ProviderData")

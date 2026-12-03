@@ -11,38 +11,118 @@ import (
 
 var errFakeOp = errors.New("fake service operation failed")
 
+func baseInstance() domain.Instance {
+	return domain.Instance{
+		Name:                  instanceName,
+		Hostname:              instanceHostname,
+		Status:                instanceStatus,
+		Dir:                   instanceDir,
+		Type:                  domain.InstanceTypeVZ,
+		Arch:                  domain.ArchAARCH64,
+		CPUs:                  4,
+		Memory:                4 * 1024 * 1024 * 1024,
+		Disk:                  50 * 1024 * 1024 * 1024,
+		SSHAddress:            sshAddress,
+		SSHConfigFile:         sshConfigFile,
+		SSHLocalPort:          nil,
+		AutoStartedIdentifier: nil,
+		AdditionalDisks:       nil,
+		Protected:             true,
+		LimaVersion:           hostVersion,
+		Param:                 nil,
+		DriverPID:             nil,
+		HostAgentPID:          nil,
+		Errors:                nil,
+		Message:               "ok",
+		Networks:              nil,
+		Config:                nil,
+	}
+}
+
+func baseDisk() domain.Disk {
+	return domain.Disk{
+		Name:        diskName,
+		Size:        20 * 1024 * 1024 * 1024,
+		Format:      domain.DiskFormatQcow2,
+		Dir:         "/tmp/lima/data/" + diskName,
+		Instance:    instanceName,
+		InstanceDir: instanceDir,
+		MountPoint:  diskMount,
+		FSType:      diskFS,
+	}
+}
+
+func baseNetwork() domain.Network {
+	return domain.Network{
+		Name:      netName,
+		Mode:      domain.NetworkModeCreateBridged,
+		Gateway:   netGateway,
+		Netmask:   netNetmask,
+		Interface: netInterface,
+	}
+}
+
+func baseHostInfo() domain.HostInfo {
+	return domain.HostInfo{
+		Version:   hostVersion,
+		LimaHome:  limaHomeDir,
+		VMTypes:   []string{"qemu", "vz"},
+		HostOS:    hostOS,
+		HostArch:  hostArch,
+		Templates: []domain.TemplateInfo{},
+	}
+}
+
 // ── Instance ────────────────────────────────────────────────────────────────
 
 type fakeInstanceService struct {
-	instances map[string]domain.Instance
-	createErr error
-	editErr   error
-	deleteErr error
-	protectErr error
-	unprotectErr error
-	enableAutostartErr error
+	instances           map[string]domain.Instance
+	createErr           error
+	editErr             error
+	deleteErr           error
+	protectErr          error
+	unprotectErr        error
+	enableAutostartErr  error
 	disableAutostartErr error
-	listErr   error
-	listAllErr error
-	calls      []string
-	createCfg  *domain.InstanceConfig
-	editCfg    *domain.InstanceConfig
+	listErr             error
+	listAllErr          error
+	calls               []string
+	createCfg           *domain.InstanceConfig
+	editCfg             *domain.InstanceConfig
 }
 
 func newFakeInstanceService() *fakeInstanceService {
-	return &fakeInstanceService{instances: map[string]domain.Instance{}}
+	return &fakeInstanceService{
+		instances:           map[string]domain.Instance{},
+		createErr:           nil,
+		editErr:             nil,
+		deleteErr:           nil,
+		protectErr:          nil,
+		unprotectErr:        nil,
+		enableAutostartErr:  nil,
+		disableAutostartErr: nil,
+		listErr:             nil,
+		listAllErr:          nil,
+		calls:               nil,
+		createCfg:           nil,
+		editCfg:             nil,
+	}
 }
-
-func (f *fakeInstanceService) record(name string) { f.calls = append(f.calls, name) }
 
 func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg *domain.InstanceConfig) error {
 	f.record("CreateInstance")
+
 	if f.createErr != nil {
 		return f.createErr
 	}
 
 	f.createCfg = cfg
-	f.instances[name] = domain.Instance{Name: name, Status: "Running", Hostname: "testhost", Dir: "/tmp/lima/data/" + name}
+
+	inst := baseInstance()
+	inst.Name = name
+	inst.Dir = "/tmp/lima/data/" + name
+	f.instances[name] = inst
+
 	return nil
 }
 
@@ -50,30 +130,41 @@ func (f *fakeInstanceService) CloneInstance(_ context.Context, _, _ string, _ *d
 	return nil
 }
 
-func (f *fakeInstanceService) RenameInstance(_ context.Context, _, _ string) error { return nil }
+func (f *fakeInstanceService) RenameInstance(_ context.Context, _, _ string) error {
+	return nil
+}
 
 func (f *fakeInstanceService) EditInstance(_ context.Context, _ string, cfg *domain.InstanceConfig) error {
 	f.record("EditInstance")
+
 	if f.editErr != nil {
 		return f.editErr
 	}
 
 	f.editCfg = cfg
+
 	return nil
 }
 
 func (f *fakeInstanceService) DeleteInstance(_ context.Context, name string) error {
 	f.record("DeleteInstance")
+
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
 
+	if _, ok := f.instances[name]; !ok {
+		return domain.ErrInstanceNotFound
+	}
+
 	delete(f.instances, name)
+
 	return nil
 }
 
 func (f *fakeInstanceService) ProtectInstance(_ context.Context, name string) error {
 	f.record("ProtectInstance")
+
 	if f.protectErr != nil {
 		return f.protectErr
 	}
@@ -81,11 +172,13 @@ func (f *fakeInstanceService) ProtectInstance(_ context.Context, name string) er
 	inst := f.instances[name]
 	inst.Protected = true
 	f.instances[name] = inst
+
 	return nil
 }
 
 func (f *fakeInstanceService) UnprotectInstance(_ context.Context, name string) error {
 	f.record("UnprotectInstance")
+
 	if f.unprotectErr != nil {
 		return f.unprotectErr
 	}
@@ -93,11 +186,13 @@ func (f *fakeInstanceService) UnprotectInstance(_ context.Context, name string) 
 	inst := f.instances[name]
 	inst.Protected = false
 	f.instances[name] = inst
+
 	return nil
 }
 
-func (f *fakeInstanceService) EnableAutostart(_ context.Context, name string) error {
+func (f *fakeInstanceService) EnableAutostart(_ context.Context, _ string) error {
 	f.record("EnableAutostart")
+
 	if f.enableAutostartErr != nil {
 		return f.enableAutostartErr
 	}
@@ -105,8 +200,9 @@ func (f *fakeInstanceService) EnableAutostart(_ context.Context, name string) er
 	return nil
 }
 
-func (f *fakeInstanceService) DisableAutostart(_ context.Context, name string) error {
+func (f *fakeInstanceService) DisableAutostart(_ context.Context, _ string) error {
 	f.record("DisableAutostart")
+
 	if f.disableAutostartErr != nil {
 		return f.disableAutostartErr
 	}
@@ -114,9 +210,13 @@ func (f *fakeInstanceService) DisableAutostart(_ context.Context, name string) e
 	return nil
 }
 
-func (f *fakeInstanceService) StartInstance(_ context.Context, _ string) error { return nil }
+func (f *fakeInstanceService) StartInstance(_ context.Context, _ string) error {
+	return nil
+}
 
-func (f *fakeInstanceService) StopInstance(_ context.Context, _ string) error { return nil }
+func (f *fakeInstanceService) StopInstance(_ context.Context, _ string) error {
+	return nil
+}
 
 func (f *fakeInstanceService) ListInstance(_ context.Context, name string) (domain.Instance, error) {
 	if f.listErr != nil {
@@ -137,33 +237,43 @@ func (f *fakeInstanceService) ListAllInstances(_ context.Context) ([]domain.Inst
 	}
 
 	out := make([]domain.Instance, 0, len(f.instances))
+
 	for _, inst := range f.instances {
 		out = append(out, inst)
 	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+
 	return out, nil
 }
 
-func (f *fakeInstanceService) VerifyTemplate(_ context.Context, _ string, _ domain.Instance) (domain.TemplateMatch, error) {
+func (f *fakeInstanceService) VerifyTemplate(
+	_ context.Context,
+	_ string,
+	_ domain.Instance,
+) (domain.TemplateMatch, error) {
 	return domain.TemplateUnknown, nil
 }
 
 func (f *fakeInstanceService) ResolveTemplate(_ context.Context, _ string) (domain.Template, error) {
-	return domain.Template{}, nil
+	return domain.Template{Images: nil}, nil
+}
+
+func (f *fakeInstanceService) record(name string) {
+	f.calls = append(f.calls, name)
 }
 
 // ── Disk ────────────────────────────────────────────────────────────────────
 
 type fakeDiskService struct {
-	disks map[string]domain.Disk
-	createErr error
-	resizeErr error
-	deleteErr error
-	importErr error
-	listErr error
+	disks      map[string]domain.Disk
+	createErr  error
+	resizeErr  error
+	deleteErr  error
+	importErr  error
+	listErr    error
 	listAllErr error
-	calls []string
+	calls      []string
 	lastCreate *diskCreateCall
 	lastResize *diskResizeCall
 }
@@ -180,32 +290,62 @@ type diskResizeCall struct {
 }
 
 func newFakeDiskService() *fakeDiskService {
-	return &fakeDiskService{disks: map[string]domain.Disk{}}
+	return &fakeDiskService{
+		disks:      map[string]domain.Disk{},
+		createErr:  nil,
+		resizeErr:  nil,
+		deleteErr:  nil,
+		importErr:  nil,
+		listErr:    nil,
+		listAllErr: nil,
+		calls:      nil,
+		lastCreate: nil,
+		lastResize: nil,
+	}
 }
 
-func (f *fakeDiskService) CreateDisk(_ context.Context, name string, sizeBytes int64, format domain.DiskFormat) error {
+func (f *fakeDiskService) CreateDisk(
+	_ context.Context,
+	name string,
+	sizeBytes int64,
+	format domain.DiskFormat,
+) error {
 	f.calls = append(f.calls, "CreateDisk")
+
 	if f.createErr != nil {
 		return f.createErr
 	}
 
 	f.lastCreate = &diskCreateCall{name: name, sizeBytes: sizeBytes, format: format}
-	f.disks[name] = domain.Disk{Name: name, Size: sizeBytes, Format: format, Dir: "/tmp/lima/data/" + name}
+
+	d := baseDisk()
+	d.Name = name
+	d.Size = sizeBytes
+	d.Format = format
+	d.Dir = "/tmp/lima/data/" + name
+	f.disks[name] = d
+
 	return nil
 }
 
 func (f *fakeDiskService) ImportDisk(_ context.Context, name, _ string) error {
 	f.calls = append(f.calls, "ImportDisk")
+
 	if f.importErr != nil {
 		return f.importErr
 	}
 
-	f.disks[name] = domain.Disk{Name: name, Dir: "/tmp/lima/data/" + name}
+	d := baseDisk()
+	d.Name = name
+	d.Dir = "/tmp/lima/data/" + name
+	f.disks[name] = d
+
 	return nil
 }
 
 func (f *fakeDiskService) ResizeDisk(_ context.Context, name string, sizeBytes int64) error {
 	f.calls = append(f.calls, "ResizeDisk")
+
 	if f.resizeErr != nil {
 		return f.resizeErr
 	}
@@ -214,16 +354,23 @@ func (f *fakeDiskService) ResizeDisk(_ context.Context, name string, sizeBytes i
 	d := f.disks[name]
 	d.Size = sizeBytes
 	f.disks[name] = d
+
 	return nil
 }
 
 func (f *fakeDiskService) DeleteDisk(_ context.Context, name string) error {
 	f.calls = append(f.calls, "DeleteDisk")
+
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
 
+	if _, ok := f.disks[name]; !ok {
+		return domain.ErrDiskNotFound
+	}
+
 	delete(f.disks, name)
+
 	return nil
 }
 
@@ -246,23 +393,25 @@ func (f *fakeDiskService) ListAllDisks(_ context.Context) ([]domain.Disk, error)
 	}
 
 	out := make([]domain.Disk, 0, len(f.disks))
+
 	for _, d := range f.disks {
 		out = append(out, d)
 	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+
 	return out, nil
 }
 
 // ── Network ─────────────────────────────────────────────────────────────────
 
 type fakeNetworkService struct {
-	networks map[string]domain.Network
-	createErr error
-	deleteErr error
-	listErr error
+	networks   map[string]domain.Network
+	createErr  error
+	deleteErr  error
+	listErr    error
 	listAllErr error
-	calls []string
+	calls      []string
 	lastCreate *networkCreateCall
 }
 
@@ -274,27 +423,54 @@ type networkCreateCall struct {
 }
 
 func newFakeNetworkService() *fakeNetworkService {
-	return &fakeNetworkService{networks: map[string]domain.Network{}}
+	return &fakeNetworkService{
+		networks:   map[string]domain.Network{},
+		createErr:  nil,
+		deleteErr:  nil,
+		listErr:    nil,
+		listAllErr: nil,
+		calls:      nil,
+		lastCreate: nil,
+	}
 }
 
-func (f *fakeNetworkService) CreateNetwork(_ context.Context, name string, mode domain.NetworkCreateMode, bridgeAddress, iface string) error {
+func (f *fakeNetworkService) CreateNetwork(
+	_ context.Context,
+	name string,
+	mode domain.NetworkCreateMode,
+	bridgeAddress, iface string,
+) error {
 	f.calls = append(f.calls, "CreateNetwork")
+
 	if f.createErr != nil {
 		return f.createErr
 	}
 
 	f.lastCreate = &networkCreateCall{name: name, mode: mode, gateway: bridgeAddress, iface: iface}
-	f.networks[name] = domain.Network{Name: name, Mode: mode, Gateway: bridgeAddress, Interface: iface, Netmask: "255.255.255.0"}
+
+	n := baseNetwork()
+	n.Name = name
+	n.Mode = mode
+	n.Gateway = bridgeAddress
+	n.Interface = iface
+	f.networks[name] = n
+
 	return nil
 }
 
 func (f *fakeNetworkService) DeleteNetwork(_ context.Context, name string) error {
 	f.calls = append(f.calls, "DeleteNetwork")
+
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
 
+	if _, ok := f.networks[name]; !ok {
+		return domain.ErrNetworkNotFound
+	}
+
 	delete(f.networks, name)
+
 	return nil
 }
 
@@ -317,11 +493,13 @@ func (f *fakeNetworkService) ListAllNetworks(_ context.Context) ([]domain.Networ
 	}
 
 	out := make([]domain.Network, 0, len(f.networks))
+
 	for _, n := range f.networks {
 		out = append(out, n)
 	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+
 	return out, nil
 }
 
@@ -333,7 +511,7 @@ type fakeHostService struct {
 }
 
 func newFakeHostService(info domain.HostInfo) *fakeHostService {
-	return &fakeHostService{info: info}
+	return &fakeHostService{info: info, infoErr: nil}
 }
 
 func (f *fakeHostService) Info(_ context.Context) (domain.HostInfo, error) {
@@ -344,17 +522,28 @@ func (f *fakeHostService) Info(_ context.Context) (domain.HostInfo, error) {
 	return f.info, nil
 }
 
-func (f *fakeHostService) CheckVersion(_ context.Context) (string, error) { return "2.3.0", nil }
+func (f *fakeHostService) CheckVersion(_ context.Context) (string, error) {
+	return hostVersion, nil
+}
 
-func (f *fakeHostService) Version(_ context.Context) (string, error) { return "2.3.0", nil }
+func (f *fakeHostService) Version(_ context.Context) (string, error) {
+	return hostVersion, nil
+}
 
 // ── Client ──────────────────────────────────────────────────────────────────
 
-func newFakeClient() *limaProvider.Client {
-	return &limaProvider.Client{
-		Host:     newFakeHostService(domain.HostInfo{Version: "2.3.0", LimaHome: "/tmp/lima", VMTypes: []string{"qemu", "vz"}, HostOS: "macOS", HostArch: "arm64"}),
-		Instance: newFakeInstanceService(),
-		Disk:     newFakeDiskService(),
-		Network:  newFakeNetworkService(),
-	}
+func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
+	return &limaProvider.Client{Host: nil, Instance: svc, Disk: nil, Network: nil}
+}
+
+func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
+	return &limaProvider.Client{Host: nil, Instance: nil, Disk: svc, Network: nil}
+}
+
+func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
+	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: svc}
+}
+
+func newHostClient(svc *fakeHostService) *limaProvider.Client {
+	return &limaProvider.Client{Host: svc, Instance: nil, Disk: nil, Network: nil}
 }

@@ -13,6 +13,8 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+const testCpusFlag = "--cpus=2"
+
 // ── CreateInstance ───────────────────────────────────────────────────────────
 
 func TestCreateInstance(t *testing.T) {
@@ -27,7 +29,7 @@ func TestCreateInstance(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{"--cpus=2", "--memory=4"},
+		RequiredFlags: []string{testCpusFlag, "--memory=4"},
 		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
@@ -73,7 +75,7 @@ func TestCreateInstance_Error(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{"--cpus=2"},
+		RequiredFlags: []string{testCpusFlag},
 		YAML:          []byte("config"),
 		OverrideFlags: nil,
 		Hash:          testConfigHash,
@@ -1008,3 +1010,33 @@ exit 1
 }
 
 // ── Service CreateInstance/CloneInstance with KeyedLock=nil ────────────────
+
+func TestCreateInstance_RunWithStdinError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+	client := newTestController(t, tmpDir, fakeLimactl)
+
+	// YAML passes validateYAMLConfig (non-empty + images) but the binary fails.
+	resolved := &lima.ResolvedConfig{
+		RequiredFlags: []string{testCpusFlag},
+		YAML: []byte("cpus: 2\nimages:\n" +
+			"  - location: https://example.com/image.qcow2\n" +
+			"    arch: x86_64\n" +
+			"    digest: sha256:abc123\n"),
+		OverrideFlags: nil,
+		Hash:          testConfigHash,
+	}
+
+	err := client.CreateInstance(t.Context(), "test-instance", resolved)
+	if err == nil {
+		t.Fatal("CreateInstance() expected error for failing limactl with valid YAML, got nil")
+	}
+
+	if errors.Is(err, lima.ErrEmptyConfig) || errors.Is(err, lima.ErrInstanceRequiresImages) {
+		t.Errorf("CreateInstance() error = %v, want RunWithStdin error, not config validation", err)
+	}
+}

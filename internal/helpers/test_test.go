@@ -8,6 +8,12 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+const (
+	beforeOutput = "before"
+	afterOutput  = "after"
+	diskListJSON = "disk list --json"
+)
+
 func TestTestTarget(t *testing.T) {
 	t.Setenv("TF_TEST_TARGET", "")
 
@@ -217,9 +223,9 @@ func TestCreateStatefulFakeCommand(t *testing.T) {
 	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-cmd", []helpers.StatefulCommand{
 		{
 			Key:            lima.TestName,
-			BeforeOutput:   "before",
+			BeforeOutput:   beforeOutput,
 			BeforeExitCode: 0,
-			AfterOutput:    "after",
+			AfterOutput:    afterOutput,
 			AfterExitCode:  1,
 			Transitions:    2,
 		},
@@ -257,9 +263,9 @@ func TestStatefulCommand(t *testing.T) {
 	// Verify StatefulCommand struct is accessible
 	cmd := helpers.StatefulCommand{
 		Key:            lima.TestName,
-		BeforeOutput:   "before",
+		BeforeOutput:   beforeOutput,
 		BeforeExitCode: 0,
-		AfterOutput:    "after",
+		AfterOutput:    afterOutput,
 		AfterExitCode:  1,
 		Transitions:    2,
 	}
@@ -327,10 +333,11 @@ func TestCreateFakeCommandMultiPartKey(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	binary := helpers.CreateFakeCommand(t, tmpDir, "multi-cmd", map[string]string{
-		"disk list --json": "ok",
+		diskListJSON: "ok",
 	})
 
-	if _, err := os.Stat(binary); err != nil {
+	_, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateFakeCommand() failed to create binary: %v", err)
 	}
 }
@@ -340,10 +347,11 @@ func TestCreateFakeCommandWithExitMultiPartKey(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	binary := helpers.CreateFakeCommandWithExit(t, tmpDir, "multi-exit-cmd", map[string]helpers.ExitCommand{
-		"disk list --json": {Output: "ok", ExitCode: 7},
+		diskListJSON: {Output: "ok", ExitCode: 7},
 	}, 0)
 
-	if _, err := os.Stat(binary); err != nil {
+	_, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateFakeCommandWithExit() failed to create binary: %v", err)
 	}
 }
@@ -354,16 +362,17 @@ func TestCreateStatefulFakeCommandMultiPartKey(t *testing.T) {
 	tmpDir := t.TempDir()
 	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "multi-stateful-cmd", []helpers.StatefulCommand{
 		{
-			Key:            "disk list --json",
-			BeforeOutput:   "before",
+			Key:            diskListJSON,
+			BeforeOutput:   beforeOutput,
 			BeforeExitCode: 0,
-			AfterOutput:    "after",
+			AfterOutput:    afterOutput,
 			AfterExitCode:  0,
 			Transitions:    1,
 		},
 	}, 0)
 
-	if _, err := os.Stat(binary); err != nil {
+	_, err := os.Stat(binary)
+	if err != nil {
 		t.Fatalf("CreateStatefulFakeCommand() failed to create binary: %v", err)
 	}
 }

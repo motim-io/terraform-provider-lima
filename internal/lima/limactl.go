@@ -237,6 +237,8 @@ func verifyBinarySafe(path string) (string, error) {
 
 		resolved, err := resolveSymlink(path)
 		if err != nil {
+			// coverage: resolveSymlink fails only if the path is deleted between
+			// Lstat and Readlink — a TOCTOU race that cannot be exercised in a test.
 			return "", err
 		}
 
