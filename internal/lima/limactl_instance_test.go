@@ -108,7 +108,7 @@ func TestIsInstanceProtected(t *testing.T) {
 			err: &lima.CommandError{
 				Binary:   testLimactlBinary,
 				Stdout:   "",
-				Args:     []string{"delete", "vm"},
+				Args:     []string{testDeleteSubcommand, "vm"},
 				ExitCode: 1,
 				Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="instance is protected"`,
 				Cause:    errTestExit,
@@ -228,7 +228,7 @@ func TestDeleteInstance(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"delete": "instance deleted",
+		testDeleteSubcommand: "instance deleted",
 	})
 
 	client := newTestController(t, tmpDir, fakeLimactl)

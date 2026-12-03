@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +54,7 @@ func TestAccMultiVMCluster(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	networks := createTestNetworks(t, svc, suffix)
 	vmConfigs := buildVMConfigs(suffix, networks)
@@ -67,11 +66,6 @@ func TestAccMultiVMCluster(t *testing.T) {
 	}
 
 	verifyMultiVMCluster(t, svc)
-
-	// ── 5. Cleanup ────────────────────────────────────────────────────────
-	cleanupVMs(t, svc, vmConfigs)
-	cleanupVMDisks(t, svc, suffix, vmConfigs)
-	cleanupNetworks(t, svc, networks...)
 }
 
 func createTestNetworks(t *testing.T, svc *lima.Service, suffix string) []string {
@@ -140,7 +134,7 @@ func TestAccDiskLifecycle(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	diskName := "tf-lima-disk-" + randomSuffix()
 
@@ -149,6 +143,9 @@ func TestAccDiskLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDisk() error = %v", err)
 	}
+
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerDiskCleanup(t, svc, &diskName)
 
 	// ── 2. Verify disk exists ─────────────────────────────────────────────
 	disk, err := svc.ListDisk(t.Context(), diskName)
@@ -198,7 +195,7 @@ func TestAccNetworkIsolation(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. Create two networks ────────────────────────────────────────────
 	networkA := fmt.Sprintf("tf-lima-network-%s-a", suffix)
@@ -236,10 +233,6 @@ func TestAccNetworkIsolation(t *testing.T) {
 	if len(instances) < 2 {
 		t.Errorf("ListAllInstances() returned %d instances, want at least 2", len(instances))
 	}
-
-	// ── 4. Cleanup ────────────────────────────────────────────────────────
-	cleanupInstances(t, svc, vmA, vmB)
-	cleanupNetworks(t, svc, networkA, networkB)
 }
 
 // ── Template + Config Resolution Scenario ──────────────────────────────────
@@ -249,7 +242,7 @@ func TestAccTemplateConfigResolution(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	testTypedConfig(t, svc)
 	testLocalTemplate(t, svc)
@@ -279,7 +272,7 @@ func testTypedConfig(t *testing.T, svc *lima.Service) {
 		t.Fatalf("CreateInstance(typed config) error = %v", err)
 	}
 
-	_ = svc.DeleteInstance(t.Context(), name)
+	registerInstanceCleanup(t, svc, &name)
 }
 
 func testLocalTemplate(t *testing.T, svc *lima.Service) {
@@ -305,7 +298,7 @@ func testLocalTemplate(t *testing.T, svc *lima.Service) {
 		t.Fatalf("CreateInstance(template) error = %v", err)
 	}
 
-	_ = svc.DeleteInstance(t.Context(), name)
+	registerInstanceCleanup(t, svc, &name)
 }
 
 func testLimaTemplate(t *testing.T, svc *lima.Service) {
@@ -329,7 +322,7 @@ func testLimaTemplate(t *testing.T, svc *lima.Service) {
 		t.Fatalf("CreateInstance(lima template) error = %v", err)
 	}
 
-	_ = svc.DeleteInstance(t.Context(), name)
+	registerInstanceCleanup(t, svc, &name)
 }
 
 func buildAlpineTemplateContent() string {
@@ -357,7 +350,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
@@ -380,6 +373,9 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
+
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
 
 	// ── 2. Edit with ContainerdMode=system ────────────────────────────────
 	systemCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
@@ -410,9 +406,6 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EditInstance(ContainerdMode=none) error = %v", err)
 	}
-
-	// ── Cleanup ───────────────────────────────────────────────────────────
-	_ = svc.DeleteInstance(t.Context(), instanceName)
 }
 
 // ── Acceptance Test: ParseSizeToGiB with various inputs ──────────────────────
@@ -967,7 +960,7 @@ func TestAccServiceVersion(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	version, err := svc.Version(t.Context())
 	if err != nil {
@@ -986,7 +979,7 @@ func TestAccServiceCheckVersion(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	_, err := svc.CheckVersion(t.Context())
 	if err != nil {
@@ -1001,7 +994,7 @@ func TestAccServiceInfo(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	info, err := svc.Info(t.Context())
 	if err != nil {
@@ -1020,11 +1013,12 @@ func TestAccServiceRenameInstance(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	suffix := randomSuffix()
 	oldName := "tf-lima-instance-" + suffix
 	newName := "tf-lima-renamed-" + suffix
+	currentName := oldName
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{
@@ -1044,17 +1038,20 @@ func TestAccServiceRenameInstance(t *testing.T) {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
 
+	// Register cleanup immediately — the closure sees the post-rename name.
+	registerInstanceCleanup(t, svc, &currentName)
+
 	err = svc.RenameInstance(t.Context(), oldName, newName)
 	if err != nil {
 		t.Fatalf("RenameInstance() error = %v", err)
 	}
 
+	currentName = newName
+
 	_, err = svc.ListInstance(t.Context(), newName)
 	if err != nil {
 		t.Fatalf("ListInstance(newName) error = %v", err)
 	}
-
-	_ = svc.DeleteInstance(t.Context(), newName)
 }
 
 // ── Acceptance Test: Service Protect/Unprotect ───────────────────────────────
@@ -1064,7 +1061,7 @@ func TestAccServiceProtectInstance(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
@@ -1087,10 +1084,8 @@ func TestAccServiceProtectInstance(t *testing.T) {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
 
-	defer func() {
-		_ = svc.UnprotectInstance(t.Context(), instanceName)
-		_ = svc.DeleteInstance(t.Context(), instanceName)
-	}()
+	// Register cleanup immediately — unprotects and deletes on failure.
+	registerInstanceCleanupWithUnprotect(t, svc, &instanceName)
 
 	err = svc.ProtectInstance(t.Context(), instanceName)
 	if err != nil {
@@ -1128,7 +1123,7 @@ func TestAccServiceAutostart(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
@@ -1151,9 +1146,8 @@ func TestAccServiceAutostart(t *testing.T) {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
 
-	defer func() {
-		_ = svc.DeleteInstance(t.Context(), instanceName)
-	}()
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
 
 	err = svc.EnableAutostart(t.Context(), instanceName)
 	if err != nil {
@@ -1174,7 +1168,7 @@ func TestAccDiskSentinelErrors(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	diskName := "tf-lima-disk-" + randomSuffix()
 
@@ -1183,9 +1177,8 @@ func TestAccDiskSentinelErrors(t *testing.T) {
 		t.Fatalf("CreateDisk() error = %v", err)
 	}
 
-	defer func() {
-		_ = svc.DeleteDisk(t.Context(), diskName)
-	}()
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerDiskCleanup(t, svc, &diskName)
 
 	// Duplicate create (triggers IsDiskExists)
 	err = svc.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
@@ -1215,7 +1208,7 @@ func TestAccNetworkSentinelError(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	reservedName := "lima"
 
@@ -1236,7 +1229,7 @@ func TestAccDiskInUse(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	diskName := "tf-lima-disk-" + randomSuffix()
 
@@ -1245,9 +1238,8 @@ func TestAccDiskInUse(t *testing.T) {
 		t.Fatalf("CreateDisk() error = %v", err)
 	}
 
-	defer func() {
-		_ = svc.DeleteDisk(t.Context(), diskName)
-	}()
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerDiskCleanup(t, svc, &diskName)
 
 	disk, err := svc.ListDisk(t.Context(), diskName)
 	if err != nil {
@@ -1270,7 +1262,7 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{
@@ -1289,6 +1281,9 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
+
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
 
 	// Create service with explicit KeyedLock
 	keyedLock := lima.NewKeyedLock()
@@ -1316,13 +1311,13 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 		t.Fatalf("CloneInstance() with KeyedLock error = %v", err)
 	}
 
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &cloneName)
+
 	_, err = svc.ListInstance(t.Context(), cloneName)
 	if err != nil {
 		t.Fatalf("ListInstance(clone) error = %v", err)
 	}
-
-	_ = svc.DeleteInstance(t.Context(), instanceName)
-	_ = svcWithLock.DeleteInstance(t.Context(), cloneName)
 }
 
 // ── Acceptance Test: VerifyTemplate ──────────────────────────────────────────
@@ -1336,7 +1331,7 @@ func TestAccVerifyTemplate(t *testing.T) {
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{
@@ -1356,9 +1351,8 @@ func TestAccVerifyTemplate(t *testing.T) {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
 
-	defer func() {
-		_ = svc.DeleteInstance(context.Background(), instanceName)
-	}()
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
 
 	inst, err := svc.ListInstance(t.Context(), instanceName)
 	if err != nil {
@@ -1387,7 +1381,7 @@ func TestAccServiceImportDisk(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	diskName := "tf-lima-disk-" + randomSuffix()
 	imagePath := "/tmp/nonexistent-image.qcow2"
@@ -1396,7 +1390,9 @@ func TestAccServiceImportDisk(t *testing.T) {
 	err := svc.ImportDisk(t.Context(), diskName, imagePath)
 	_ = err
 
-	_ = svc.DeleteDisk(t.Context(), diskName)
+	// Best-effort cleanup: the import may have failed (the image does not
+	// exist), so the disk may never have been created.
+	registerDiskCleanup(t, svc, &diskName)
 }
 
 // ── Acceptance Test: Service DeleteNetwork with KeyedLock ────────────────────
@@ -1406,7 +1402,7 @@ func TestAccServiceDeleteNetworkKeyedLock(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	networkName := "tf-lima-network-" + randomSuffix()
 
@@ -1414,6 +1410,9 @@ func TestAccServiceDeleteNetworkKeyedLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateNetwork() error = %v", err)
 	}
+
+	// Register cleanup immediately — the body then checks the keyed-lock delete.
+	registerNetworkCleanup(t, svc, &networkName)
 
 	keyedLock := lima.NewKeyedLock()
 	poller := lima.NewPoller(lima.PollerOptions{
@@ -1446,7 +1445,7 @@ func TestAccServiceDeleteDiskKeyedLock(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	diskName := "tf-lima-disk-" + randomSuffix()
 
@@ -1454,6 +1453,9 @@ func TestAccServiceDeleteDiskKeyedLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDisk() error = %v", err)
 	}
+
+	// Register cleanup immediately — the body then checks the keyed-lock delete.
+	registerDiskCleanup(t, svc, &diskName)
 
 	keyedLock := lima.NewKeyedLock()
 	poller := lima.NewPoller(lima.PollerOptions{
@@ -1489,7 +1491,7 @@ func TestAccServiceDeleteInstanceKeyedLock(t *testing.T) {
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{
@@ -1508,6 +1510,9 @@ func TestAccServiceDeleteInstanceKeyedLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
+
+	// Register cleanup immediately — the body then checks the keyed-lock delete.
+	registerInstanceCleanup(t, svc, &instanceName)
 
 	// Create service with KeyedLock for delete
 	keyedLock := lima.NewKeyedLock()
@@ -1541,7 +1546,7 @@ func TestAccServiceCreateDiskKeyedLock(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	diskName := "tf-lima-disk-" + randomSuffix()
 
@@ -1568,7 +1573,8 @@ func TestAccServiceCreateDiskKeyedLock(t *testing.T) {
 		t.Fatalf("CreateDisk() with KeyedLock error = %v", err)
 	}
 
-	_ = svcWithLock.DeleteDisk(t.Context(), diskName)
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerDiskCleanup(t, svc, &diskName)
 }
 
 // ── Acceptance Test: Service with ContainerdMode User ────────────────────────
@@ -1579,7 +1585,7 @@ func TestAccServiceApplyOverridesContainerd(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
@@ -1604,12 +1610,13 @@ func TestAccServiceApplyOverridesContainerd(t *testing.T) {
 		t.Fatalf("CreateInstance(ContainerdMode=) error = %v", err)
 	}
 
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
+
 	_, err = svc.ListInstance(t.Context(), instanceName)
 	if err != nil {
 		t.Fatalf("ListInstance() error = %v", err)
 	}
-
-	_ = svc.DeleteInstance(t.Context(), instanceName)
 }
 
 // ── Acceptance Test: Service Edit with ContainerdMode ────────────────────────
@@ -1619,7 +1626,7 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	suffix := randomSuffix()
 	instanceName := "tf-lima-instance-" + suffix
@@ -1642,6 +1649,9 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
 
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
+
 	editCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.ContainerdMode = lima.ContainerdSystem
 	})
@@ -1650,8 +1660,6 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EditInstance() error = %v", err)
 	}
-
-	_ = svc.DeleteInstance(t.Context(), instanceName)
 }
 
 // ── Acceptance Test: Service with SortedMap ──────────────────────────────────
@@ -2127,7 +2135,8 @@ func containsSubstringMiddle(s, substr string) bool {
 	return false
 }
 
-// createTestNetwork creates a test network and fails the test on error.
+// createTestNetwork creates a test network, registers cleanup, and fails the
+// test on error.
 func createTestNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
 	t.Helper()
 
@@ -2135,9 +2144,12 @@ func createTestNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
 	if err != nil {
 		t.Fatalf("CreateNetwork(%s) error = %v", name, err)
 	}
+
+	registerNetworkCleanup(t, svc, &name)
 }
 
-// createTestInstance creates a test instance and fails the test on error.
+// createTestInstance creates a test instance, registers cleanup, and fails
+// the test on error.
 func createTestInstance(t *testing.T, svc *lima.Service, name string, cfg *lima.InstanceConfig) {
 	t.Helper()
 
@@ -2145,30 +2157,8 @@ func createTestInstance(t *testing.T, svc *lima.Service, name string, cfg *lima.
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
-}
 
-// cleanupInstances deletes the given instances, logging errors but continuing.
-func cleanupInstances(t *testing.T, svc *lima.Service, names ...string) {
-	t.Helper()
-
-	for _, name := range names {
-		err := svc.DeleteInstance(t.Context(), name)
-		if err != nil {
-			t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", name, err)
-		}
-	}
-}
-
-// cleanupNetworks deletes the given networks, logging errors but continuing.
-func cleanupNetworks(t *testing.T, svc *lima.Service, names ...string) {
-	t.Helper()
-
-	for _, name := range names {
-		err := svc.DeleteNetwork(t.Context(), name)
-		if err != nil {
-			t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", name, err)
-		}
-	}
+	registerInstanceCleanup(t, svc, &name)
 }
 
 // createVMDisks creates the specified number of disks for a VM.
@@ -2182,6 +2172,8 @@ func createVMDisks(t *testing.T, svc *lima.Service, suffix, vmName string, count
 		if err != nil {
 			t.Fatalf("CreateDisk(%s) error = %v", diskName, err)
 		}
+
+		registerDiskCleanup(t, svc, &diskName)
 	}
 }
 
@@ -2206,6 +2198,8 @@ func createVMInstance(t *testing.T, svc *lima.Service, name string) {
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
+
+	registerInstanceCleanup(t, svc, &name)
 }
 
 // editVMInstance applies standard edit config to a VM instance.
@@ -2225,33 +2219,5 @@ func editVMInstance(t *testing.T, svc *lima.Service, name string) {
 	err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {
 		t.Logf("EditInstance(%s) error = %v (continuing)", name, err)
-	}
-}
-
-// cleanupVMs deletes the given VM instances, logging errors but continuing.
-func cleanupVMs(t *testing.T, svc *lima.Service, configs []vmConfig) {
-	t.Helper()
-
-	for _, config := range slices.Backward(configs) {
-		err := svc.DeleteInstance(t.Context(), config.name)
-		if err != nil {
-			t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", config.name, err)
-		}
-	}
-}
-
-// cleanupVMDisks deletes the disks created for the given VM configs.
-func cleanupVMDisks(t *testing.T, svc *lima.Service, suffix string, configs []vmConfig) {
-	t.Helper()
-
-	for _, cfg := range configs {
-		for i := range cfg.diskCount {
-			diskName := fmt.Sprintf("tf-lima-disk-%s-%s-%d", suffix, cfg.name, i+1)
-
-			err := svc.DeleteDisk(t.Context(), diskName)
-			if err != nil {
-				t.Logf("DeleteDisk(%s) error = %v (continuing cleanup)", diskName, err)
-			}
-		}
 	}
 }

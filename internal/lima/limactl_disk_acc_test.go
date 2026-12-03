@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
-	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
 // ── Disk Import Acceptance Test ─────────────────────────────────────────────
@@ -20,14 +19,17 @@ func TestAccDiskImport(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
 
-	tmpDir := t.TempDir()
+	// Private per-test home — nothing is stored in the real ~/.lima.
+	svc := accService(t)
+
+	// The disk source file stays in its own tmpdir, distinct from the home.
+	sourceDir := t.TempDir()
 	diskName := "import-source.img"
 	importDiskName := "tf-lima-disk-" + suffix + "-imported"
 
 	// ── 1. Create a sparse disk file ──────────────────────────────────────
-	diskPath := filepath.Join(tmpDir, diskName)
+	diskPath := filepath.Join(sourceDir, diskName)
 
 	err := os.WriteFile(diskPath, nil, 0o600)
 	if err != nil {
@@ -45,6 +47,9 @@ func TestAccDiskImport(t *testing.T) {
 		t.Fatalf("ImportDisk(%s, %s) error = %v", importDiskName, diskPath, err)
 	}
 
+	// Register cleanup immediately — a failure after import still deletes.
+	registerDiskCleanup(t, svc, &importDiskName)
+
 	// ── 3. Verify imported disk exists and has correct metadata ───────────
 	disk, err := svc.ListDisk(t.Context(), importDiskName)
 	if err != nil {
@@ -58,11 +63,5 @@ func TestAccDiskImport(t *testing.T) {
 	// Verify the disk has a non-zero size (approximately 1 GiB)
 	if disk.Size == 0 {
 		t.Errorf("Imported disk size = 0, expected ~1 GiB")
-	}
-
-	// ── 4. Cleanup ────────────────────────────────────────────────────────
-	err = svc.DeleteDisk(t.Context(), importDiskName)
-	if err != nil {
-		t.Fatalf("DeleteDisk(%s) error = %v", importDiskName, err)
 	}
 }

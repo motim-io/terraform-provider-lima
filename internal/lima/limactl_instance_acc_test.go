@@ -28,7 +28,7 @@ func TestAccInstanceClone(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. Create source instance ─────────────────────────────────────────
 	sourceName := "tf-lima-instance-" + suffix + "-src"
@@ -43,10 +43,8 @@ func TestAccInstanceClone(t *testing.T) {
 		t.Fatalf("CreateInstance(%s) error = %v", sourceName, err)
 	}
 
-	// Ensure cleanup of source instance
-	defer func() {
-		_ = svc.DeleteInstance(t.Context(), sourceName)
-	}()
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerInstanceCleanup(t, svc, &sourceName)
 
 	// ── 2. Clone instance ─────────────────────────────────────────────────
 	cloneName := "tf-lima-instance-" + suffix + "-clone"
@@ -61,10 +59,8 @@ func TestAccInstanceClone(t *testing.T) {
 		t.Fatalf("CloneInstance(%s, %s) error = %v", sourceName, cloneName, err)
 	}
 
-	// Ensure cleanup of clone instance
-	defer func() {
-		_ = svc.DeleteInstance(t.Context(), cloneName)
-	}()
+	// Register cleanup immediately — a failure after clone still deletes.
+	registerInstanceCleanup(t, svc, &cloneName)
 
 	// ── 3. Verify both instances exist ────────────────────────────────────
 	verifyInstancesPresent(t, svc, sourceName, cloneName)
@@ -89,10 +85,11 @@ func TestAccInstanceRename(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	oldName := "tf-lima-instance-" + suffix + "-old"
 	newName := "tf-lima-instance-" + suffix + "-new"
+	currentName := oldName
 
 	// ── 1. Create instance ────────────────────────────────────────────────
 	err := svc.CreateInstance(t.Context(), oldName, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
@@ -105,11 +102,16 @@ func TestAccInstanceRename(t *testing.T) {
 		t.Fatalf("CreateInstance(%s) error = %v", oldName, err)
 	}
 
+	// Register cleanup immediately — the closure sees the post-rename name.
+	registerInstanceCleanup(t, svc, &currentName)
+
 	// ── 2. Rename instance ────────────────────────────────────────────────
 	err = svc.RenameInstance(t.Context(), oldName, newName)
 	if err != nil {
 		t.Fatalf("RenameInstance(%s, %s) error = %v", oldName, newName, err)
 	}
+
+	currentName = newName
 
 	// ── 3. Verify old name no longer exists ───────────────────────────────
 	_, err = svc.ListInstance(t.Context(), oldName)
@@ -126,12 +128,6 @@ func TestAccInstanceRename(t *testing.T) {
 	if newInst.Name != newName {
 		t.Errorf("ListInstance(%s).Name = %q, want %q", newName, newInst.Name, newName)
 	}
-
-	// ── 5. Cleanup ────────────────────────────────────────────────────────
-	err = svc.DeleteInstance(t.Context(), newName)
-	if err != nil {
-		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", newName, err)
-	}
 }
 
 // ── Instance Start/Stop Scenario ───────────────────────────────────────────
@@ -142,10 +138,13 @@ func TestAccInstanceStartStop(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 	instanceName := "tf-lima-instance-" + suffix
 
 	createStopDisabledInstance(t, svc, instanceName)
+
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
 
 	// Verify instance is created (may be Running or Stopped)
 	inst, err := svc.ListInstance(t.Context(), instanceName)
@@ -160,9 +159,6 @@ func TestAccInstanceStartStop(t *testing.T) {
 
 	// Stop and verify
 	requireInstanceStopped(t, svc, instanceName)
-
-	// Cleanup
-	_ = svc.DeleteInstance(t.Context(), instanceName)
 }
 
 func createStopDisabledInstance(t *testing.T, svc *lima.Service, name string) {
@@ -230,7 +226,7 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	instanceName := "tf-lima-instance-" + suffix
 
@@ -244,6 +240,9 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
+
+	// Register cleanup immediately — a failure mid-test still deletes.
+	registerInstanceCleanupWithUnprotect(t, svc, &instanceName)
 
 	// ── 2. Verify instance is not protected ───────────────────────────────
 	assertInstanceNotProtected(t, svc, instanceName)
@@ -271,6 +270,10 @@ func TestAccInstanceProtectUnprotect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeleteInstance(%s) after unprotect error = %v", instanceName, err)
 	}
+
+	// Mark the instance as deleted so the cleanup no-ops; the body already
+	// verified the delete.
+	instanceName = ""
 }
 
 // ── Instance Autostart Scenario ────────────────────────────────────────────
@@ -281,7 +284,7 @@ func TestAccInstanceAutostart(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	instanceName := "tf-lima-instance-" + suffix
 
@@ -296,6 +299,9 @@ func TestAccInstanceAutostart(t *testing.T) {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
 
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
+
 	// ── 2. Enable autostart ───────────────────────────────────────────────
 	err = svc.EnableAutostart(t.Context(), instanceName)
 	if err != nil {
@@ -306,12 +312,6 @@ func TestAccInstanceAutostart(t *testing.T) {
 	err = svc.DisableAutostart(t.Context(), instanceName)
 	if err != nil {
 		t.Fatalf("DisableAutostart(%s) error = %v", instanceName, err)
-	}
-
-	// ── 4. Cleanup ────────────────────────────────────────────────────────
-	err = svc.DeleteInstance(t.Context(), instanceName)
-	if err != nil {
-		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", instanceName, err)
 	}
 }
 
@@ -324,7 +324,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 	baseName := "tf-lima-instance-" + suffix
 
 	// ── 1. Create instance ────────────────────────────────────────────────
@@ -341,7 +341,8 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 		t.Fatalf("CreateInstance(%s) error = %v", baseName, err)
 	}
 
-	defer func() { _ = svc.DeleteInstance(t.Context(), baseName) }()
+	// Register cleanup immediately — the closure sees the post-rename name.
+	registerInstanceCleanupWithUnprotect(t, svc, &baseName)
 
 	// ── 2. Edit instance ──────────────────────────────────────────────────
 	editInstance(t, svc, baseName)
@@ -355,7 +356,9 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	cloneName := baseName + "-clone"
 
 	requireCloneInstance(t, svc, baseName, cloneName)
-	defer func() { _ = svc.DeleteInstance(t.Context(), cloneName) }()
+
+	// Register cleanup immediately — a failure after clone still deletes.
+	registerInstanceCleanup(t, svc, &cloneName)
 
 	// ── 5. Start and stop ─────────────────────────────────────────────────
 	requireStartInstance(t, svc, baseName)
@@ -364,9 +367,6 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 	// ── 6. Protect and unprotect ──────────────────────────────────────────
 	requireProtectInstance(t, svc, baseName)
 	requireUnprotectInstance(t, svc, baseName)
-
-	// ── 7. Cleanup ────────────────────────────────────────────────────────
-	_ = svc.DeleteInstance(t.Context(), baseName)
 }
 
 func editInstance(t *testing.T, svc *lima.Service, name string) {

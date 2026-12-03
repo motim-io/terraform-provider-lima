@@ -65,12 +65,17 @@ const (
 	testMountHome      = "/home"
 	testMountDownloads = "/downloads"
 
+	// testNetworkKey is the singular networks YAML key used in merge tests.
+	testNetworkKey = "network"
+
 	// testNetworkName is a network name used in config tests.
 	testNetworkName = "lan"
 
-	// testDiskSubcommand and testNetSubcommand are limactl subcommands.
-	testDiskSubcommand = "disk"
-	testNetSubcommand  = "network"
+	// testDiskSubcommand, testNetSubcommand and testDeleteSubcommand are
+	// limactl subcommands.
+	testDiskSubcommand   = "disk"
+	testNetSubcommand    = "network"
+	testDeleteSubcommand = "delete"
 
 	// testDiskListKey and testNetListJSONKey are fake limactl command keys.
 	testDiskListKey    = "disk list --json"

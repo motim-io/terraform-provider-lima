@@ -1,8 +1,9 @@
 package lima_test
 
 import (
-	"os"
+	"context"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestAccRunVersion(t *testing.T) {
 
 	client := lima.Controller{
 		Path:          path,
-		Home:          t.TempDir(),
+		Home:          accHome(t),
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
@@ -66,46 +67,17 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 	diskName := "tf-lima-disk-" + suffix
 
-	testHome := "/tmp/lima-test-" + suffix
+	// Private per-test home: nothing is stored in the real ~/.lima.
+	client := buildLinkedResourcesController(path, accHome(t))
 
-	err = os.MkdirAll(testHome, 0o750)
-	if err != nil {
-		t.Fatalf("MkdirAll(%s) error = %v", testHome, err)
-	}
+	// Register cleanups in LIFO reverse order: instances are deleted first,
+	// then disks, then networks. Registration happens before the creates so a
+	// failure mid-test still deletes whatever was created.
+	registerControllerNetworkCleanup(t, client, &networkName)
+	registerControllerDiskCleanup(t, client, &diskName)
+	registerControllerInstanceCleanup(t, client, &instanceName)
 
-	t.Cleanup(func() { _ = os.RemoveAll(testHome) })
-
-	client := buildLinkedResourcesController(path)
-
-	createLinkedResources(t, client, networkName, diskName, instanceName, suffix)
-
-	// Verify all resources exist
-	verifyInstanceExists(t, client, instanceName)
-	verifyDiskExists(t, client, diskName)
-	verifyNetworkExists(t, client, networkName)
-
-	// Cleanup
-	cleanupControllerResources(t, client, instanceName, diskName, networkName)
-}
-
-func buildLinkedResourcesController(path string) lima.Controller {
-	return lima.Controller{
-		Path:          path,
-		Home:          "/tmp/lima-test-" + randomSuffix(),
-		NamePrefix:    testVMName,
-		WaitDelay:     30 * time.Second,
-		MinVersion:    testParsedMinVersion(),
-		MaxVersion:    testParsedMinVersion(),
-		Environment:   nil,
-		VersionParser: testVersionFactory()}
-}
-
-func createLinkedResources(t *testing.T, client lima.Controller,
-	networkName, diskName, instanceName, suffix string,
-) {
-	t.Helper()
-
-	err := client.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
+	err = client.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateUserV2, "192.168.100.0/24", "")
 	if err != nil {
 		t.Fatalf("CreateNetwork(%s) error = %v", networkName, err)
 	}
@@ -126,6 +98,23 @@ func createLinkedResources(t *testing.T, client lima.Controller,
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", instanceName, err)
 	}
+
+	// Verify all resources exist
+	verifyInstanceExists(t, client, instanceName)
+	verifyDiskExists(t, client, diskName)
+	verifyNetworkExists(t, client, networkName)
+}
+
+func buildLinkedResourcesController(path, home string) lima.Controller {
+	return lima.Controller{
+		Path:          path,
+		Home:          home,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		Environment:   nil,
+		VersionParser: testVersionFactory()}
 }
 
 func buildLinkedResourcesYAML(suffix string) string {
@@ -195,24 +184,107 @@ func verifyNetworkExists(t *testing.T, client lima.Controller, name string) {
 	t.Errorf("ListAllNetworks() did not find network %q", name)
 }
 
-// cleanupControllerResources deletes instance, disk, and network resources.
-func cleanupControllerResources(t *testing.T, client lima.Controller, instance, disk, network string) {
+// registerControllerInstanceCleanup registers a cleanup that deletes the
+// instance named *name through the Controller. The cleanup is a no-op when
+// the instance is already gone and reports real delete failures via t.Errorf.
+func registerControllerInstanceCleanup(t *testing.T, client lima.Controller, name *string) {
 	t.Helper()
 
-	var err error
+	t.Cleanup(func() {
+		resourceName := *name
+		if resourceName == "" {
+			return
+		}
 
-	err = client.DeleteInstance(t.Context(), instance)
-	if err != nil {
-		t.Logf("DeleteInstance(%s) error = %v (continuing cleanup)", instance, err)
-	}
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+		defer cancel()
 
-	err = client.DeleteDisk(t.Context(), disk)
-	if err != nil {
-		t.Logf("DeleteDisk(%s) error = %v (continuing cleanup)", disk, err)
-	}
+		instances, err := client.ListAllInstances(ctx)
+		if err != nil {
+			t.Errorf("cleanup: ListAllInstances() error = %v", err)
 
-	err = client.DeleteNetwork(t.Context(), network)
-	if err != nil {
-		t.Logf("DeleteNetwork(%s) error = %v (continuing cleanup)", network, err)
-	}
+			return
+		}
+
+		if !slices.ContainsFunc(instances, func(instance lima.Instance) bool {
+			return instance.Name == resourceName
+		}) {
+			return
+		}
+
+		err = client.DeleteInstance(ctx, resourceName)
+		if err != nil {
+			t.Errorf("cleanup: DeleteInstance(%s) error = %v", resourceName, err)
+		}
+	})
+}
+
+// registerControllerDiskCleanup registers a cleanup that deletes the disk
+// named *name through the Controller. The cleanup is a no-op when the disk is
+// already gone and reports real delete failures via t.Errorf.
+func registerControllerDiskCleanup(t *testing.T, client lima.Controller, name *string) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		resourceName := *name
+		if resourceName == "" {
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+		defer cancel()
+
+		disks, err := client.ListAllDisks(ctx)
+		if err != nil {
+			t.Errorf("cleanup: ListAllDisks() error = %v", err)
+
+			return
+		}
+
+		if !slices.ContainsFunc(disks, func(disk lima.Disk) bool {
+			return disk.Name == resourceName
+		}) {
+			return
+		}
+
+		err = client.DeleteDisk(ctx, resourceName)
+		if err != nil {
+			t.Errorf("cleanup: DeleteDisk(%s) error = %v", resourceName, err)
+		}
+	})
+}
+
+// registerControllerNetworkCleanup registers a cleanup that deletes the
+// network named *name through the Controller. The cleanup is a no-op when
+// the network is already gone and reports real delete failures via t.Errorf.
+func registerControllerNetworkCleanup(t *testing.T, client lima.Controller, name *string) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		resourceName := *name
+		if resourceName == "" {
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+		defer cancel()
+
+		networks, err := client.ListAllNetworks(ctx)
+		if err != nil {
+			t.Errorf("cleanup: ListAllNetworks() error = %v", err)
+
+			return
+		}
+
+		if !slices.ContainsFunc(networks, func(network lima.Network) bool {
+			return network.Name == resourceName
+		}) {
+			return
+		}
+
+		err = client.DeleteNetwork(ctx, resourceName)
+		if err != nil {
+			t.Errorf("cleanup: DeleteNetwork(%s) error = %v", resourceName, err)
+		}
+	})
 }

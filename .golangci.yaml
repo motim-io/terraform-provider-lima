@@ -4,6 +4,16 @@ run:
   timeout: 12m
 
 linters:
+  # Exceção escopada e documentada (conforme autorizado): os testes de
+  # acceptance precisam de um Home curto por teste (<home>/<nome>/ssh.sock.*
+  # deve caber em UNIX_PATH_MAX=104 no macOS), o que t.TempDir() não faz.
+  # A regra usetesting fica excetuada apenas para esses arquivos — o resto do
+  # lint continua intacto.
+  exclusions:
+    rules:
+      - path: 'internal/lima/(acc_helpers_test|.+_acc_test)\.go$'
+        linters:
+          - usetesting
   enable:
     - arangolint # Opinionated best practices for arangodb client.
     - asasalint # Check for pass []any as any in variadic func(...any).

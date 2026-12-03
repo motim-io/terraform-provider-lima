@@ -17,7 +17,7 @@ func TestAccHostInfo(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. Get host info ──────────────────────────────────────────────────
 	info, err := svc.Info(t.Context())
@@ -55,7 +55,7 @@ func TestAccResolveTemplate(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. Resolve the default template ───────────────────────────────────
 	tmplRef := lima.TestTemplateName
@@ -92,7 +92,7 @@ func TestAccVersionCheck(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. Check version ──────────────────────────────────────────────────
 	warn, err := svc.CheckVersion(t.Context())
@@ -122,7 +122,7 @@ func TestAccNetworkList(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. List all networks ──────────────────────────────────────────────
 	networks, err := svc.ListAllNetworks(t.Context())
@@ -155,7 +155,7 @@ func TestAccNetworkCreateDelete(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	netName := "tf-lima-network-" + suffix
 
@@ -165,10 +165,8 @@ func TestAccNetworkCreateDelete(t *testing.T) {
 		t.Fatalf("CreateNetwork(%s) error = %v", netName, err)
 	}
 
-	// Ensure network cleanup
-	defer func() {
-		_ = svc.DeleteNetwork(t.Context(), netName)
-	}()
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerNetworkCleanup(t, svc, &netName)
 
 	// ── 2. Verify network exists via ListAllNetworks ───────────────────────
 	networks, err := svc.ListAllNetworks(t.Context())
@@ -203,7 +201,7 @@ func TestAccNetworkCreateDelete(t *testing.T) {
 	// ── 4. Cleanup ────────────────────────────────────────────────────────
 	err = svc.DeleteNetwork(t.Context(), netName)
 	if err != nil {
-		t.Fatalf("DeleteNetwork(%s) error = %v", netName, err)
+		t.Errorf("DeleteNetwork(%s) error = %v", netName, err)
 	}
 
 	// ── 5. Verify network is gone ─────────────────────────────────────────
@@ -223,7 +221,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 	t.Parallel()
 
 	suffix := randomSuffix()
-	svc := lima.NewDefaultService()
+	svc := accService(t)
 
 	// ── 1. Get host info ──────────────────────────────────────────────────
 	info, err := svc.Info(t.Context())
@@ -245,7 +243,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	// ── 3. Create and verify network ──────────────────────────────────────
 	netName := "tf-lima-network-" + suffix
-	createAndCleanupNetwork(t, svc, netName, "192.168.200.0/24")
+	createAndCleanupNetwork(t, svc, &netName, "192.168.200.0/24")
 
 	networks, err := svc.ListAllNetworks(t.Context())
 	if err != nil {
@@ -256,7 +254,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	// ── 4. Create and verify disk ─────────────────────────────────────────
 	diskName := "tf-lima-disk-" + suffix
-	createAndCleanupDisk(t, svc, diskName)
+	createAndCleanupDisk(t, svc, &diskName)
 
 	disks, err := svc.ListAllDisks(t.Context())
 	if err != nil {
@@ -267,7 +265,7 @@ func TestAccLimaFullIntegration(t *testing.T) {
 
 	// ── 5. Create, edit, and operate instance ─────────────────────────────
 	instName := "tf-lima-instance-" + suffix
-	createAndCleanupInstance(t, svc, instName)
+	createAndCleanupInstance(t, svc, &instName)
 	operateInstance(t, svc, instName)
 
 	// ── 6. List instances ─────────────────────────────────────────────────
@@ -288,38 +286,34 @@ func TestAccLimaFullIntegration(t *testing.T) {
 }
 
 // createAndCleanupNetwork creates a network and registers cleanup.
-func createAndCleanupNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
+func createAndCleanupNetwork(t *testing.T, svc *lima.Service, name *string, subnet string) {
 	t.Helper()
 
-	err := svc.CreateNetwork(t.Context(), name, lima.NetworkModeCreateUserV2, subnet, "")
+	err := svc.CreateNetwork(t.Context(), *name, lima.NetworkModeCreateUserV2, subnet, "")
 	if err != nil {
-		t.Fatalf("CreateNetwork(%s) error = %v", name, err)
+		t.Fatalf("CreateNetwork(%s) error = %v", *name, err)
 	}
 
-	t.Cleanup(func() {
-		_ = svc.DeleteNetwork(t.Context(), name)
-	})
+	registerNetworkCleanup(t, svc, name)
 }
 
 // createAndCleanupDisk creates a disk and registers cleanup.
-func createAndCleanupDisk(t *testing.T, svc *lima.Service, name string) {
+func createAndCleanupDisk(t *testing.T, svc *lima.Service, name *string) {
 	t.Helper()
 
-	err := svc.CreateDisk(t.Context(), name, 1024, lima.DiskFormatRaw)
+	err := svc.CreateDisk(t.Context(), *name, 1024, lima.DiskFormatRaw)
 	if err != nil {
-		t.Fatalf("CreateDisk(%s) error = %v", name, err)
+		t.Fatalf("CreateDisk(%s) error = %v", *name, err)
 	}
 
-	t.Cleanup(func() {
-		_ = svc.DeleteDisk(t.Context(), name)
-	})
+	registerDiskCleanup(t, svc, name)
 }
 
 // createAndCleanupInstance creates an instance and registers cleanup.
-func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
+func createAndCleanupInstance(t *testing.T, svc *lima.Service, name *string) {
 	t.Helper()
 
-	err := svc.CreateInstance(t.Context(), name, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+	err := svc.CreateInstance(t.Context(), *name, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestDiskSize
@@ -327,12 +321,10 @@ func createAndCleanupInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.ContainerdMode = lima.ContainerdNone
 	}))
 	if err != nil {
-		t.Fatalf("CreateInstance(%s) error = %v", name, err)
+		t.Fatalf("CreateInstance(%s) error = %v", *name, err)
 	}
 
-	t.Cleanup(func() {
-		_ = svc.DeleteInstance(t.Context(), name)
-	})
+	registerInstanceCleanup(t, svc, name)
 }
 
 // operateInstance performs edit, start, stop, protect, and unprotect operations.

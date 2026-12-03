@@ -444,7 +444,7 @@ func mergeMapsNestedObjectMerge(t *testing.T) {
 
 	dst := map[string]any{
 		testNetworksKey: []any{
-			map[string]any{testNameKey: testNetworkName, "network": "lima-0", "ipv4": "192.168.1.2/24"},
+			map[string]any{testNameKey: testNetworkName, testNetworkKey: "lima-0", "ipv4": "192.168.1.2/24"},
 		},
 	}
 	src := map[string]any{
@@ -454,7 +454,12 @@ func mergeMapsNestedObjectMerge(t *testing.T) {
 	}
 	expected := map[string]any{
 		testNetworksKey: []any{
-			map[string]any{testNameKey: testNetworkName, "network": "lima-0", "ipv4": "192.168.1.2/24", "ipv6": "fd00::1/64"},
+			map[string]any{
+				testNameKey:    testNetworkName,
+				testNetworkKey: "lima-0",
+				"ipv4":         "192.168.1.2/24",
+				"ipv6":         "fd00::1/64",
+			},
 		},
 	}
 
