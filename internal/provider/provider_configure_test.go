@@ -270,3 +270,60 @@ func TestDataSourceConfigureRejectsBadProviderData(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceConfigureAcceptsNilProviderData(t *testing.T) {
+	t.Parallel()
+
+	for _, factory := range []any{
+		limaProvider.New(nil, "0.1.0").Resources(context.Background())[0],
+		limaProvider.New(nil, "0.1.0").Resources(context.Background())[1],
+		limaProvider.New(nil, "0.1.0").Resources(context.Background())[2],
+	} {
+		factoryFn, isFactory := factory.(func() resource.Resource)
+
+		if !isFactory {
+			t.Fatalf("factory is %T", factory)
+		}
+
+		res := factoryFn()
+
+		resp := &resource.ConfigureResponse{}
+		withConfigure, isConfigurable := res.(resource.ResourceWithConfigure)
+
+		if !isConfigurable {
+			t.Fatalf("resource does not implement ResourceWithConfigure (%T)", res)
+		}
+
+		// Validate-only flows call Configure without the provider's Configure
+		// RPC having run, leaving ProviderData unset. This must not error:
+		// the resource's handlers reject the missing service when it is needed.
+		withConfigure.Configure(context.Background(), resource.ConfigureRequest{}, resp)
+
+		if resp.Diagnostics.HasError() {
+			t.Error("Configure() expected no diagnostics for nil ProviderData")
+		}
+	}
+}
+
+func TestDataSourceConfigureAcceptsNilProviderData(t *testing.T) {
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	for index := range 4 {
+		dataSource := prov.DataSources(context.Background())[index]()
+
+		resp := &datasource.ConfigureResponse{}
+		withConfigure, isConfigurable := dataSource.(datasource.DataSourceWithConfigure)
+
+		if !isConfigurable {
+			t.Fatalf("data source does not implement DataSourceWithConfigure (%T)", dataSource)
+		}
+
+		// See TestResourceConfigureAcceptsNilProviderData.
+		withConfigure.Configure(context.Background(), datasource.ConfigureRequest{}, resp)
+
+		if resp.Diagnostics.HasError() {
+			t.Error("Configure() expected no diagnostics for nil ProviderData")
+		}
+	}
+}

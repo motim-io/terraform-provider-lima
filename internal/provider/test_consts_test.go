@@ -32,7 +32,7 @@ const (
 	netNetmask            = "255.255.255.0"
 	netName               = "net-1"
 	attrName              = "name"
-	attrCount             = "count"
+	attrTotalCount        = "total_count"
 	attrProtected         = "protected"
 	attrImages            = "images"
 	sshAddress            = "192.168.0.2"

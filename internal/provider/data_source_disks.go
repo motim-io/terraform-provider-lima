@@ -26,7 +26,7 @@ type diskOutputModel struct {
 // disksModel holds the state of the lima_disks data source.
 type disksModel struct {
 	Disks []diskOutputModel `tfsdk:"disks"`
-	Count int               `tfsdk:"count"`
+	Count int               `tfsdk:"total_count"`
 }
 
 // disksDataSource implements the lima_disks data source.
@@ -46,7 +46,7 @@ func (d *disksDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns the list of Lima disks on the host.",
 		Attributes: map[string]schema.Attribute{
-			attrCount: schema.Int64Attribute{
+			attrTotalCount: schema.Int64Attribute{
 				Computed:    true,
 				Description: "Number of disks on the host.",
 			},

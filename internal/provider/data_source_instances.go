@@ -30,7 +30,7 @@ type instanceOutputModel struct {
 // instancesModel holds the state of the lima_instances data source.
 type instancesModel struct {
 	Instances []instanceOutputModel `tfsdk:"instances"`
-	Count     int                   `tfsdk:"count"`
+	Count     int                   `tfsdk:"total_count"`
 }
 
 // instancesDataSource implements the lima_instances data source.
@@ -50,7 +50,7 @@ func (d *instancesDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns the list of Lima instances on the host.",
 		Attributes: map[string]schema.Attribute{
-			attrCount: schema.Int64Attribute{
+			attrTotalCount: schema.Int64Attribute{
 				Computed:    true,
 				Description: "Number of instances on the host.",
 			},

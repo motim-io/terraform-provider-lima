@@ -23,9 +23,9 @@ func TestDataSourceMetadataAndSchema(t *testing.T) {
 
 	cases := []spec{
 		{0, "lima_host", []string{"version", attrLimaHome, "vm_types", "host_os", "host_arch", "templates"}},
-		{1, "lima_instances", []string{attrCount, "instances"}},
-		{2, "lima_disks", []string{attrCount, "disks"}},
-		{3, "lima_networks", []string{attrCount, "networks"}},
+		{1, "lima_instances", []string{attrTotalCount, "instances"}},
+		{2, "lima_disks", []string{attrTotalCount, "disks"}},
+		{3, "lima_networks", []string{attrTotalCount, "networks"}},
 	}
 
 	for _, testCase := range cases {
@@ -531,7 +531,7 @@ type instanceEntry struct {
 
 type instancesOutputModelForTest struct {
 	Instances []instanceEntry `tfsdk:"instances"`
-	Count     int             `tfsdk:"count"`
+	Count     int             `tfsdk:"total_count"`
 }
 
 type diskEntry struct {
@@ -547,7 +547,7 @@ type diskEntry struct {
 
 type disksOutputModelForTest struct {
 	Disks []diskEntry `tfsdk:"disks"`
-	Count int         `tfsdk:"count"`
+	Count int         `tfsdk:"total_count"`
 }
 
 type networkEntry struct {
@@ -560,5 +560,5 @@ type networkEntry struct {
 
 type networksOutputModelForTest struct {
 	Networks []networkEntry `tfsdk:"networks"`
-	Count    int            `tfsdk:"count"`
+	Count    int            `tfsdk:"total_count"`
 }

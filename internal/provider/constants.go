@@ -48,7 +48,7 @@ const (
 	attrInstances        = "instances"
 	attrDisks            = "disks"
 	attrNetworks         = "networks"
-	attrCount            = "count"
+	attrTotalCount       = "total_count"
 	attrLimactlPath      = "limactl_path"
 	attrStartTimeoutSecs = "start_timeout_seconds"
 	attrTimeoutSecs      = "timeout_seconds"

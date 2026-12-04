@@ -21,7 +21,7 @@ type networkOutputModel struct {
 // networksModel holds the state of the lima_networks data source.
 type networksModel struct {
 	Networks []networkOutputModel `tfsdk:"networks"`
-	Count    int                  `tfsdk:"count"`
+	Count    int                  `tfsdk:"total_count"`
 }
 
 // networksDataSource implements the lima_networks data source.
@@ -41,7 +41,7 @@ func (d *networksDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns the list of Lima networks on the host.",
 		Attributes: map[string]schema.Attribute{
-			attrCount: schema.Int64Attribute{
+			attrTotalCount: schema.Int64Attribute{
 				Computed:    true,
 				Description: "Number of networks on the host.",
 			},

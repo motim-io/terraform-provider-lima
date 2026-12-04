@@ -151,7 +151,17 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 }
 
 // resourceClient extracts the Client from a resource's Configure request.
+//
+// ProviderData is unset when the framework validates resource config during
+// a validate-only flow without first calling the provider's Configure RPC,
+// so a nil ProviderData is not an error — the resource's handlers reject
+// the missing service when one is actually needed. A non-nil ProviderData
+// of the wrong type is still a misconfiguration and fails loudly.
 func resourceClient(req resource.ConfigureRequest, resp *resource.ConfigureResponse) *Client {
+	if req.ProviderData == nil {
+		return nil
+	}
+
 	client, ok := req.ProviderData.(*Client)
 	if !ok {
 		resp.Diagnostics.AddError(
@@ -166,7 +176,17 @@ func resourceClient(req resource.ConfigureRequest, resp *resource.ConfigureRespo
 }
 
 // dataSourceClient extracts the Client from a data source's Configure request.
+//
+// ProviderData is unset when the framework validates data source config during
+// a validate-only flow without first calling the provider's Configure RPC,
+// so a nil ProviderData is not an error — the data source's Read rejects
+// the missing service when one is actually needed. A non-nil ProviderData
+// of the wrong type is still a misconfiguration and fails loudly.
 func dataSourceClient(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *Client {
+	if req.ProviderData == nil {
+		return nil
+	}
+
 	client, ok := req.ProviderData.(*Client)
 	if !ok {
 		resp.Diagnostics.AddError(
