@@ -49,27 +49,12 @@ func TestNewConfigRouter_ControllerLoadError(t *testing.T) {
 	}
 }
 
-// makeTestConfig returns a fully initialized InstanceConfig for tests.
+// makeTestConfig returns an initialized InstanceConfig for tests.
 // Override specific fields as needed: makeTestConfig().CPUs = 8.
 func makeTestConfig() lima.InstanceConfig {
-	return lima.InstanceConfig{
-		Template:        "",
-		Config:          "",
-		CPUs:            0,
-		Memory:          "",
-		Disk:            "",
-		Arch:            "",
-		VMType:          "",
-		MountType:       "",
-		ContainerdMode:  "",
-		Containerd:      lima.ContainerdConfig{System: nil, User: nil},
-		NetworkMode:     "",
-		AdditionalDisks: nil,
-		Images:          nil,
-		Protected:       false,
-		Autostart:       false,
-		Plain:           false,
-	}
+	cfg := new(lima.InstanceConfig)
+
+	return *cfg
 }
 
 // ── Resolve ──────────────────────────────────────────────────────────
@@ -151,7 +136,15 @@ func TestResolve_TypedOnly(t *testing.T) {
 	router, _ := lima.NewConfigRouter(defaultRouterOptions())
 	cfg := makeTestConfig()
 	cfg.Images = []lima.InstanceImage{
-		{Location: lima.TestExampleImageURL, Arch: lima.ArchAARCH64, Digest: "lima.TestSha256ABC123"},
+		{
+			Location:    lima.TestExampleImageURL,
+			Arch:        lima.ArchAARCH64,
+			Digest:      "lima.TestSha256ABC123",
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		},
 	}
 	cfg.CPUs = 8
 	cfg.Memory = "8GiB"
@@ -160,9 +153,9 @@ func TestResolve_TypedOnly(t *testing.T) {
 	cfg.VMType = lima.InstanceTypeVZ
 	cfg.Protected = true
 	cfg.Autostart = true
-	cfg.Plain = true
+	cfg.Plain = new(true)
 	cfg.MountType = lima.MountTypeVirtioFS
-	cfg.NetworkMode = lima.NetworkShared
+	cfg.Containerd = &lima.ContainerdConfig{System: new(true), User: nil, Archives: nil}
 
 	resolved, err := router.Resolve(context.Background(), cfg)
 	if err != nil {
@@ -190,8 +183,22 @@ func TestResolve_MergeArraysByName(t *testing.T) {
 	cfg := makeTestConfig()
 	cfg.Template = testTemplateName
 	cfg.AdditionalDisks = []lima.AdditionalDisk{
-		{Name: testDiskName, Format: true, FSType: "xfs"},
-		{Name: "backup", Format: true, FSType: "ext4"},
+		{
+			Name:       testDiskName,
+			Format:     new(true),
+			FSType:     new("xfs"),
+			FSArgs:     nil,
+			Mount:      nil,
+			MountPoint: nil,
+		},
+		{
+			Name:       "backup",
+			Format:     new(true),
+			FSType:     new("ext4"),
+			FSArgs:     nil,
+			Mount:      nil,
+			MountPoint: nil,
+		},
 	}
 
 	resolved, err := router.Resolve(context.Background(), cfg)
@@ -214,14 +221,14 @@ func TestResolve_BuildFlags(t *testing.T) {
 	cfg.Memory = testMemorySize
 	cfg.Protected = true
 	cfg.Autostart = true
-	cfg.Plain = true
+	cfg.Plain = new(true)
 
 	resolved, err := router.Resolve(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 
-	// Protected/autostart are carried inside the rendered YAML, not as CLI
+	// Protected/autostart are applied as CLI side effects, not as YAML or
 	// flags — limactl rejects --protected and --autostart.
 	if len(resolved.RequiredFlags) != 0 {
 		t.Errorf("Resolve() RequiredFlags = %v, want empty", resolved.RequiredFlags)
@@ -726,10 +733,10 @@ func TestBuildFlags_AllFlags(t *testing.T) {
 	cfg.Config = testConfigCPUs
 	cfg.Protected = true
 	cfg.Autostart = true
-	cfg.Plain = true
+	cfg.Plain = new(true)
 
-	// No flags are emitted: protected/autostart travel in the YAML document
-	// and --plain is not an accepted CLI flag.
+	// No flags are emitted: protected/autostart are CLI side effects and
+	// --plain is not an accepted CLI flag.
 	flags := lima.BuildFlagsFunc(cfg)
 	if len(flags) != 0 {
 		t.Errorf("lima.BuildFlagsFunc() = %v, want empty", flags)
@@ -1248,7 +1255,7 @@ type mockTemplateClient struct{}
 func (m *mockTemplateClient) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
 	return lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/image.qcow2", Arch: testArchX86_64, Digest: ""},
+			{Location: "https://example.com/image.qcow2", Arch: testArchX86_64, Digest: "", Variant: "", ArchVariant: ""},
 		},
 	}, nil
 }
@@ -2166,9 +2173,9 @@ func hasImagesTests() []struct {
 	}
 }
 
-// ── ApplyOverrides ContainerdMode ──────────────────────────────────────────
+// ── ApplyOverrides Containerd ─────────────────────────────────────────────
 
-func TestApplyOverrides_ContainerdMode(t *testing.T) {
+func TestApplyOverrides_Containerd(t *testing.T) {
 	t.Parallel()
 
 	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
@@ -2177,13 +2184,24 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 		Indent:     2,
 	})
 
-	tests := containerdModeTests()
+	tests := []struct {
+		name   string
+		system *bool
+		user   *bool
+	}{
+		{"system only", new(true), nil},
+		{"user only", nil, new(true)},
+		{"system and user", new(true), new(true)},
+		{"system false", new(false), nil},
+		{"both false", new(false), new(false)},
+	}
+
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			cfg := makeTestConfig()
-			cfg.ContainerdMode = test.mode
+			cfg.Containerd = &lima.ContainerdConfig{System: test.system, User: test.user, Archives: nil}
 			doc := map[string]any{lima.TestCPUKey: 4}
 
 			err := router.ApplyOverrides(cfg, &doc)
@@ -2191,66 +2209,55 @@ func TestApplyOverrides_ContainerdMode(t *testing.T) {
 				t.Fatalf("ApplyOverrides() error = %v", err)
 			}
 
-			verifyContainerdSettings(t, doc, test.wantSystem, test.wantUser)
+			verifyContainerdSettings(t, doc, test.system, test.user)
 		})
 	}
 }
 
-func containerdModeTests() []struct {
-	name       string
-	mode       lima.ContainerdMode
-	wantSystem bool
-	wantUser   bool
-} {
-	return []struct {
-		name       string
-		mode       lima.ContainerdMode
-		wantSystem bool
-		wantUser   bool
-	}{
-		{"none", lima.ContainerdNone, false, false},
-		{"user", lima.ContainerdUser, false, true},
-		{"system", lima.ContainerdSystem, true, false},
-		{"userPlus", lima.ContainerdUserPlus, true, true},
-	}
-}
-
 func verifyContainerdSettings(t *testing.T, doc map[string]any,
-	wantSystem, wantUser bool,
+	wantSystem, wantUser *bool,
 ) {
 	t.Helper()
 
-	containerd, hasContainerd := doc["containerd"].(map[string]any)
+	containerdRaw, hasContainerd := doc["containerd"]
 	if !hasContainerd {
 		t.Fatal("ApplyOverrides() did not set containerd in doc")
 	}
 
-	systemRaw, hasSystem := containerd["system"]
-	if !hasSystem {
-		t.Fatal("containerd.system not set")
+	containerd, isMap := containerdRaw.(map[string]any)
+	if !isMap {
+		t.Fatalf("containerd is %T, want map[string]any", containerdRaw)
 	}
 
-	system, isSystem := systemRaw.(bool)
-	if !isSystem {
-		t.Fatalf("containerd.system is %T, want bool", systemRaw)
+	checkContainerdBool(t, containerd, "system", wantSystem)
+	checkContainerdBool(t, containerd, "user", wantUser)
+}
+
+func checkContainerdBool(t *testing.T, containerd map[string]any, key string, want *bool) {
+	t.Helper()
+
+	raw, has := containerd[key]
+	if want == nil {
+		if has {
+			t.Errorf("containerd.%s = %v, want absent", key, raw)
+		}
+
+		return
 	}
 
-	if system != wantSystem {
-		t.Errorf("containerd.system = %v, want %v", system, wantSystem)
+	if !has {
+		t.Errorf("containerd.%s not set, want %v", key, *want)
+
+		return
 	}
 
-	userRaw, hasUser := containerd["user"]
-	if !hasUser {
-		t.Fatal("containerd.user not set")
+	got, isBool := raw.(bool)
+	if !isBool {
+		t.Fatalf("containerd.%s is %T, want bool", key, raw)
 	}
 
-	user, isUser := userRaw.(bool)
-	if !isUser {
-		t.Fatalf("containerd.user is %T, want bool", userRaw)
-	}
-
-	if user != wantUser {
-		t.Errorf("containerd.user = %v, want %v", user, wantUser)
+	if got != *want {
+		t.Errorf("containerd.%s = %v, want %v", key, got, *want)
 	}
 }
 

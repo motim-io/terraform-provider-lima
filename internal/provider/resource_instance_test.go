@@ -48,8 +48,8 @@ func TestInstanceSchema(t *testing.T) {
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
 	for _, name := range []string{
-		attrName, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", "arch",
-		"vm_type", "containerd_mode", "mount_type", "network_mode", attrProtected, attrAutostart,
+		attrName, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", imageAttrArch,
+		attrVMType, "mount_type", attrProtected, attrAutostart,
 		"plain", "status", "hostname", "dir", "ssh_address", "ssh_config_file", "ssh_local_port", "message",
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
@@ -120,9 +120,9 @@ func TestInstanceCreateWithImages(t *testing.T) {
 
 	images := []any{
 		map[string]any{
-			"location": imageURL,
-			"arch":     "aarch64",
-			"digest":   imageDigest,
+			imageAttrLocation: imageURL,
+			imageAttrArch:     archAarch64,
+			imageAttrDigest:   imageDigest,
 		},
 	}
 
@@ -150,8 +150,8 @@ func TestInstanceCreateWithImages(t *testing.T) {
 		t.Errorf("image location = %q, want %q", svc.createCfg.Images[0].Location, imageURL)
 	}
 
-	if svc.createCfg.Images[0].Arch != domain.Arch("aarch64") {
-		t.Errorf("image arch = %q, want %q", svc.createCfg.Images[0].Arch, "aarch64")
+	if svc.createCfg.Images[0].Arch != domain.Arch(archAarch64) {
+		t.Errorf("image arch = %q, want %q", svc.createCfg.Images[0].Arch, archAarch64)
 	}
 
 	if svc.createCfg.Images[0].Digest != imageDigest {
@@ -178,6 +178,28 @@ func TestInstanceCreateMissingName(t *testing.T) {
 
 	if svc.createCfg != nil {
 		t.Error("CreateInstance should not be called without a name")
+	}
+}
+
+func TestInstanceCreateWhitespaceName(t *testing.T) {
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(nil)
+	attrs[attrName] = "   "
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected error for whitespace name, got none")
+	}
+
+	if svc.createCfg != nil {
+		t.Error("CreateInstance should not be called with a whitespace name")
 	}
 }
 
@@ -209,7 +231,7 @@ func TestInstanceCreateTemplateImagesConflict(t *testing.T) {
 
 	attrs := instanceAttrs(map[string]any{
 		attrImages: []any{
-			map[string]any{"location": imageURL},
+			map[string]any{imageAttrLocation: imageURL},
 		},
 	})
 

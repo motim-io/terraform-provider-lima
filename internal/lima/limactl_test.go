@@ -1267,10 +1267,6 @@ func TestTypeConstants(t *testing.T) {
 		{"DiskFormatRaw", string(lima.DiskFormatRaw), "raw"},
 		{"MountTypeReverseSSHFS", string(lima.MountTypeReverseSSHFS), "reverse-sshfs"},
 		{"MountTypeVirtioFS", string(lima.MountTypeVirtioFS), "virtiofs"},
-		{"ContainerdUser", string(lima.ContainerdUser), "user"},
-		{"ContainerdNone", string(lima.ContainerdNone), "none"},
-		{"NetworkVZNA", string(lima.NetworkVZNA), "vzNAT"},
-		{"NetworkShared", string(lima.NetworkShared), "lima:shared"},
 		{"NetworkModeCreateUserV2", string(lima.NetworkModeCreateUserV2), "user-v2"},
 		{"NetworkModeCreateShared", string(lima.NetworkModeCreateShared), lima.TestSharedMode},
 	}

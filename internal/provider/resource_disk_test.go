@@ -47,7 +47,7 @@ func TestDiskSchema(t *testing.T) {
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
 	for _, name := range []string{
-		attrName, attrSize, attrFormat, "dir", "instance", "instance_dir", "mount_point", "fs_type",
+		attrName, attrSize, attrFormat, "dir", "instance", "instance_dir", "mount_point", attrFsType,
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema missing attribute %q", name)

@@ -38,7 +38,7 @@ func imageList(elements ...types.Object) types.List {
 func validImageObject() types.Object {
 	return types.ObjectValueMust(imageObjectType().AttrTypes, map[string]attr.Value{
 		imageAttrLocation: types.StringValue("https://example.com/image.qcow2"),
-		imageAttrArch:     types.StringValue("aarch64"),
+		imageAttrArch:     types.StringValue(archAarch64),
 		imageAttrDigest:   types.StringValue("sha256:abc123"),
 	})
 }
@@ -80,8 +80,8 @@ func TestImagesFromListValid(t *testing.T) {
 		t.Errorf("Location = %q, want %q", images[0].Location, "https://example.com/image.qcow2")
 	}
 
-	if string(images[0].Arch) != "aarch64" {
-		t.Errorf("Arch = %q, want %q", string(images[0].Arch), "aarch64")
+	if string(images[0].Arch) != archAarch64 {
+		t.Errorf("Arch = %q, want %q", string(images[0].Arch), archAarch64)
 	}
 
 	if images[0].Digest != "sha256:abc123" {
@@ -167,8 +167,8 @@ func TestInstanceConfigFromModelValid(t *testing.T) {
 		t.Errorf("Disk = %q, want %q", cfg.Disk, "50GiB")
 	}
 
-	if !cfg.Plain {
-		t.Errorf("Plain = false, want true")
+	if cfg.Plain == nil || !*cfg.Plain {
+		t.Errorf("Plain = %v, want true", cfg.Plain)
 	}
 
 	if len(cfg.Images) != 0 {
@@ -253,7 +253,7 @@ func TestImagesFromListNonStringLocation(t *testing.T) {
 	}
 	obj := types.ObjectValueMust(customType.AttrTypes, map[string]attr.Value{
 		imageAttrLocation: types.Int64Value(123),
-		imageAttrArch:     types.StringValue("aarch64"),
+		imageAttrArch:     types.StringValue(archAarch64),
 		imageAttrDigest:   types.StringValue("sha256:abc123"),
 	})
 	list := types.ListValueMust(customType, []attr.Value{obj})

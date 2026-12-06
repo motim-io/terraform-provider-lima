@@ -86,7 +86,7 @@ func assertTemplates(t *testing.T, model hostOutputModelForTest) {
 		t.Fatalf("templates length = %d, want 2", len(model.Templates))
 	}
 
-	if model.Templates[0].Name != "ubuntu" || model.Templates[0].Location != "/tmp/templates/ubuntu.yaml" {
+	if model.Templates[0].Name != variantUbuntu || model.Templates[0].Location != "/tmp/templates/ubuntu.yaml" {
 		t.Errorf("templates[0] = %+v, want ubuntu", model.Templates[0])
 	}
 
@@ -99,9 +99,9 @@ func TestHostDataSourceRead(t *testing.T) {
 	t.Parallel()
 
 	info := baseHostInfo()
-	info.VMTypes = []string{"qemu", "vz"}
+	info.VMTypes = []string{attrQemu, "vz"}
 	info.Templates = []domain.TemplateInfo{
-		{Name: "ubuntu", Location: "/tmp/templates/ubuntu.yaml"},
+		{Name: variantUbuntu, Location: "/tmp/templates/ubuntu.yaml"},
 		{Name: "alpine", Location: "/tmp/templates/alpine.yaml"},
 	}
 

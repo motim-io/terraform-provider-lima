@@ -131,21 +131,6 @@ func (router *ConfigRouter) ResolveBase(ctx context.Context, cfg InstanceConfig)
 
 // ApplyOverrides merges typed fields and user overrides into the config.
 func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]any) error {
-	// Convert ContainerdMode convenience field to ContainerdConfig YAML fields.
-	// This ensures containerd settings go into the YAML, not as CLI flags.
-	if cfg.ContainerdMode != "" && (cfg.Containerd.System == nil || cfg.Containerd.User == nil) {
-		switch cfg.ContainerdMode {
-		case ContainerdNone:
-			cfg.Containerd = ContainerdConfig{System: new(false), User: new(false)}
-		case ContainerdUser:
-			cfg.Containerd = ContainerdConfig{System: new(false), User: new(true)}
-		case ContainerdSystem:
-			cfg.Containerd = ContainerdConfig{System: new(true), User: new(false)}
-		case ContainerdUserPlus:
-			cfg.Containerd = ContainerdConfig{System: new(true), User: new(true)}
-		}
-	}
-
 	typedTree, err := router.ToTypedTree(cfg)
 	if err != nil {
 		return fmt.Errorf("encoding typed attributes: %w", err)
@@ -157,9 +142,9 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 }
 
 // buildFlags produces CLI flags that limactl needs but are not represented in YAML.
-// Protected/Autostart are carried inside the rendered YAML document — limactl
-// create/edit/clone reject --protected and --autostart as unknown flags — so no
-// flags are produced here.
+// No flags are produced: Protected/Autostart are applied as side effects
+// (`limactl protect`/`autostart enable`) rather than through the YAML document —
+// limactl create/edit/clone reject --protected and --autostart as unknown flags.
 func buildFlags(_ InstanceConfig) []string {
 	return nil
 }
@@ -204,7 +189,8 @@ func parseSizeToGiB(size string) string {
 //
 // Only flags accepted by `limactl clone` and `limactl edit` are emitted —
 // --arch, --network, --protected, --autostart and --plain are invalid for both
-// commands, and protected/autostart are carried inside the YAML document.
+// commands, and protected/autostart are applied as side effects via CLI, not
+// inside the YAML document.
 func buildOverrideFlags(cfg InstanceConfig) []string {
 	flags := make([]string, 0, cloneFlagCount)
 
@@ -625,13 +611,25 @@ func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string)
 	}
 
 	for _, img := range tmpl.Images {
-		if img.Location != "" {
-			doc["images"] = append(docImages(doc), map[string]any{
-				"location": img.Location,
-				"arch":     img.Arch,
-				"digest":   img.Digest,
-			})
+		if img.Location == "" {
+			continue
 		}
+
+		entry := map[string]any{
+			"location": img.Location,
+			"arch":     img.Arch,
+			"digest":   img.Digest,
+		}
+
+		if img.Variant != "" {
+			entry["variant"] = img.Variant
+		}
+
+		if img.ArchVariant != "" {
+			entry["archVariant"] = img.ArchVariant
+		}
+
+		doc["images"] = append(docImages(doc), entry)
 	}
 
 	return doc, nil

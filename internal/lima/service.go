@@ -272,6 +272,8 @@ func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 }
 
 // CreateInstance creates a new Lima instance with concurrency, timeout, and config resolution.
+// After a successful create it applies the instance protection and autostart side
+// effects from the config.
 func (s *Service) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
@@ -287,13 +289,21 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 		resolved = r
 	}
 
+	var err error
+
 	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
+		err = AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
 			return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
 		})
+	} else {
+		err = s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
 	}
 
-	return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
+	if err != nil {
+		return err
+	}
+
+	return s.applyCreateControls(ctx, name, cfg)
 }
 
 // CloneInstance clones an existing instance with concurrency, timeout, and config resolution.
@@ -622,6 +632,30 @@ func (s *Service) ListAllNetworks(ctx context.Context) ([]Network, error) {
 }
 
 // withTimeout creates a context with the configured service timeout.
+// applyCreateControls applies the protection and autostart side effects that
+// cannot be expressed in the YAML document. Safe to call with a nil cfg.
+func (s *Service) applyCreateControls(ctx context.Context, name string, cfg *InstanceConfig) error {
+	if cfg == nil {
+		return nil
+	}
+
+	if cfg.Protected {
+		err := s.ProtectInstance(ctx, name)
+		if err != nil {
+			return fmt.Errorf("enable protection: %w", err)
+		}
+	}
+
+	if cfg.Autostart {
+		err := s.EnableAutostart(ctx, name)
+		if err != nil {
+			return fmt.Errorf("enable autostart: %w", err)
+		}
+	}
+
+	return nil
+}
+
 func (s *Service) withTimeout(parent context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(parent, s.Timeout)
 

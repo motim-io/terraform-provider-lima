@@ -1480,11 +1480,19 @@ func newConfigRouterService(t *testing.T, tmpDir string, cmds map[string]string)
 
 // newTestInstanceConfigWithImages creates a test instance config with images.
 func newTestInstanceConfigWithImages() *lima.InstanceConfig {
-	return newTestInstanceConfig(func(c *lima.InstanceConfig) {
-		c.Images = []lima.InstanceImage{
-			{Location: "lima.TestExampleImageURL", Arch: lima.ArchAARCH64, Digest: "sha256:abc123"},
+	return newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Images = []lima.InstanceImage{
+			{
+				Location:    "lima.TestExampleImageURL",
+				Arch:        lima.ArchAARCH64,
+				Digest:      "sha256:abc123",
+				Variant:     "",
+				ArchVariant: "",
+				Kernel:      nil,
+				Initrd:      nil,
+			},
 		}
-		c.CPUs = 2
+		cfg.CPUs = 2
 	})
 }
 

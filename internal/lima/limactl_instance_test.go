@@ -660,9 +660,9 @@ func testTemplateImageLocationsMultiple(t *testing.T) {
 
 	got := (lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/disk.qcow2", Arch: testHostArch, Digest: ""},
-			{Location: "https://example.com/rootfs.ext4", Arch: testHostArch, Digest: ""},
-			{Location: "", Arch: lima.TestArchX86_64, Digest: ""},
+			{Location: "https://example.com/disk.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
+			{Location: "https://example.com/rootfs.ext4", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
+			{Location: "", Arch: lima.TestArchX86_64, Digest: "", Variant: "", ArchVariant: ""},
 		},
 	}).ImageLocations()
 
@@ -839,8 +839,8 @@ func testVerifyTemplateConsistentMatch(t *testing.T) {
 	}
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch, Digest: ""},
-			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: ""},
+			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
+			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
 		},
 	}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateConsistent)
@@ -857,7 +857,7 @@ func testVerifyTemplateMismatch(t *testing.T) {
 	}
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: ""},
+			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
 		},
 	}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateMismatch)
@@ -870,7 +870,7 @@ func testVerifyTemplateUnknownNoInstance(t *testing.T) {
 	instConfig := lima.InstanceConfigView{Images: []lima.Image{}}
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
-			{Location: "https://example.com/template.qcow2", Arch: testHostArch, Digest: ""},
+			{Location: "https://example.com/template.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
 		},
 	}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateUnknown)

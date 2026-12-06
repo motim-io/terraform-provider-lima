@@ -3,14 +3,18 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	boolplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	listplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	mapplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	objectplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	planmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -57,7 +61,8 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 		attrTemplate: schema.StringAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			Description:   "Lima template reference (e.g. `template:ubuntu`) or a local template file path.",
+			Description: "Lima template reference (e.g. `template:ubuntu`) or a local template file path. " +
+				"Mutually exclusive with `images`.",
 		},
 		attrConfig: schema.StringAttribute{
 			Optional:      true,
@@ -69,26 +74,25 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
 			Description:   "Disk images for the instance. Mutually exclusive with `template`.",
 			NestedObject: schema.NestedAttributeObject{
-				Attributes: map[string]schema.Attribute{
-					attrLocation: schema.StringAttribute{
-						Required:    true,
-						Description: "URL of the disk image.",
-					},
-					attrArch: schema.StringAttribute{
-						Optional:    true,
-						Description: "Target architecture (e.g. `aarch64`, `x86_64`).",
-					},
-					attrDigest: schema.StringAttribute{
-						Optional:    true,
-						Description: "SHA-256 digest of the image (e.g. `sha256:abc...`).",
-					},
-				},
+				Attributes: imageAttributes(),
 			},
 		},
 	}
 }
 
 func instanceConfigAttributes() map[string]schema.Attribute {
+	attrs := instanceEditAttributes()
+	maps.Copy(attrs, instanceScalarReplaceStringAttributes())
+	maps.Copy(attrs, instanceScalarReplaceBoolAttributes())
+	maps.Copy(attrs, instanceListMapAttributes())
+	maps.Copy(attrs, instanceNestedAttributes())
+
+	return attrs
+}
+
+// instanceEditAttributes returns the attributes that can be changed in place via
+// `limactl edit` (cpus/memory/disk/vm_type/mount_type).
+func instanceEditAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrCPUs: schema.Int64Attribute{
 			Optional:    true,
@@ -102,28 +106,87 @@ func instanceConfigAttributes() map[string]schema.Attribute {
 			Optional:    true,
 			Description: "Disk size (e.g. `50GiB`).",
 		},
-		attrArch: schema.StringAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			Description:   "Machine architecture (e.g. `x86_64`, `aarch64`).",
-		},
 		attrVMType: schema.StringAttribute{
 			Optional:    true,
 			Description: "VM backend (`qemu`, `vz`, `wsl2`).",
-		},
-		attrContainerdMode: schema.StringAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			Description:   "Containerd mode (`user`, `system`, `user+system`, `none`).",
 		},
 		attrMountType: schema.StringAttribute{
 			Optional:    true,
 			Description: "Host-guest mount mechanism (`reverse-sshfs`, `9p`, `virtiofs`, `wsl2`).",
 		},
-		attrNetworkMode: schema.StringAttribute{
+	}
+}
+
+// instanceScalarReplaceAttributes returns scalar/bool attributes that require
+// replacement when they change.
+func instanceScalarReplaceStringAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrArch: schema.StringAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			Description:   "Network mode (e.g. `vzNAT`, `lima:shared`, `user`).",
+			Description:   "Machine architecture (e.g. `x86_64`, `aarch64`).",
+		},
+		attrTimezone: schema.StringAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			Description:   "Timezone (e.g. `America/Sao_Paulo`).",
+		},
+		attrMinimumLimaVersion: schema.StringAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			Description:   "Minimum required Lima version.",
+		},
+		attrOS: schema.StringAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			Description:   "Guest OS (e.g. `macOS`, `Linux`, `Windows`).",
+		},
+		attrGuestInstallPrefix: schema.StringAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			Description:   "Prefix for guest-side installs.",
+		},
+		attrMessage: schema.StringAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured()},
+			Description:   "Lima message for the instance.",
+		},
+	}
+}
+
+// instanceScalarReplaceBoolAttributes returns the bool attributes that require
+// replacement when they change, plus the CLI-applied protected/autostart flags.
+func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrMountInotify: schema.BoolAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			Description:   "Enable inotify for host-guest mounts.",
+		},
+		attrUpgradePackages: schema.BoolAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			Description:   "Upgrade installed packages during the first boot.",
+		},
+		attrPropagateProxyEnv: schema.BoolAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			Description:   "Propagate proxy environment variables into the guest.",
+		},
+		attrTPM: schema.BoolAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			Description:   "Enable /dev/tpm in the guest.",
+		},
+		attrNestedVirtualization: schema.BoolAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			Description:   "Enable nested virtualization.",
+		},
+		attrPlain: schema.BoolAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			Description:   "Disable Lima extra features (containerd, DNS, etc.).",
 		},
 		attrProtected: schema.BoolAttribute{
 			Optional:    true,
@@ -134,11 +197,71 @@ func instanceConfigAttributes() map[string]schema.Attribute {
 			Optional:    true,
 			Description: "Start the instance at boot.",
 		},
-		attrPlain: schema.BoolAttribute{
+	}
+}
+
+// instanceListMapAttributes returns the list/map attributes that require
+// replacement when they change.
+func instanceListMapAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrDNS: schema.ListAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
-			Description:   "Disable Lima extra features (containerd, DNS, etc.).",
+			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			ElementType:   types.StringType,
+			Description:   "DNS servers to use inside the guest.",
 		},
+		attrBlockDevices: schema.ListAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			ElementType:   types.StringType,
+			Description:   "Excluded block devices.",
+		},
+		attrMountTypesUnsupported: schema.ListAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			ElementType:   types.StringType,
+			Description:   "Unsupported mount types.",
+		},
+		attrEnv: schema.MapAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Map{mapplanmodifier.RequiresReplace()},
+			ElementType:   types.StringType,
+			Description:   "Environment variables exported to the guest.",
+		},
+		attrParam: schema.MapAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.Map{mapplanmodifier.RequiresReplace()},
+			ElementType:   types.StringType,
+			Description:   "Guest-side parameters.",
+		},
+	}
+}
+
+// instanceNestedAttributes returns the nested/list-of-object attributes that
+// require replacement when they change.
+func instanceNestedAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrAdditionalDisks: nestedListReplaceAttr("Additional disks attached to the instance.", additionalDiskAttributes()),
+		attrMounts:          nestedListReplaceAttr("Host-guest mounts.", mountAttributes()),
+		attrFirmware:        nestedObjectReplaceAttr("UEFI firmware configuration.", firmwareAttributes()),
+		attrAudio:           nestedObjectReplaceAttr("Audio configuration.", audioAttributes()),
+		attrVideo:           nestedObjectReplaceAttr("Video configuration.", videoAttributes()),
+		attrProvision:       nestedListReplaceAttr("Provisioning steps.", provisionAttributes()),
+		attrContainerd:      nestedObjectReplaceAttr("Built-in containerd installer configuration.", containerdAttributes()),
+		attrProbes:          nestedListReplaceAttr("Guest readiness probes.", probeAttributes()),
+		attrPortForwards:    nestedListReplaceAttr("Host-guest port forwards.", portForwardAttributes()),
+		attrCopyToHost:      nestedListReplaceAttr("Copy-to-host entries.", copyToHostAttributes()),
+		attrNetworks: nestedListReplaceAttr(
+			"Named networks for the instance. `name` refers to a managed lima_network resource or a Lima-known network.",
+			networkAttributes(),
+		),
+		attrHostResolver: nestedObjectReplaceAttr("Host resolver configuration.", hostResolverAttributes()),
+		attrNetworkOpts:  nestedObjectReplaceAttr("Network options.", networkOptsAttributes()),
+		attrCACerts:      nestedObjectReplaceAttr("CA certificate configuration.", caCertsAttributes()),
+		attrUserAccount:  nestedObjectReplaceAttr("Guest user configuration.", userAttributes()),
+		attrVMOpts:       nestedObjectReplaceAttr("VM options (QEMU/VZ).", vmOptsAttributes()),
+		attrOsOpts:       nestedObjectReplaceAttr("OS-specific options (macOS/Windows).", osOptsAttributes()),
+		attrSSH:          nestedObjectReplaceAttr("SSH configuration.", sshAttributes()),
 	}
 }
 
@@ -168,10 +291,362 @@ func instanceComputedAttributes() map[string]schema.Attribute {
 			Computed:    true,
 			Description: "Local port for the SSH connection.",
 		},
-		attrMessage: schema.StringAttribute{
-			Computed:    true,
-			Description: "Lima message for the instance.",
+	}
+}
+
+// ── nested attribute constructors ──────────────────────────────────────────
+
+// optionalString builds a plain Optional string attribute (no plan modifiers).
+func optionalString(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Optional:    true,
+		Description: desc,
+	}
+}
+
+// optionalSensitiveString builds a plain Optional sensitive string attribute.
+func optionalSensitiveString(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Optional:    true,
+		Sensitive:   true,
+		Description: desc,
+	}
+}
+
+// requiredString builds a plain Required string attribute.
+func requiredString(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Required:    true,
+		Description: desc,
+	}
+}
+
+// optionalBool builds a plain Optional bool attribute.
+func optionalBool(desc string) schema.BoolAttribute {
+	return schema.BoolAttribute{
+		Optional:    true,
+		Description: desc,
+	}
+}
+
+// optionalInt builds a plain Optional int64 attribute.
+func optionalInt(desc string) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		Optional:    true,
+		Description: desc,
+	}
+}
+
+// optionalListString builds a plain Optional list-of-strings attribute.
+func optionalListString(desc string) schema.ListAttribute {
+	return schema.ListAttribute{
+		Optional:    true,
+		ElementType: types.StringType,
+		Description: desc,
+	}
+}
+
+// optionalListInt builds a plain Optional list-of-int64 attribute.
+func optionalListInt(desc string) schema.ListAttribute {
+	return schema.ListAttribute{
+		Optional:    true,
+		ElementType: types.Int64Type,
+		Description: desc,
+	}
+}
+
+// optionalMapString builds a plain Optional map-of-strings attribute.
+func optionalMapString(desc string) schema.MapAttribute {
+	return schema.MapAttribute{
+		Optional:    true,
+		ElementType: types.StringType,
+		Description: desc,
+	}
+}
+
+// nestedListReplace builds a Optional list nested attribute requiring replacement.
+func nestedListReplaceAttr(desc string, attrs map[string]schema.Attribute) schema.ListNestedAttribute {
+	return schema.ListNestedAttribute{
+		Optional:      true,
+		PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+		Description:   desc,
+		NestedObject: schema.NestedAttributeObject{
+			Attributes: attrs,
 		},
+	}
+}
+
+// nestedObjectReplace builds a Optional single nested attribute requiring replacement.
+func nestedObjectReplaceAttr(desc string, attrs map[string]schema.Attribute) schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Optional:      true,
+		PlanModifiers: []planmodifier.Object{objectplanmodifier.RequiresReplace()},
+		Description:   desc,
+		Attributes:    attrs,
+	}
+}
+
+// nestedObject builds a plain Optional single nested attribute (no plan modifiers).
+func nestedSingleAttr(desc string, attrs map[string]schema.Attribute) schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Optional:    true,
+		Description: desc,
+		Attributes:  attrs,
+	}
+}
+
+// nestedList builds a plain Optional list nested attribute (no plan modifiers).
+func nestedListAttr(desc string, attrs map[string]schema.Attribute) schema.ListNestedAttribute {
+	return schema.ListNestedAttribute{
+		Optional:    true,
+		Description: desc,
+		NestedObject: schema.NestedAttributeObject{
+			Attributes: attrs,
+		},
+	}
+}
+
+// ── nested object field sets ────────────────────────────────────────────────
+
+func imageAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrLocation:    requiredString("URL of the disk image."),
+		attrArch:        optionalString("Target architecture (e.g. `aarch64`, `x86_64`)."),
+		attrDigest:      optionalString("SHA-256 digest of the image (e.g. `sha256:abc...`)."),
+		attrVariant:     optionalString("Image variant (e.g. `bookworm`)."),
+		attrArchVariant: optionalString("Architecture variant within the image (e.g. `v2`, `v3`)."),
+		attrKernel: nestedSingleAttr("Kernel override.", map[string]schema.Attribute{
+			attrLocation: requiredString("URL of the kernel."),
+			attrArch:     optionalString("Target architecture."),
+			attrDigest:   optionalString("SHA-256 digest of the kernel."),
+			attrCmdline:  optionalString("Kernel command line."),
+		}),
+		attrInitrd: nestedSingleAttr("Initrd override.", map[string]schema.Attribute{
+			attrLocation: requiredString("URL of the initrd."),
+			attrArch:     optionalString("Target architecture."),
+			attrDigest:   optionalString("SHA-256 digest of the initrd."),
+		}),
+	}
+}
+
+func additionalDiskAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrName:       requiredString("Disk name (must match a lima_disk resource)."),
+		attrFormat:     optionalBool("Whether the disk image has already been formatted."),
+		attrFSType:     optionalString("Filesystem type."),
+		attrFSArgs:     optionalListString("Filesystem creation arguments."),
+		attrMount:      optionalBool("Mount the disk in the guest."),
+		attrMountPoint: optionalString("Mount point inside the guest."),
+	}
+}
+
+func mountAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrLocation:   requiredString("Host path to mount into the guest."),
+		attrMountPoint: optionalString("Mount point inside the guest."),
+		attrWritable:   optionalBool("Mount the path writable."),
+		attrSSHFS: nestedSingleAttr("Reverse-sshfs options.", map[string]schema.Attribute{
+			attrCache:          optionalBool("Cache sshfs mount metadata."),
+			attrFollowSymlinks: optionalBool("Follow symlinks."),
+			attrSFTPDriver:     optionalString("SFTP driver (`builtin` or `openssh-sftp-server`)."),
+		}),
+		attrNineP: nestedSingleAttr("9P options.", map[string]schema.Attribute{
+			attrSecurityModel:   optionalString("9P security model."),
+			attrProtocolVersion: optionalString("9P protocol version."),
+			attrMsize:           optionalString("Maximum message size."),
+			attrCache:           optionalString("9P cache type."),
+		}),
+		attrVirtiofs: nestedSingleAttr("virtiofs options.", map[string]schema.Attribute{
+			attrQueueSize: optionalInt("Queue size."),
+		}),
+	}
+}
+
+func firmwareAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrLegacyBIOS: optionalBool("Use legacy BIOS (disable UEFI). Ignored for aarch64."),
+		attrImages: nestedListAttr("UEFI images (e.g. edk2-aarch64-code.fd.gz).", map[string]schema.Attribute{
+			attrLocation: requiredString("URL of the firmware image."),
+			attrArch:     optionalString("Target architecture."),
+			attrDigest:   optionalString("SHA-256 digest of the firmware image."),
+			attrVMType:   optionalString("VM type filter (`qemu`, `vz`, `wsl2`)."),
+		}),
+	}
+}
+
+func audioAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrDevice:     optionalString("QEMU audiodev string."),
+		attrInterface:  optionalString("Virtual hardware presentation."),
+		attrMicrophone: optionalBool("Attach an audio input stream (VZ only; the QEMU driver warns and ignores it)."),
+	}
+}
+
+func videoAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrDisplay: optionalString("QEMU display string."),
+		attrVNC: nestedSingleAttr("VNC options.", map[string]schema.Attribute{
+			attrDisplay: optionalString("VNC display."),
+		}),
+	}
+}
+
+func provisionAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrMode:           optionalString("Provision mode (`system`, `user`, `boot`, `dependency`, `data`, `yq`)."),
+		attrSkipDefaultDep: optionalBool("Skip default dependency resolution."),
+		attrScript:         optionalSensitiveString("Provisioning script."),
+		attrFile: nestedSingleAttr("File-based provisioning.", map[string]schema.Attribute{
+			attrURL:    requiredString("URL of the script file."),
+			attrDigest: optionalString("SHA-256 digest of the file."),
+		}),
+		attrContent:     optionalSensitiveString("Content for provisioning (mode `data`)."),
+		attrOverwrite:   optionalBool("Overwrite existing files."),
+		attrOwner:       optionalString("Owner (any `chown` owner string)."),
+		attrPath:        optionalString("Path."),
+		attrPermissions: optionalString("Permissions."),
+		attrExpression:  optionalString("Expression to evaluate (mode `yq`)."),
+		attrFormat:      optionalString("Output format (mode `yq`)."),
+	}
+}
+
+func containerdAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrSystem: optionalBool("Enable system-wide (rootful) containerd."),
+		attrUser:   optionalBool("Enable user-scoped (rootless) containerd."),
+		attrArchives: nestedListAttr("containerd archives to use instead of the built-in ones.", map[string]schema.Attribute{
+			attrLocation: requiredString("URL of the archive."),
+			attrArch:     optionalString("Target architecture."),
+			attrDigest:   optionalString("SHA-256 digest of the archive."),
+		}),
+	}
+}
+
+func probeAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrMode:        optionalString("Probe mode (`readiness`)."),
+		attrDescription: optionalString("Description of the probe."),
+		attrScript:      optionalSensitiveString("Probe script."),
+		attrFile: nestedSingleAttr("File-based probe.", map[string]schema.Attribute{
+			attrURL:    requiredString("URL of the probe file."),
+			attrDigest: optionalString("SHA-256 digest of the file."),
+		}),
+		attrHint: optionalString("Hint shown when the probe fails."),
+	}
+}
+
+func portForwardAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrGuestPort:       optionalInt("Guest port."),
+		attrHostPort:        optionalInt("Host port."),
+		attrProto:           optionalString("Protocol (`tcp`, `udp`, `any`)."),
+		attrGuestIP:         optionalString("Guest IP."),
+		attrHostIP:          optionalString("Host IP."),
+		attrGuestIPMustZero: optionalBool("Require the guest IP to be zero."),
+		attrGuestPortRange:  optionalListInt("Guest port range (two ints)."),
+		attrHostPortRange:   optionalListInt("Host port range (two ints)."),
+		attrGuestSocket:     optionalString("Guest socket."),
+		attrHostSocket:      optionalString("Host socket."),
+		attrReverse:         optionalBool("Reverse the forward direction."),
+		attrIgnore:          optionalBool("Ignore the forward."),
+		attrStatic:          optionalBool("Use a static forward."),
+	}
+}
+
+func copyToHostAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrGuest:         optionalString("Guest path."),
+		attrHost:          optionalString("Host path."),
+		attrSkipIfMissing: optionalBool("Skip copying when the guest file is missing."),
+		attrDeleteOnStop:  optionalBool("Delete the guest file on stop."),
+	}
+}
+
+func networkAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrName:       requiredString("Name of the network (a managed lima_network resource reference)."),
+		attrSocket:     optionalString("QEMU socket — mutually exclusive with `name`."),
+		attrVZNAT:      optionalBool("Attach via vzNAT (VZ only, no root privilege required)."),
+		attrMACAddress: optionalString("MAC address."),
+		attrInterface:  optionalString("Interface name."),
+		attrMetric:     optionalInt("Routing metric."),
+	}
+}
+
+func hostResolverAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrEnabled: optionalBool("Enable host-resolver."),
+		attrIPv6:    optionalBool("Enable IPv6."),
+		attrHosts:   optionalMapString("Hostname → IP address overrides."),
+	}
+}
+
+func networkOptsAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrHostLoopback: optionalBool("Serve the guest on the host loopback interface."),
+	}
+}
+
+func caCertsAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrRemoveDefaults: optionalBool("Remove Lima-provided default certificates."),
+		attrFiles:          optionalListString("Certificate files (e.g. PFX, PEM)."),
+		attrCerts:          optionalListString("PEM certificate contents."),
+	}
+}
+
+func userAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrName:             optionalString("Username."),
+		attrComment:          optionalString("User comment."),
+		attrHome:             optionalString("Home directory."),
+		attrShell:            optionalString("Shell."),
+		attrUID:              optionalInt("UID."),
+		attrPasswordlessSudo: optionalBool("Passwordless sudo."),
+	}
+}
+
+func vmOptsAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrQEMU: nestedSingleAttr("QEMU-specific VM options.", map[string]schema.Attribute{
+			attrMinimumVersion: optionalString("Minimum QEMU version."),
+			attrCPUType:        optionalMapString("CPU type per architecture (e.g. `x86_64` → `qemu64`)."),
+		}),
+		attrVZ: nestedSingleAttr("VZ-specific VM options.", map[string]schema.Attribute{
+			attrRosetta: nestedSingleAttr("Rosetta binary translation options.", map[string]schema.Attribute{
+				attrEnabled: optionalBool("Enable Rosetta."),
+				attrBinFmt:  optionalBool("Enable binfmt."),
+			}),
+			attrDiskImageFormat: optionalString("Disk image format (`raw` or `asif`)."),
+		}),
+	}
+}
+
+func osOptsAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrDarwin: nestedSingleAttr("Darwin-specific options.", map[string]schema.Attribute{
+			attrSuppressFirstLogin: optionalBool("Suppress macOS first-login setup screens."),
+			attrSuppressFirstLoginPlist: optionalString("Override the com.apple.SetupAssistant.plist content used by " +
+				"suppress_first_login_setup."),
+		}),
+		attrWindows: nestedSingleAttr("Windows-specific options.", map[string]schema.Attribute{
+			attrVirtioWin: nestedListAttr("VirtioWin images.", map[string]schema.Attribute{
+				attrLocation: requiredString("URL of the virtioWin image."),
+				attrArch:     optionalString("Target architecture."),
+				attrDigest:   optionalString("SHA-256 digest of the image."),
+			}),
+		}),
+	}
+}
+
+func sshAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrLocalPort:         optionalInt("Local SSH port."),
+		attrLoadDotSSHPubKeys: optionalBool("Load ~/.ssh/*.pub keys in addition to the Lima default."),
+		attrForwardAgent:      optionalBool("Forward the SSH agent."),
+		attrForwardX11:        optionalBool("Forward X11."),
+		attrForwardX11Trusted: optionalBool("Forward X11 trusted."),
+		attrOverVsock:         optionalBool("Serve SSH over vsock."),
 	}
 }
 
@@ -210,7 +685,12 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	name := model.Name.ValueString()
+	name := strings.TrimSpace(model.Name.ValueString())
+	if name == "" {
+		resp.Diagnostics.AddError("Missing Instance Name", errMissingResourceName.Error())
+
+		return
+	}
 
 	cfg, err := InstanceConfigFromModel(model)
 	if err != nil {
@@ -290,11 +770,17 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 	name := plan.Name.ValueString()
 
-	if !r.applyProtection(ctx, name, plan.Protected, state.Protected, resp) {
+	err := r.applyProtected(ctx, name, plan.Protected, state.Protected)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Protection", err.Error())
+
 		return
 	}
 
-	if !r.applyAutostart(ctx, name, plan.Autostart, state.Autostart, resp) {
+	err = r.applyAutostart(ctx, name, plan.Autostart, state.Autostart)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Autostart", err.Error())
+
 		return
 	}
 
@@ -355,8 +841,6 @@ func (r *instanceResource) ImportState(
 // the model already holds good config values, and the next refresh fills the rest.
 func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceModel) {
 	if model == nil {
-		// coverage: callers always pass a non-nil model; this guard is
-		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 
@@ -368,56 +852,50 @@ func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceM
 	model.ApplyInstance(inst)
 }
 
-// applyProtection applies the protected state change when the plan differs.
-// Returns false if the change could not be applied.
-func (r *instanceResource) applyProtection(
-	ctx context.Context, name string, plan, state types.Bool, resp *resource.UpdateResponse,
-) bool {
+// applyProtected applies the protected state change when the plan differs.
+func (r *instanceResource) applyProtected(ctx context.Context, name string, plan, state types.Bool) error {
 	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
-		return true
+		return nil
 	}
-
-	var err error
 
 	if plan.ValueBool() {
-		err = r.service.ProtectInstance(ctx, name)
-	} else {
-		err = r.service.UnprotectInstance(ctx, name)
+		err := r.service.ProtectInstance(ctx, name)
+		if err != nil {
+			return fmt.Errorf("protect instance: %w", err)
+		}
+
+		return nil
 	}
 
+	err := r.service.UnprotectInstance(ctx, name)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Protection", err.Error())
-
-		return false
+		return fmt.Errorf("unprotect instance: %w", err)
 	}
 
-	return true
+	return nil
 }
 
 // applyAutostart applies the autostart state change when the plan differs.
-// Returns false if the change could not be applied.
-func (r *instanceResource) applyAutostart(
-	ctx context.Context, name string, plan, state types.Bool, resp *resource.UpdateResponse,
-) bool {
+func (r *instanceResource) applyAutostart(ctx context.Context, name string, plan, state types.Bool) error {
 	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
-		return true
+		return nil
 	}
-
-	var err error
 
 	if plan.ValueBool() {
-		err = r.service.EnableAutostart(ctx, name)
-	} else {
-		err = r.service.DisableAutostart(ctx, name)
+		err := r.service.EnableAutostart(ctx, name)
+		if err != nil {
+			return fmt.Errorf("enable autostart: %w", err)
+		}
+
+		return nil
 	}
 
+	err := r.service.DisableAutostart(ctx, name)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Autostart", err.Error())
-
-		return false
+		return fmt.Errorf("disable autostart: %w", err)
 	}
 
-	return true
+	return nil
 }
 
 // instanceEditChanged reports whether any in-place edit attribute changed.
@@ -429,26 +907,18 @@ func instanceEditChanged(plan, state *InstanceModel) bool {
 		plan.MountType.ValueString() != state.MountType.ValueString()
 }
 
-// editConfigFromPlan builds a minimal config for an in-place edit.
+// editConfigFromPlan builds a minimal config for an in-place edit. Only
+// attributes limactl edit can change are carried (cpus/memory/disk/vm_type/
+// mount_type); everything else is re-rendered from the live instance.
 func editConfigFromPlan(plan *InstanceModel) *domain.InstanceConfig {
-	return &domain.InstanceConfig{
-		Template:        "",
-		Config:          "",
-		CPUs:            int(plan.CPUs.ValueInt64()),
-		Memory:          plan.Memory.ValueString(),
-		Disk:            plan.Disk.ValueString(),
-		Arch:            "",
-		VMType:          domain.InstanceType(plan.VMType.ValueString()),
-		MountType:       domain.MountType(plan.MountType.ValueString()),
-		ContainerdMode:  "",
-		Containerd:      domain.ContainerdConfig{System: nil, User: nil},
-		NetworkMode:     "",
-		AdditionalDisks: nil,
-		Images:          nil,
-		Protected:       false,
-		Autostart:       false,
-		Plain:           false,
-	}
+	cfg := new(domain.InstanceConfig)
+	cfg.CPUs = int(plan.CPUs.ValueInt64())
+	cfg.Memory = plan.Memory.ValueString()
+	cfg.Disk = plan.Disk.ValueString()
+	cfg.VMType = domain.InstanceType(plan.VMType.ValueString())
+	cfg.MountType = domain.MountType(plan.MountType.ValueString())
+
+	return cfg
 }
 
 // knownBool reports whether the value is neither null nor unknown.

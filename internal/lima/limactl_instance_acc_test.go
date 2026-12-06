@@ -10,9 +10,13 @@ import (
 // testImage returns a base InstanceImage for acceptance tests.
 func testImage() lima.InstanceImage {
 	return lima.InstanceImage{
-		Location: lima.TestAlpineImageURL,
-		Arch:     lima.ArchAARCH64,
-		Digest:   lima.TestAlpineImageDigest,
+		Location:    lima.TestAlpineImageURL,
+		Arch:        lima.ArchAARCH64,
+		Digest:      lima.TestAlpineImageDigest,
+		Variant:     "",
+		ArchVariant: "",
+		Kernel:      nil,
+		Initrd:      nil,
 	}
 }
 
@@ -171,9 +175,10 @@ func createStopDisabledInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestDiskSize
-		cfg.Containerd = lima.ContainerdConfig{
-			System: &falseVal,
-			User:   &falseVal,
+		cfg.Containerd = &lima.ContainerdConfig{
+			System:   &falseVal,
+			User:     &falseVal,
+			Archives: nil,
 		}
 	}))
 	if err != nil {
@@ -333,7 +338,7 @@ func TestAccInstanceFullLifecycle(t *testing.T) {
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestDiskSize
-		cfg.ContainerdMode = lima.ContainerdNone
+		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
 	err := svc.CreateInstance(t.Context(), baseName, createCfg)
@@ -379,7 +384,7 @@ func editInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.Disk = lima.Test30GiB
 		cfg.VMType = lima.InstanceTypeVZ
 		cfg.MountType = lima.MountTypeReverseSSHFS
-		cfg.ContainerdMode = lima.ContainerdNone
+		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
 	err := svc.EditInstance(t.Context(), name, editCfg)

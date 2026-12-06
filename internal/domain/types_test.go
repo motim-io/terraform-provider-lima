@@ -78,8 +78,8 @@ func TestTemplateImageLocations(t *testing.T) {
 		t.Parallel()
 
 		templateLocations(t, []domain.TemplateImage{
-			{Location: testImageImageA, Arch: "", Digest: ""},
-			{Location: testImageImageB, Arch: "", Digest: ""},
+			{Location: testImageImageA, Arch: "", Digest: "", Variant: "", ArchVariant: ""},
+			{Location: testImageImageB, Arch: "", Digest: "", Variant: "", ArchVariant: ""},
 		}, []string{testImageImageA, testImageImageB})
 	})
 
@@ -87,8 +87,8 @@ func TestTemplateImageLocations(t *testing.T) {
 		t.Parallel()
 
 		templateLocations(t, []domain.TemplateImage{
-			{Location: "", Arch: "", Digest: ""},
-			{Location: testImageImageB, Arch: "", Digest: ""},
+			{Location: "", Arch: "", Digest: "", Variant: "", ArchVariant: ""},
+			{Location: testImageImageB, Arch: "", Digest: "", Variant: "", ArchVariant: ""},
 		}, []string{testImageImageB})
 	})
 }

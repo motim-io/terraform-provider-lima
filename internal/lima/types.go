@@ -10,12 +10,8 @@ import (
 type (
 	// Arch enumerates the supported CPU architectures.
 	Arch = domain.Arch
-	// ContainerdMode enumerates the containerd installation modes.
-	ContainerdMode = domain.ContainerdMode
 	// MountType enumerates the host-guest mount mechanisms.
 	MountType = domain.MountType
-	// NetworkMode enumerates the networking modes.
-	NetworkMode = domain.NetworkMode
 	// InstanceType enumerates the VM backend types.
 	InstanceType = domain.InstanceType
 	// DiskFormat enumerates the disk formats.
@@ -42,12 +38,70 @@ type (
 	InstanceConfigView = domain.InstanceConfigView
 	// TemplateMatch describes the result of verifying a template against an instance.
 	TemplateMatch = domain.TemplateMatch
-	// AdditionalDisk mirrors one entry of the additionalDisks list in the output.
-	AdditionalDisk = domain.AdditionalDisk
+	// FileImage is one image file reference (location + optional arch/digest).
+	FileImage = domain.FileImage
+	// KernelImage is a file reference plus a kernel cmdline argument.
+	KernelImage = domain.KernelImage
 	// InstanceImage is one disk image entry in a Lima instance configuration.
 	InstanceImage = domain.InstanceImage
+	// AdditionalDisk mirrors one entry of the additionalDisks list.
+	AdditionalDisk = domain.AdditionalDisk
+	// LocatorWithDigest is a URL plus an optional digest (provision/probe files).
+	LocatorWithDigest = domain.LocatorWithDigest
+	// FirmwareImage is one UEFI image entry.
+	FirmwareImage = domain.FirmwareImage
+	// FirmwareShape configures Lima's UEFI firmware images.
+	FirmwareShape = domain.FirmwareShape
+	// SSHFSShape configures reverse-sshfs mounts.
+	SSHFSShape = domain.SSHFSShape
+	// NinePShape configures 9P mounts.
+	NinePShape = domain.NinePShape
+	// VirtiofsShape configures virtiofs mounts.
+	VirtiofsShape = domain.VirtiofsShape
+	// MountShape is one host-guest mount entry.
+	MountShape = domain.MountShape
+	// AudioShape configures Lima's audio device.
+	AudioShape = domain.AudioShape
+	// VNCShape configures the VNC display inside a VideoShape.
+	VNCShape = domain.VNCShape
+	// VideoShape configures Lima's video output.
+	VideoShape = domain.VideoShape
+	// ProvisionShape is one provisioning step entry.
+	ProvisionShape = domain.ProvisionShape
 	// ContainerdConfig configures Lima's built-in containerd installer.
 	ContainerdConfig = domain.ContainerdConfig
+	// ProbeShape is one readiness probe entry.
+	ProbeShape = domain.ProbeShape
+	// PortForwardShape is one port forward entry.
+	PortForwardShape = domain.PortForwardShape
+	// CopyToHostShape is one copy-to-host entry.
+	CopyToHostShape = domain.CopyToHostShape
+	// InstanceNetwork is one network entry in a Lima instance.
+	InstanceNetwork = domain.InstanceNetwork
+	// HostResolverShape configures Lima's host resolver.
+	HostResolverShape = domain.HostResolverShape
+	// NetworkOptsShape configures Lima's network options.
+	NetworkOptsShape = domain.NetworkOptsShape
+	// CACertificatesShape configures the CA certificates Lima installs in the guest.
+	CACertificatesShape = domain.CACertificatesShape
+	// UserShape configures the guest user account.
+	UserShape = domain.UserShape
+	// QEMUOptsShape configures QEMU-specific VM options.
+	QEMUOptsShape = domain.QEMUOptsShape
+	// RosettaShape enables Rosetta binary translation for VZ guests (arm64).
+	RosettaShape = domain.RosettaShape
+	// VZOptsShape configures VZ-specific VM options.
+	VZOptsShape = domain.VZOptsShape
+	// VMOptsShape holds QEMU and VZ-specific VM options.
+	VMOptsShape = domain.VMOptsShape
+	// DarwinOptsShape holds Darwin-specific OS options.
+	DarwinOptsShape = domain.DarwinOptsShape
+	// WindowsOptsShape holds Windows-specific OS options.
+	WindowsOptsShape = domain.WindowsOptsShape
+	// OsOptsShape holds per-guest-OS options.
+	OsOptsShape = domain.OsOptsShape
+	// SSHShape configures the guest SSH server.
+	SSHShape = domain.SSHShape
 	// InstanceConfig is the typed subset of Lima configuration the provider generates.
 	InstanceConfig = domain.InstanceConfig
 	// ResolvedConfig is the output of the config router.
@@ -71,15 +125,6 @@ const (
 	// ArchPPC64LE is the little-endian PowerPC 64-bit architecture.
 	ArchPPC64LE Arch = domain.ArchPPC64LE
 
-	// ContainerdUser installs containerd for the user.
-	ContainerdUser ContainerdMode = domain.ContainerdUser
-	// ContainerdSystem installs containerd for the system.
-	ContainerdSystem ContainerdMode = domain.ContainerdSystem
-	// ContainerdUserPlus installs containerd for the user and system.
-	ContainerdUserPlus ContainerdMode = domain.ContainerdUserPlus
-	// ContainerdNone disables containerd.
-	ContainerdNone ContainerdMode = domain.ContainerdNone
-
 	// MountTypeReverseSSHFS uses reverse SSHFS for host mounts.
 	MountTypeReverseSSHFS MountType = domain.MountTypeReverseSSHFS
 	// MountType9P uses 9P for host mounts.
@@ -88,23 +133,6 @@ const (
 	MountTypeVirtioFS MountType = domain.MountTypeVirtioFS
 	// MountTypeWSL uses WSL2 for host mounts.
 	MountTypeWSL MountType = domain.MountTypeWSL
-
-	// NetworkVZNA is the macOS-style shared NAT network.
-	NetworkVZNA NetworkMode = domain.NetworkVZNA
-	// NetworkShared is a shared network.
-	NetworkShared NetworkMode = domain.NetworkShared
-	// NetworkBridged is a bridged network.
-	NetworkBridged NetworkMode = domain.NetworkBridged
-	// NetworkMACVLAN is a MAC VLAN network.
-	NetworkMACVLAN NetworkMode = domain.NetworkMACVLAN
-	// NetworkUserV2 is a user network v2.
-	NetworkUserV2 NetworkMode = domain.NetworkUserV2
-	// NetworkUser is a user network.
-	NetworkUser NetworkMode = domain.NetworkUser
-	// NetworkSlirp is a slirp4netns network.
-	NetworkSlirp NetworkMode = domain.NetworkSlirp
-	// NetworkVZ is the macOS Virtualization.framework network.
-	NetworkVZ NetworkMode = domain.NetworkVZ
 
 	// InstanceTypeQEMU is the QEMU backend.
 	InstanceTypeQEMU InstanceType = domain.InstanceTypeQEMU
@@ -149,9 +177,9 @@ var (
 	ErrDiskExists = domain.ErrDiskExists
 	// ErrDiskShrink is returned when trying to shrink a disk.
 	ErrDiskShrink = domain.ErrDiskShrink
-	// ErrDiskInUse is returned when trying to delete a disk that is in use.
+	// ErrDiskInUse is returned when trying to delete a disk that is currently in use.
 	ErrDiskInUse = domain.ErrDiskInUse
-	// ErrNetworkNotFound is returned when a Lima network is not found.
+	// ErrNetworkNotFound is returned when a network is not found.
 	ErrNetworkNotFound = domain.ErrNetworkNotFound
 	// ErrNetworkReserved is returned when a network name conflicts with a Lima default network.
 	ErrNetworkReserved = domain.ErrNetworkReserved

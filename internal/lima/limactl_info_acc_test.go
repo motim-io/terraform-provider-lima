@@ -318,7 +318,7 @@ func createAndCleanupInstance(t *testing.T, svc *lima.Service, name *string) {
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestDiskSize
-		cfg.ContainerdMode = lima.ContainerdNone
+		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	}))
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", *name, err)
@@ -337,7 +337,7 @@ func operateInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.Disk = lima.Test30GiB
 		cfg.VMType = lima.InstanceTypeVZ
 		cfg.MountType = lima.MountTypeReverseSSHFS
-		cfg.ContainerdMode = lima.ContainerdNone
+		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
 	err := svc.EditInstance(t.Context(), name, editCfg)

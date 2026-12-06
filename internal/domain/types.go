@@ -20,17 +20,6 @@ const (
 	ArchPPC64LE Arch = "ppc64le"
 )
 
-// ContainerdMode enumerates the supported containerd modes for `limactl create --containerd`.
-type ContainerdMode string
-
-// Lima ContainerdModes — limactl create --help: (user, system, user+system, none).
-const (
-	ContainerdUser     ContainerdMode = "user"
-	ContainerdSystem   ContainerdMode = "system"
-	ContainerdUserPlus ContainerdMode = "user+system"
-	ContainerdNone     ContainerdMode = "none"
-)
-
 // MountType enumerates the supported mount types for `limactl create --mount-type`.
 type MountType string
 
@@ -40,21 +29,6 @@ const (
 	MountType9P           MountType = "9p"
 	MountTypeVirtioFS     MountType = "virtiofs"
 	MountTypeWSL          MountType = "wsl2"
-)
-
-// NetworkMode enumerates network mode strings for `limactl create --network`.
-type NetworkMode string
-
-// Lima network mode strings — Network.Lima, Network.VZNAT (free-form, no validation).
-const (
-	NetworkVZNA    NetworkMode = "vzNAT"
-	NetworkShared  NetworkMode = "lima:shared"
-	NetworkBridged NetworkMode = "lima:bridged"
-	NetworkMACVLAN NetworkMode = "lima:macvlan"
-	NetworkUserV2  NetworkMode = "lima-user-v2"
-	NetworkUser    NetworkMode = "user"
-	NetworkSlirp   NetworkMode = "slirp4netns"
-	NetworkVZ      NetworkMode = "vz"
 )
 
 // InstanceType enumerates the supported virtual machine types for `limactl create --vm-type`.
@@ -158,14 +132,16 @@ type TemplateInfo struct {
 
 // Template represents a resolved Lima template configuration.
 type Template struct {
-	Images []TemplateImage `json:"images"`
+	Images []TemplateImage `yaml:"images"`
 }
 
 // TemplateImage is one image entry in a resolved template.
 type TemplateImage struct {
-	Location string `json:"location"`
-	Arch     string `json:"arch"`
-	Digest   string `json:"digest"`
+	Location    string `yaml:"location"`
+	Arch        string `yaml:"arch"`
+	Digest      string `yaml:"digest"`
+	Variant     string `yaml:"variant,omitempty"`
+	ArchVariant string `yaml:"archVariant,omitempty"`
 }
 
 // ImageLocations returns the template's disk image URLs.
@@ -218,22 +194,142 @@ const (
 	TemplateMismatch
 )
 
-// AdditionalDisk mirrors one entry of the additionalDisks list in the
-// `limactl list --json` output.
-type AdditionalDisk struct {
-	Name   string `json:"name"`
-	Format bool   `json:"format"`
-	FSType string `json:"fsType"`
+// FileImage is one image file reference (location + optional arch/digest).
+type FileImage struct {
+	Location string `yaml:"location"`
+	Arch     string `yaml:"arch,omitempty"`
+	Digest   string `yaml:"digest,omitempty"`
+}
+
+// KernelImage is a file reference plus a kernel cmdline argument.
+type KernelImage struct {
+	Location string `yaml:"location"`
+	Arch     string `yaml:"arch,omitempty"`
+	Digest   string `yaml:"digest,omitempty"`
+	Cmdline  string `yaml:"cmdline,omitempty"`
 }
 
 // InstanceImage is one disk image entry in a Lima instance configuration.
 type InstanceImage struct {
-	// Location is the URL of the disk image.
+	Location    string       `yaml:"location"`
+	Arch        Arch         `yaml:"arch,omitempty"`
+	Digest      string       `yaml:"digest,omitempty"`
+	Variant     string       `yaml:"variant,omitempty"`
+	ArchVariant string       `yaml:"archVariant,omitempty"`
+	Kernel      *KernelImage `yaml:"kernel,omitempty"`
+	Initrd      *FileImage   `yaml:"initrd,omitempty"`
+}
+
+// AdditionalDisk mirrors one entry of the additionalDisks list — in the Lima
+// YAML document (additionalDisks: ...) and in `limactl list --json` output.
+type AdditionalDisk struct {
+	Name       string   `json:"name"                 yaml:"name"`
+	Format     *bool    `json:"format,omitempty"     yaml:"format,omitempty"`
+	FSType     *string  `json:"fsType,omitempty"     yaml:"fsType,omitempty"`
+	FSArgs     []string `json:"fsArgs,omitempty"     yaml:"fsArgs,omitempty"`
+	Mount      *bool    `json:"mount,omitempty"      yaml:"mount,omitempty"`
+	MountPoint *string  `json:"mountPoint,omitempty" yaml:"mountPoint,omitempty"`
+}
+
+// LocatorWithDigest is a URL plus an optional digest (used for provision files
+// and probe files).
+type LocatorWithDigest struct {
+	URL    string  `yaml:"url"`
+	Digest *string `yaml:"digest,omitempty"`
+}
+
+// FirmwareImage is one UEFI image entry — a FileImage plus a VM type filter.
+type FirmwareImage struct {
 	Location string `yaml:"location"`
-	// Arch is the target architecture (e.g. "aarch64", "x86_64").
-	Arch Arch `yaml:"arch"`
-	// Digest is the SHA-256 digest of the image for integrity verification.
-	Digest string `yaml:"digest"`
+	Arch     string `yaml:"arch,omitempty"`
+	Digest   string `yaml:"digest,omitempty"`
+	VMType   string `yaml:"vmType,omitempty"`
+}
+
+// FirmwareShape configures Lima's UEFI firmware images.
+type FirmwareShape struct {
+	LegacyBIOS *bool
+	Images     []FirmwareImage
+}
+
+// MarshalYAML emits the Lima firmware block. The legacyBIOS key cannot be
+// expressed with a plain field tag (Lima requires that exact casing, which
+// conflicts with the camelCase tag rule), so the shape is hand-rolled.
+func (f FirmwareShape) MarshalYAML() (any, error) {
+	out := make(map[string]any)
+
+	if f.LegacyBIOS != nil {
+		out["legacyBIOS"] = *f.LegacyBIOS
+	}
+
+	if len(f.Images) > 0 {
+		out["images"] = f.Images
+	}
+
+	return out, nil
+}
+
+// SSHFSShape configures reverse-sshfs mounts.
+type SSHFSShape struct {
+	Cache          *bool   `yaml:"cache,omitempty"`
+	FollowSymlinks *bool   `yaml:"followSymlinks,omitempty"`
+	SFTPDriver     *string `yaml:"sftpDriver,omitempty"`
+}
+
+// NinePShape configures 9P mounts.
+type NinePShape struct {
+	SecurityModel   *string `yaml:"securityModel,omitempty"`
+	ProtocolVersion *string `yaml:"protocolVersion,omitempty"`
+	Msize           *string `yaml:"msize,omitempty"`
+	Cache           *string `yaml:"cache,omitempty"`
+}
+
+// VirtiofsShape configures virtiofs mounts.
+type VirtiofsShape struct {
+	QueueSize *int `yaml:"queueSize,omitempty"`
+}
+
+// MountShape is one host-guest mount entry.
+type MountShape struct {
+	Location   string         `yaml:"location"`
+	MountPoint *string        `yaml:"mountPoint,omitempty"`
+	Writable   *bool          `yaml:"writable,omitempty"`
+	SSHFS      *SSHFSShape    `yaml:"sshfs,omitempty"`
+	NineP      *NinePShape    `yaml:"9p,omitempty"`
+	Virtiofs   *VirtiofsShape `yaml:"virtiofs,omitempty"`
+}
+
+// AudioShape configures Lima's audio device.
+type AudioShape struct {
+	Device     *string `yaml:"device,omitempty"`
+	Interface  *string `yaml:"interface,omitempty"`
+	Microphone *bool   `yaml:"microphone,omitempty"`
+}
+
+// VNCShape configures the VNC display inside a VideoShape.
+type VNCShape struct {
+	Display *string `yaml:"display,omitempty"`
+}
+
+// VideoShape configures Lima's video output.
+type VideoShape struct {
+	Display *string   `yaml:"display,omitempty"`
+	VNC     *VNCShape `yaml:"vnc,omitempty"`
+}
+
+// ProvisionShape is one provisioning step entry.
+type ProvisionShape struct {
+	Mode                            string             `yaml:"mode,omitempty"`
+	SkipDefaultDependencyResolution *bool              `yaml:"skipDefaultDependencyResolution,omitempty"`
+	Script                          *string            `yaml:"script,omitempty"`
+	File                            *LocatorWithDigest `yaml:"file,omitempty"`
+	Content                         *string            `yaml:"content,omitempty"`
+	Overwrite                       *bool              `yaml:"overwrite,omitempty"`
+	Owner                           *string            `yaml:"owner,omitempty"`
+	Path                            *string            `yaml:"path,omitempty"`
+	Permissions                     *string            `yaml:"permissions,omitempty"`
+	Expression                      *string            `yaml:"expression,omitempty"`
+	Format                          *string            `yaml:"format,omitempty"`
 }
 
 // ContainerdConfig configures Lima's built-in containerd installer.
@@ -244,61 +340,417 @@ type ContainerdConfig struct {
 	// User enables user-scoped (rootless) containerd.
 	// Default: true for Linux x86_64 and aarch64 guests, false otherwise.
 	User *bool `yaml:"user,omitempty"`
+	// Archives are containerd archives to use instead of the built-in ones.
+	Archives []FileImage `yaml:"archives,omitempty"`
+}
+
+// ProbeShape is one readiness probe entry.
+type ProbeShape struct {
+	Mode        string             `yaml:"mode,omitempty"`
+	Description string             `yaml:"description,omitempty"`
+	Script      *string            `yaml:"script,omitempty"`
+	File        *LocatorWithDigest `yaml:"file,omitempty"`
+	Hint        string             `yaml:"hint,omitempty"`
+}
+
+// PortForwardShape is one port forward entry.
+type PortForwardShape struct {
+	GuestIPMustBeZero *bool
+	GuestIP           string
+	GuestPort         *int
+	GuestPortRange    []int
+	GuestSocket       string
+	HostIP            string
+	HostPort          *int
+	HostPortRange     []int
+	HostSocket        string
+	Proto             string
+	Reverse           bool
+	Ignore            bool
+	Static            bool
+}
+
+// MarshalYAML emits one Lima port-forward entry. Lima requires the exact
+// guestIP / hostIP / guestIPMustBeZero keys, which cannot be expressed with
+// plain camelCase field tags, so the shape is hand-rolled. Omitted zero
+// values mirror the previous omitempty behaviour.
+func (portForward PortForwardShape) MarshalYAML() (any, error) {
+	out := make(map[string]any)
+
+	pfSetGuest(out, portForward)
+	pfSetHost(out, portForward)
+	pfSetFlags(out, portForward)
+
+	return out, nil
+}
+
+func pfSetGuest(out map[string]any, portForward PortForwardShape) {
+	if portForward.GuestIPMustBeZero != nil {
+		out["guestIPMustBeZero"] = *portForward.GuestIPMustBeZero
+	}
+
+	if portForward.GuestIP != "" {
+		out["guestIP"] = portForward.GuestIP
+	}
+
+	if portForward.GuestPort != nil {
+		out["guestPort"] = *portForward.GuestPort
+	}
+
+	if len(portForward.GuestPortRange) > 0 {
+		out["guestPortRange"] = portForward.GuestPortRange
+	}
+
+	if portForward.GuestSocket != "" {
+		out["guestSocket"] = portForward.GuestSocket
+	}
+}
+
+func pfSetHost(out map[string]any, portForward PortForwardShape) {
+	if portForward.HostIP != "" {
+		out["hostIP"] = portForward.HostIP
+	}
+
+	if portForward.HostPort != nil {
+		out["hostPort"] = *portForward.HostPort
+	}
+
+	if len(portForward.HostPortRange) > 0 {
+		out["hostPortRange"] = portForward.HostPortRange
+	}
+
+	if portForward.HostSocket != "" {
+		out["hostSocket"] = portForward.HostSocket
+	}
+
+	if portForward.Proto != "" {
+		out["proto"] = portForward.Proto
+	}
+}
+
+func pfSetFlags(out map[string]any, portForward PortForwardShape) {
+	if portForward.Reverse {
+		out["reverse"] = true
+	}
+
+	if portForward.Ignore {
+		out["ignore"] = true
+	}
+
+	if portForward.Static {
+		out["static"] = true
+	}
+}
+
+// CopyToHostShape is one copy-to-host entry.
+type CopyToHostShape struct {
+	Guest         string `yaml:"guest,omitempty"`
+	Host          string `yaml:"host,omitempty"`
+	SkipIfMissing bool   `yaml:"skipIfMissing,omitempty"`
+	DeleteOnStop  bool   `yaml:"deleteOnStop,omitempty"`
+}
+
+// InstanceNetwork is one network entry in a Lima instance — a named network
+// reference plus optional QEMU override options. The Lima key holds the name
+// of the network resource; the provider's schema attribute is `name`.
+type InstanceNetwork struct {
+	Lima       string
+	Socket     string
+	VZNAT      *bool
+	MACAddress string
+	Interface  string
+	Metric     *uint32
+}
+
+// MarshalYAML emits one Lima network entry. Lima requires the exact vzNAT key,
+// which cannot be expressed with a plain camelCase field tag, so the shape is
+// hand-rolled.
+func (n InstanceNetwork) MarshalYAML() (any, error) {
+	out := make(map[string]any)
+
+	if n.Lima != "" {
+		out["lima"] = n.Lima
+	}
+
+	if n.Socket != "" {
+		out["socket"] = n.Socket
+	}
+
+	if n.VZNAT != nil {
+		out["vzNAT"] = *n.VZNAT
+	}
+
+	if n.MACAddress != "" {
+		out["macAddress"] = n.MACAddress
+	}
+
+	if n.Interface != "" {
+		out["interface"] = n.Interface
+	}
+
+	if n.Metric != nil {
+		out["metric"] = *n.Metric
+	}
+
+	return out, nil
+}
+
+// HostResolverShape configures Lima's host resolver.
+type HostResolverShape struct {
+	Enabled *bool             `yaml:"enabled,omitempty"`
+	IPv6    *bool             `yaml:"ipv6,omitempty"`
+	Hosts   map[string]string `yaml:"hosts,omitempty"`
+}
+
+// NetworkOptsShape configures Lima's network options.
+type NetworkOptsShape struct {
+	HostLoopback *bool `yaml:"hostLoopback,omitempty"`
+}
+
+// CACertificatesShape configures the CA certificates Lima installs in the guest.
+type CACertificatesShape struct {
+	RemoveDefaults *bool    `yaml:"removeDefaults,omitempty"`
+	Files          []string `yaml:"files,omitempty"`
+	Certs          []string `yaml:"certs,omitempty"`
+}
+
+// UserShape configures the guest user account.
+type UserShape struct {
+	Name             *string `yaml:"name,omitempty"`
+	Comment          *string `yaml:"comment,omitempty"`
+	Home             *string `yaml:"home,omitempty"`
+	Shell            *string `yaml:"shell,omitempty"`
+	UID              *uint32 `yaml:"uid,omitempty"`
+	PasswordlessSudo *bool   `yaml:"passwordlessSudo,omitempty"`
+}
+
+// QEMUOptsShape configures QEMU-specific VM options.
+type QEMUOptsShape struct {
+	MinimumVersion *string           `yaml:"minimumVersion,omitempty"`
+	CPUType        map[string]string `yaml:"cpuType,omitempty"`
+}
+
+// RosettaShape enables Rosetta binary translation for VZ guests (arm64).
+type RosettaShape struct {
+	Enabled *bool `yaml:"enabled,omitempty"`
+	BinFmt  *bool `yaml:"binfmt,omitempty"`
+}
+
+// VZOptsShape configures VZ-specific VM options.
+type VZOptsShape struct {
+	Rosetta         *RosettaShape `yaml:"rosetta,omitempty"`
+	DiskImageFormat *string       `yaml:"diskImageFormat,omitempty"`
+}
+
+// VMOptsShape holds QEMU and VZ-specific VM options.
+type VMOptsShape struct {
+	QEMU *QEMUOptsShape `yaml:"qemu,omitempty"`
+	VZ   *VZOptsShape   `yaml:"vz,omitempty"`
+}
+
+// DarwinOptsShape holds Darwin-specific OS options.
+type DarwinOptsShape struct {
+	SuppressFirstLoginSetup      *bool   `yaml:"suppressFirstLoginSetup,omitempty"`
+	SuppressFirstLoginSetupPlist *string `yaml:"suppressFirstLoginSetupPlist,omitempty"`
+}
+
+// WindowsOptsShape holds Windows-specific OS options.
+type WindowsOptsShape struct {
+	VirtioWin []FileImage `yaml:"virtioWin,omitempty"`
+}
+
+// OsOptsShape holds per-guest-OS options.
+type OsOptsShape struct {
+	Darwin  *DarwinOptsShape  `yaml:"darwin,omitempty"`
+	Windows *WindowsOptsShape `yaml:"windows,omitempty"`
+}
+
+// SSHShape configures the guest SSH server.
+type SSHShape struct {
+	LocalPort         *int
+	LoadDotSSHPubKeys *bool
+	ForwardAgent      *bool
+	ForwardX11        *bool
+	ForwardX11Trusted *bool
+	OverVsock         *bool
+}
+
+// MarshalYAML emits the Lima ssh block. Lima requires the exact loadDotSSHPubKeys
+// key, which cannot be expressed with a plain camelCase field tag, so the
+// shape is hand-rolled.
+func (s SSHShape) MarshalYAML() (any, error) {
+	out := make(map[string]any)
+
+	if s.LocalPort != nil {
+		out["localPort"] = *s.LocalPort
+	}
+
+	if s.LoadDotSSHPubKeys != nil {
+		out["loadDotSSHPubKeys"] = *s.LoadDotSSHPubKeys
+	}
+
+	if s.ForwardAgent != nil {
+		out["forwardAgent"] = *s.ForwardAgent
+	}
+
+	if s.ForwardX11 != nil {
+		out["forwardX11"] = *s.ForwardX11
+	}
+
+	if s.ForwardX11Trusted != nil {
+		out["forwardX11Trusted"] = *s.ForwardX11Trusted
+	}
+
+	if s.OverVsock != nil {
+		out["overVsock"] = *s.OverVsock
+	}
+
+	return out, nil
 }
 
 // InstanceConfig is the typed subset of Lima configuration the provider generates.
+//
+// Fields with the `yaml:"-"` tag are input-only (not emitted in the rendered
+// YAML): Template and Config are the user-facing inputs, and Protected and
+// Autostart are applied as side effects via `limactl protect`/`autostart`
+// rather than through the YAML document.
 type InstanceConfig struct {
 	// Template is a Lima template reference such as "template:ubuntu", or a
-	// path to a local template file. Mutually exclusive with Config.
-	Template string
+	// path to a local template file. Mutually exclusive with Config/Images.
+	Template string `yaml:"-"`
 
 	// Config is a complete Lima YAML document supplied by the user.
 	// Overlays on top of Template (if provided).
-	Config string
+	Config string `yaml:"-"`
 
 	// CPUs is the number of virtual CPUs.
-	CPUs int
+	CPUs int `yaml:"cpus,omitempty"`
 
 	// Memory is the memory size, for example "4GiB" or "8192MiB".
-	Memory string
+	Memory string `yaml:"memory,omitempty"`
 
-	// Disk is the primary disk size in GB, for example "50GiB".
-	Disk string
+	// Disk is the primary disk size, for example "50GiB".
+	Disk string `yaml:"disk,omitempty"`
 
-	// Arch is the machine architecture.
-	Arch Arch
+	// Arch is the machine architecture (e.g. "x86_64", "aarch64").
+	Arch Arch `yaml:"arch,omitempty"`
 
 	// VMType is the VM backend, for example "vz" or "qemu".
-	VMType InstanceType
+	VMType InstanceType `yaml:"vmType,omitempty"`
 
 	// MountType is the host-guest mount mechanism.
-	MountType MountType
-
-	// ContainerdMode is the containerd installation mode.
-	ContainerdMode ContainerdMode
-
-	// Containerd configures Lima's built-in containerd installer.
-	// The built-in installer requires systemd and does not support Alpine.
-	// Lima default: system=false, user=true (for Linux x86_64 and aarch64).
-	Containerd ContainerdConfig
-
-	// NetworkMode is the networking mode.
-	NetworkMode NetworkMode
-
-	// AdditionalDisks are Lima disks to attach to the instance.
-	AdditionalDisks []AdditionalDisk
-
-	// Images are disk images for the instance. Required when no template is provided.
-	Images []InstanceImage
-
-	// Protected enables Lima deletion protection.
-	Protected bool
-
-	// Autostart enables Lima autostart on boot.
-	Autostart bool
+	MountType MountType `yaml:"mountType,omitempty"`
 
 	// Plain disables Lima extra features (containerd, DNS, etc.).
-	Plain bool
+	Plain *bool `yaml:"plain,omitempty"`
+
+	// TimeZone is the guest timezone (e.g. "America/Sao_Paulo").
+	TimeZone string `yaml:"timezone,omitempty"`
+
+	// MinimumLimaVersion requires at least this Lima version.
+	MinimumLimaVersion string `yaml:"minimumLimaVersion,omitempty"`
+
+	// OS is the guest OS (e.g. "Linux", "Darwin", "Windows", "FreeBSD").
+	OS string `yaml:"os,omitempty"`
+
+	// MountInotify enables inotify for host-guest mounts.
+	MountInotify *bool `yaml:"mountInotify,omitempty"`
+
+	// UpgradePackages upgrades installed packages during the first boot.
+	UpgradePackages *bool `yaml:"upgradePackages,omitempty"`
+
+	// GuestInstallPrefix is the prefix for guest-side installs.
+	GuestInstallPrefix string `yaml:"guestInstallPrefix,omitempty"`
+
+	// PropagateProxyEnv propagates proxy environment variables into the guest.
+	PropagateProxyEnv *bool `yaml:"propagateProxyEnv,omitempty"`
+
+	// TPM enables /dev/tpm in the guest.
+	TPM *bool `yaml:"tpm,omitempty"`
+
+	// NestedVirtualization enables nested virtualization.
+	NestedVirtualization *bool `yaml:"nestedVirtualization,omitempty"`
+
+	// Message is a free-form message shown to the user when the instance starts.
+	Message string `yaml:"message,omitempty"`
+
+	// AdditionalDisks are Lima disks to attach to the instance.
+	AdditionalDisks []AdditionalDisk `yaml:"additionalDisks,omitempty"`
+
+	// BlockDevices are host block devices to attach (macOS VZ).
+	BlockDevices []string `yaml:"blockDevices,omitempty"`
+
+	// Mounts are host-guest mounts.
+	Mounts []MountShape `yaml:"mounts,omitempty"`
+
+	// MountTypesUnsupported lists mount types to exclude from the guest.
+	MountTypesUnsupported []string `yaml:"mountTypesUnsupported,omitempty"`
+
+	// Firmware configures Lima's UEFI firmware images.
+	Firmware *FirmwareShape `yaml:"firmware,omitempty"`
+
+	// Audio configures the Lima audio device.
+	Audio *AudioShape `yaml:"audio,omitempty"`
+
+	// Video configures Lima's video output.
+	Video *VideoShape `yaml:"video,omitempty"`
+
+	// Provision are provisioning steps.
+	Provision []ProvisionShape `yaml:"provision,omitempty"`
+
+	// Containerd configures Lima's built-in containerd installer.
+	Containerd *ContainerdConfig `yaml:"containerd,omitempty"`
+
+	// Probes are guest readiness probes.
+	Probes []ProbeShape `yaml:"probes,omitempty"`
+
+	// PortForwards are host-guest port forwards.
+	PortForwards []PortForwardShape `yaml:"portForwards,omitempty"`
+
+	// CopyToHost are copy-to-host entries.
+	CopyToHost []CopyToHostShape `yaml:"copyToHost,omitempty"`
+
+	// Networks are named networks for the instance.
+	Networks []InstanceNetwork `yaml:"networks,omitempty"`
+
+	// HostResolver configures Lima's host resolver.
+	HostResolver *HostResolverShape `yaml:"hostResolver,omitempty"`
+
+	// NetworkOpts configures network options.
+	NetworkOpts *NetworkOptsShape `yaml:"networkOpts,omitempty"`
+
+	// DNS are custom DNS servers.
+	DNS []string `yaml:"dns,omitempty"`
+
+	// Env are environment variables for the guest.
+	Env map[string]string `yaml:"env,omitempty"`
+
+	// Param are template parameters.
+	Param map[string]string `yaml:"param,omitempty"`
+
+	// CACertificates configures Lima's guest CA certificates.
+	CACertificates *CACertificatesShape `yaml:"caCerts,omitempty"`
+
+	// User configures the guest user account.
+	User *UserShape `yaml:"user,omitempty"`
+
+	// VMOpts holds QEMU and VZ-specific options.
+	VMOpts *VMOptsShape `yaml:"vmOpts,omitempty"`
+
+	// OsOpts holds per-guest-OS options.
+	OsOpts *OsOptsShape `yaml:"osOpts,omitempty"`
+
+	// SSH configures the guest SSH server.
+	SSH *SSHShape `yaml:"ssh,omitempty"`
+
+	// Images are disk images for the instance. Required when no template is provided.
+	Images []InstanceImage `yaml:"images,omitempty"`
+
+	// Protected enables Lima deletion protection. Applied via CLI, not YAML.
+	Protected bool `yaml:"-"`
+
+	// Autostart enables Lima autostart on boot. Applied via CLI, not YAML.
+	Autostart bool `yaml:"-"`
 }
 
 // ResolvedConfig is the output of the config router.

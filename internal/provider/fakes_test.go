@@ -66,7 +66,7 @@ func baseHostInfo() domain.HostInfo {
 	return domain.HostInfo{
 		Version:   hostVersion,
 		LimaHome:  limaHomeDir,
-		VMTypes:   []string{"qemu", "vz"},
+		VMTypes:   []string{attrQemu, "vz"},
 		HostOS:    hostOS,
 		HostArch:  hostArch,
 		Templates: []domain.TemplateInfo{},
