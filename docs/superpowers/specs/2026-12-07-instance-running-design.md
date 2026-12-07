@@ -99,19 +99,37 @@ or equal; `plan == true` → `StartInstance`, `false` → `StopInstance`; errors
 wrapped with `fmt.Errorf`. Order inside Update:
 
 ```
-applyProtected → applyAutostart → applyRunning
-→ [if instanceEditChanged: EditInstance → execLifecycleOnUpdate]
+applyProtected → applyAutostart
+→ [if instanceEditChanged:
+     stopForEdit → EditInstance → restoreRunning → execLifecycleOnUpdate]
+→ [else: applyRunning]
 → refreshInstance
 ```
 
-`applyRunning` is grouped with the other CLI control applies (protected,
-autostart), immediately after `applyAutostart` and **before** the in-place edit
-block. `execLifecycleOnUpdate` lives inside the `if instanceEditChanged` block,
-so placing `applyRunning` before that block means the lifecycle command runs
-after the final power state. Trade-off: when both an edit attribute and
-`running` change in one apply, the power change happens before `limactl edit`;
-this is acceptable because `limactl edit` is power-state independent (the
-existing code already edits without regard to running state).
+**Edit/power interaction (corrected after review).** An earlier revision of this
+spec claimed `limactl edit` was power-state independent and placed `applyRunning`
+before the edit block. That is false: Lima's `limactl edit` refuses running
+instances (`cmd/limactl/edit.go`: `inst.Status == StatusRunning` →
+"cannot edit a running instance"), and `limactl stop` refuses stopped instances
+(`pkg/instance.StopGracefully` errors when `Status != Running`). With
+`running = true` the provider itself leaves VMs running, so editing an edit
+attribute while `running = true` (steady state, or a false→true transition in the
+same apply) would fail permanently — and unrecoverably by retry, since
+`limactl start` on a running instance is a no-op success.
+
+Resolution: when `instanceEditChanged`, the resource orchestrates
+stop → edit → restore:
+
+- `stopForEdit`: `ListInstance` for the live status; if running, `StopInstance`.
+  The live check is required because `limactl stop` fails on stopped instances.
+- `EditInstance` runs against a stopped VM.
+- `restoreRunning`: start the VM when the desired power state is true —
+  `plan.Running` when known, else `state.Running` (so an edit does not silently
+  leave a previously running VM stopped). Delegates to `startIfRunning`.
+- `execLifecycleOnUpdate` runs after the final power state, as before.
+
+When no edit attribute changed, `applyRunning` (plan vs state) handles the pure
+power change, so start/stop is issued exactly once per apply.
 
 ### Read/refresh
 
@@ -139,6 +157,11 @@ behavior for stopped VMs is unchanged.
   `fakeInstanceService` call recording), create-time start (running
   true/false/unset/start-error), refresh derivation of `Running` from status
   (running/stopped/case-insensitive), schema presence.
+- The test fake must model Lima's edit constraint: `fakeInstanceService.EditInstance`
+  fails when the stored instance status is `Running`, so the stop→edit→restore
+  ordering is guarded by tests rather than assumed.
+- Steady-state edit test: `running = true` unchanged + edit attribute change must
+  succeed (stop → edit → restore), not fail.
 - Error message strings for start/stop failures.
 
 ## Acceptance-test decision
