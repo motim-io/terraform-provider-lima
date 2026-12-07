@@ -58,7 +58,7 @@ Reference issue numbers when applicable.
 
 ## Licence
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE.md).
 
 ## Getting set up
 

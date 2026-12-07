@@ -161,7 +161,7 @@ See [`ROADMAP.md`](ROADMAP.md) for current priorities, completed features, and e
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE.md).
 
 ## Contributing
 
