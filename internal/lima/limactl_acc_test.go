@@ -34,7 +34,9 @@ func TestAccRunVersion(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Test version command
 	out, err := client.Run(t.Context(), "--version")
@@ -114,7 +116,9 @@ func buildLinkedResourcesController(path, home string) lima.Controller {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 }
 
 func buildLinkedResourcesYAML(suffix string) string {

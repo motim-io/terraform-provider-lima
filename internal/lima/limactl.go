@@ -2,7 +2,6 @@
 package lima
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -37,6 +35,7 @@ type Controller struct {
 	WaitDelay     time.Duration
 	MinVersion    interfaces.Version
 	MaxVersion    interfaces.Version
+	Transport     Transport
 }
 
 // ControllerOptions holds configuration for the Controller CLI wrapper.
@@ -57,11 +56,14 @@ type ControllerOptions struct {
 	MaxVersion interfaces.Version
 	// VersionParser parses version strings into abi.GoVersion.
 	VersionParser abi.VersionFactory
+	// Transport, when non-nil, executes limactl (e.g. an SSHTransport for a
+	// remote host). Defaults to a LocalTransport built from the other options.
+	Transport Transport
 }
 
 // NewController creates a Controller from ControllerOptions.
 func NewController(opts ControllerOptions) *Controller {
-	return &Controller{
+	controller := &Controller{
 		Path:          opts.Path,
 		Home:          opts.Home,
 		Environment:   opts.Environment,
@@ -70,7 +72,22 @@ func NewController(opts ControllerOptions) *Controller {
 		WaitDelay:     opts.WaitDelay,
 		MinVersion:    opts.MinVersion,
 		MaxVersion:    opts.MaxVersion,
+		Transport:     opts.Transport,
 	}
+
+	if controller.Transport == nil {
+		controller.Transport = NewLocalTransport(LocalTransportOptions{
+			Path:          opts.Path,
+			Home:          opts.Home,
+			Environment:   opts.Environment,
+			WaitDelay:     opts.WaitDelay,
+			VersionParser: opts.VersionParser,
+			MinVersion:    opts.MinVersion,
+			MaxVersion:    opts.MaxVersion,
+		})
+	}
+
+	return controller
 }
 
 // RunWithStdin executes Limactl with the given arguments and stdin content.
@@ -138,53 +155,34 @@ func execLimactl(ctx context.Context, binary string, args []string) *exec.Cmd {
 	return cmd
 }
 
-// run executes limactl with the given arguments and optional stdin.
+// run executes limactl with the given arguments and optional stdin by
+// delegating to the Controller's Transport.
 func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (string, error) {
-	path := l.Path
-	if !filepath.IsAbs(path) {
-		var err error
-
-		path, err = exec.LookPath(path)
-		if err != nil {
-			return "", fmt.Errorf("limactl binary not found in PATH: %w", err)
-		}
+	transport := l.Transport
+	if transport == nil {
+		// Zero-value Controllers (built by struct literal, as unit tests do)
+		// have no Transport: build one from Controller config on every call.
+		// Without version bounds configured, no version check runs — exactly
+		// the historical behavior.
+		// No version bounds: the lazy version check stays off, matching the
+		// historical zero-value Controller behavior.
+		transport = NewLocalTransport(LocalTransportOptions{
+			Path:          l.Path,
+			Home:          l.Home,
+			Environment:   l.Environment,
+			WaitDelay:     l.WaitDelay,
+			VersionParser: abi.VersionFactory{GoVersion: abi.GoVersion{}},
+			MinVersion:    nil,
+			MaxVersion:    nil,
+		})
 	}
 
-	resolvedPath, err := verifyBinarySafe(path)
-	if err != nil {
-		return "", err
-	}
-
-	var stdout, stderr bytes.Buffer
-
-	cmd := execLimactl(ctx, resolvedPath, args)
-
-	var env []string
-	if l.Home != "" {
-		env = append(env, "LIMA_HOME="+l.Home)
-	}
-
-	env = append(env, sortedMap(l.Environment)...)
-
-	if len(env) > 0 {
-		cmd.Env = append(cmd.Env, env...)
-	}
-
-	cmd.Env = append(cmd.Env, os.Environ()...)
-	cmd.Env = append(cmd.Env, "PATH="+filepath.Dir(path)+string(filepath.ListSeparator)+os.Getenv("PATH"))
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	// Prevent Lima from reading from a terminal, which would hang Terraform.
-	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.WaitDelay = l.WaitDelay
-
-	runErr := cmd.Run()
+	out, runErr := transport.Run(ctx, args, stdin)
 	if runErr != nil {
-		return stdout.String(), buildCommandError(ctx, l.Path, args, stdout.String(), stderr.String(), runErr)
+		return out, fmt.Errorf("execute limactl: %w", runErr)
 	}
 
-	return stdout.String(), nil
+	return out, nil
 }
 
 // parseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".

@@ -716,7 +716,9 @@ func TestControllerSortedEnvironment(t *testing.T) {
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// sortedMap must produce deterministic output regardless of Go map
 	// iteration order. Run twice and compare.
@@ -768,7 +770,9 @@ func TestControllerRunVersion(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Test --version
 	out, err := client.Run(t.Context(), "--version")
@@ -815,7 +819,9 @@ func TestControllerRunInfo(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Test info command
 	out, err := client.Run(t.Context(), "info")
@@ -850,7 +856,9 @@ func TestControllerListInstances(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Test list command — may return empty if no instances exist
 	out, err := client.Run(t.Context(), "list", "--json")
@@ -896,7 +904,9 @@ fi
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Test help command (should succeed and return output).
 	out, err := client.Run(t.Context(), "--help")
@@ -924,7 +934,9 @@ func TestControllerRunInvalidCommand(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Test invalid command (should fail)
 	_, err := client.Run(t.Context(), "invalid-command-that-does-not-exist")
@@ -952,7 +964,9 @@ func TestControllerRunBinaryNotFound(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	_, err := client.Run(t.Context(), "--version")
 	if err == nil {
@@ -979,7 +993,9 @@ func TestControllerRunWithHome(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	_, err := client.Run(t.Context(), "--version")
 	if err != nil {
@@ -1007,7 +1023,9 @@ func TestControllerRunRelativePath(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	_, err := client.Run(t.Context(), "--version")
 	if err != nil {
@@ -1044,7 +1062,9 @@ fi
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
-		VersionParser: testVersionFactory()}
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
 
 	// Cancel context once the command starts.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -1088,6 +1108,8 @@ func TestControllerVersionError(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	_, err := client.Version(t.Context())
@@ -1115,6 +1137,8 @@ func TestControllerVersion(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	v, err := client.Version(t.Context())
@@ -1143,6 +1167,8 @@ func TestControllerCheckVersion(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	warn, err := client.CheckVersion(t.Context())
@@ -1171,6 +1197,8 @@ func TestControllerCheckVersion_BelowMinimum(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	_, err := client.CheckVersion(t.Context())
@@ -1199,6 +1227,8 @@ func TestControllerCheckVersion_AboveMaximum(t *testing.T) {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	warn, err := client.CheckVersion(t.Context())
@@ -1240,6 +1270,8 @@ fi
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	_, err := client.CheckVersion(t.Context())
@@ -1559,6 +1591,8 @@ func TestNewController(t *testing.T) {
 		WaitDelay:     10 * time.Second,
 		MinVersion:    mustParseVersion("2.0.0"),
 		MaxVersion:    mustParseVersion("3.0.0"),
+
+		Transport: nil,
 	}
 
 	ctrl := lima.NewController(opts)
@@ -1999,7 +2033,9 @@ func TestRunWithStdin(t *testing.T) {
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
-		Home:          ""}
+		Home:          "",
+		Transport:     nil,
+	}
 
 	out, err := client.RunWithStdin(context.Background(), []string{"hello"}, strings.NewReader(""))
 	if err != nil {
@@ -2021,7 +2057,9 @@ func TestRunWithStdin_Error(t *testing.T) {
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
-		Home:          ""}
+		Home:          "",
+		Transport:     nil,
+	}
 
 	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader("input"))
 	if err == nil {
@@ -2041,7 +2079,9 @@ func TestRunWithStdin_StdinContent(t *testing.T) {
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
-		Home:          ""}
+		Home:          "",
+		Transport:     nil,
+	}
 
 	input := "test stdin content"
 
@@ -2069,7 +2109,9 @@ func TestRunWithStdin_WithHome(t *testing.T) {
 		VersionParser: testVersionFactory(),
 		WaitDelay:     0,
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	out, err := client.RunWithStdin(context.Background(), []string{"LIMA_HOME_TEST"}, strings.NewReader(""))
 	if err != nil {
@@ -2093,7 +2135,9 @@ func TestRunWithStdin_NonExistentBinary(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader(""))
 	if err == nil {
@@ -2117,7 +2161,9 @@ func TestRunWithStdin_AbsolutePathNotFound(t *testing.T) {
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
-		Home:          ""}
+		Home:          "",
+		Transport:     nil,
+	}
 
 	_, err := client.RunWithStdin(context.Background(), nil, strings.NewReader(""))
 	if err == nil {
@@ -2142,6 +2188,8 @@ func newTestController(t *testing.T, tmpDir, fakeLimactl string) lima.Controller
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
+
+		Transport: nil,
 	}
 }
 

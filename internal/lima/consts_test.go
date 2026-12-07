@@ -140,6 +140,10 @@ const (
 	testProtectOutput = "protected"
 	testVersionOutput = "Limactl version 2.2.1"
 
+	// Fake limactl command keys and outputs used across transport tests.
+	testListCommand = "list"
+	testListOutput  = "list-output"
+
 	// Fake limactl command keys for the protect/autostart side effects applied
 	// by applyCreateControls after a successful create.
 	testProtectCmdKey   = "protect test"

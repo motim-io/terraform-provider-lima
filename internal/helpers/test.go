@@ -166,6 +166,30 @@ type ExitCommand struct {
 	ExitCode int
 }
 
+// CreateFakeScriptCommand creates a fake CLI binary in tmpDir from a raw
+// shell script. Use it when positional-argument matching or stdout-only
+// output is not enough: recording argv, writing stderr, or controlling
+// exit codes per invocation. The shebang is prepended when missing.
+func CreateFakeScriptCommand(t *testing.T, tmpDir, binaryName, script string) string {
+	t.Helper()
+
+	binary := filepath.Join(tmpDir, binaryName)
+
+	if !strings.HasPrefix(script, "#!") {
+		script = "#!/bin/sh\n" + script
+	}
+
+	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm)
+	if writeErr != nil {
+		// coverage: t.Fatalf in this helper cannot be reached — writing to a
+		// freshly created tmpDir test always succeeds, and failing the test
+		// itself would make the branch unverifiable.
+		t.Fatalf("failed to create fake script command %q: %v", binaryName, writeErr)
+	}
+
+	return binary
+}
+
 // StatefulCommand defines a command that changes behavior after a number of calls.
 // BeforeTransitions calls return the Before output/exit code. After that, the
 // After output/exit code is returned. The command key must match the full command

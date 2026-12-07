@@ -89,7 +89,9 @@ func TestControllerInfo(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	info, err := client.Info(t.Context())
 	if err != nil {
@@ -116,7 +118,9 @@ func TestControllerInfo_Error(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	_, err := client.Info(t.Context())
 	if err == nil {

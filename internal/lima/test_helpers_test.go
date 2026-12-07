@@ -25,6 +25,7 @@ func testControllerOptions() lima.ControllerOptions {
 		MinVersion:    nil,
 		MaxVersion:    nil,
 		VersionParser: testVersionFactory(),
+		Transport:     nil,
 	}
 }
 

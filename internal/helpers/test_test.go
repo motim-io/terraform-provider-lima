@@ -601,3 +601,68 @@ func TestCreateStatefulFakeCommandMissingCounter(t *testing.T) {
 		t.Errorf("stateful command output = %q, want %q", out, beforeOutput)
 	}
 }
+
+// runScriptBinary runs a fake script binary and returns its trimmed stdout
+// plus the run error. The binary path arrives as a parameter so the exec call
+// never sees a call-derived variable (gosec G204).
+func runScriptBinary(t *testing.T, binary string) (string, error) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), binary)
+
+	out, err := cmd.Output()
+
+	return strings.TrimSpace(string(out)), err
+}
+
+func TestCreateFakeScriptCommandPrependsShebang(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateFakeScriptCommand(t, tmpDir, "script-cmd", "echo no-shebang\n")
+
+	content, readErr := os.ReadFile(filepath.Clean(binary))
+	if readErr != nil {
+		t.Fatalf("failed to read script binary: %v", readErr)
+	}
+
+	if !strings.HasPrefix(string(content), "#!/bin/sh\n") {
+		t.Errorf("script = %q, want #!/bin/sh prefix", string(content))
+	}
+
+	out, runErr := runScriptBinary(t, binary)
+	if runErr != nil {
+		t.Fatalf("script run error = %v", runErr)
+	}
+
+	if out != "no-shebang" {
+		t.Errorf("script output = %q, want %q", out, "no-shebang")
+	}
+}
+
+func TestCreateFakeScriptCommandKeepsExistingShebang(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateFakeScriptCommand(t, tmpDir, "script-cmd", "#!/bin/sh\necho with-shebang\n")
+
+	content, readErr := os.ReadFile(filepath.Clean(binary))
+	if readErr != nil {
+		t.Fatalf("failed to read script binary: %v", readErr)
+	}
+
+	if !strings.HasPrefix(string(content), "#!/bin/sh\necho") {
+		t.Errorf("script = %q, want original shebang preserved", string(content))
+	}
+
+	out, runErr := runScriptBinary(t, binary)
+	if runErr != nil {
+		t.Fatalf("script run error = %v", runErr)
+	}
+
+	if out != "with-shebang" {
+		t.Errorf("script output = %q, want %q", out, "with-shebang")
+	}
+}

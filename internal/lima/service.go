@@ -227,6 +227,7 @@ func newDefaultController(opts NewDefaultServiceOptions) (*Controller, Controlle
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,
 		VersionParser: versionFactory,
+		Transport:     nil,
 	}
 
 	return NewController(optsController), optsController

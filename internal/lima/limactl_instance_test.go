@@ -1032,6 +1032,8 @@ exit 1
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
+
+		Transport: nil,
 	}
 
 	_, err = client.ListInstance(context.Background(), "my-inst")

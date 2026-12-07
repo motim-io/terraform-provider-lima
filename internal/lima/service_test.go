@@ -34,6 +34,8 @@ func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *li
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
+
+		Transport: nil,
 	}
 }
 
@@ -52,6 +54,8 @@ func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
+
+		Transport: nil,
 	}
 }
 
@@ -71,6 +75,8 @@ func newFakeLimactlWithExit(t *testing.T, tmpDir string, commands map[string]hel
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
+
+		Transport: nil,
 	}
 }
 
@@ -850,6 +856,8 @@ func newStderrFakeController(t *testing.T, tmpDir, message string) *lima.Control
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
+
+		Transport: nil,
 	}
 }
 
@@ -1814,6 +1822,8 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
 		Environment:   nil,
+
+		Transport: nil,
 	}
 
 	svc := newTestService(t, ctrl)
@@ -2222,7 +2232,9 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 		VersionParser: testVersionFactory(),
 		WaitDelay:     0,
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	// Service with nil ConfigRouter and nil KeyedLock — uses Controller.CreateInstance
 	// with resolved=nil, which returns ErrCreateInstanceRequiresConfig.
@@ -2257,7 +2269,9 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	// Service with nil ConfigRouter and nil KeyedLock — bypasses locking.
 	svc := lima.NewService(ctrl, nil, nil, nil, 30*time.Second, 0, testServiceOptions())
@@ -2305,7 +2319,9 @@ func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 		VersionParser: testVersionFactory(),
 		WaitDelay:     0,
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -2349,7 +2365,9 @@ func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 		VersionParser: testVersionFactory(),
 		WaitDelay:     0,
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	poller := lima.NewPoller(lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -2385,7 +2403,9 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 		VersionParser: testVersionFactory(),
 		WaitDelay:     0,
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	// Service with nil ConfigRouter and KeyedLock — bypasses config resolution,
 	// but Controller.CreateInstance returns ErrCreateInstanceRequiresConfig when
@@ -2423,7 +2443,9 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	keyedLock := lima.NewKeyedLock()
 
@@ -2457,7 +2479,9 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
 	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},
@@ -2505,7 +2529,9 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
 		MinVersion:    nil,
-		MaxVersion:    nil}
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
 
 	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
 	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},

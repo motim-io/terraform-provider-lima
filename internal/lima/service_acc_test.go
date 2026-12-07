@@ -1840,6 +1840,8 @@ func TestAccNewController(t *testing.T) {
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
+
+		Transport: nil,
 	})
 
 	if ctrl.Path != lima.TestLimactlBinary {
@@ -1903,6 +1905,8 @@ func TestAccNewService(t *testing.T) {
 		WaitDelay:     0,
 		MinVersion:    nil,
 		MaxVersion:    nil,
+
+		Transport: nil,
 	}
 
 	svc := lima.NewService(ctrl, nil, nil, nil, 30*time.Second, 60*time.Second, testServiceOptions())
