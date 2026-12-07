@@ -163,6 +163,15 @@ const (
 	testCmdDiskResizeData = "disk resize --tty=false data --size=1073741824"
 	testCmdNetDeleteMynet = "network delete --force --tty=false mynet"
 	testListJSONTest      = "list --json test"
+
+	// Fake limactl command keys and outputs for snapshot tests.
+	testSnapshotCmdCreate  = "snapshot create --tty=false my-instance --tag=snap-1"
+	testSnapshotCmdDelete  = "snapshot delete --tty=false my-instance --id=snap-id-1"
+	testSnapshotListKey    = "snapshot list --tty=false my-instance --json"
+	testSnapshotJSONLine   = `{"id":"snap-id-1","tag":"snap-1","createdAt":"2026-12-07T12:00:00Z"}`
+	testSnapshotJSONNoTime = `{"id":"snap-id-2","tag":"snap-2"}`
+	testSnapshotOutputMade = "snapshot created"
+	testSnapshotOutputGone = "snapshot deleted"
 )
 
 // testParsedMinVersion returns testMinVersion pre-parsed as abi.GoVersion.

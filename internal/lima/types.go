@@ -24,6 +24,8 @@ type (
 	Disk = domain.Disk
 	// Network mirrors one line of `limactl network list --json` output.
 	Network = domain.Network
+	// Snapshot mirrors one line of `limactl snapshot list --json` output.
+	Snapshot = domain.Snapshot
 	// HostInfo is the decoded subset of `limactl info`.
 	HostInfo = domain.HostInfo
 	// TemplateInfo is one entry of the template catalogue.
@@ -183,4 +185,9 @@ var (
 	ErrNetworkNotFound = domain.ErrNetworkNotFound
 	// ErrNetworkReserved is returned when a network name conflicts with a Lima default network.
 	ErrNetworkReserved = domain.ErrNetworkReserved
+	// ErrSnapshotNotFound is returned when a snapshot is not found.
+	ErrSnapshotNotFound = domain.ErrSnapshotNotFound
+	// ErrSnapshotTagAmbiguous is returned when a snapshot tag matches
+	// multiple snapshots and cannot be disambiguated.
+	ErrSnapshotTagAmbiguous = domain.ErrSnapshotTagAmbiguous
 )

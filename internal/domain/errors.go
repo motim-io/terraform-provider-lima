@@ -23,4 +23,10 @@ var (
 	ErrNetworkNotFound = errors.New("lima network not found")
 	// ErrNetworkReserved is returned when a network name conflicts with a Lima default network.
 	ErrNetworkReserved = errors.New("network name conflicts with a Lima default network")
+
+	// ErrSnapshotNotFound is returned when a Lima snapshot is not found.
+	ErrSnapshotNotFound = errors.New("lima snapshot not found")
+	// ErrSnapshotTagAmbiguous is returned when multiple snapshots share a tag
+	// and none reports a creation time, so one cannot be selected.
+	ErrSnapshotTagAmbiguous = errors.New("lima snapshot tag is not unique")
 )

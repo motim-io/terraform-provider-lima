@@ -46,6 +46,15 @@ var (
 	ErrInvalidRetries = errors.New("MaxRetries must be positive")
 )
 
+// Snapshot errors.
+var (
+	// ErrSnapshotUnsupported is returned when the instance's VM backend does
+	// not support snapshots. The Virtualization.framework driver reports
+	// "unimplemented" for every snapshot operation; QEMU with a qcow2 disk is
+	// the backend that supports them.
+	ErrSnapshotUnsupported = errors.New("VM backend does not support snapshots")
+)
+
 // ParseHostInfo errors.
 var (
 	// ErrMissingVersionField is returned when the version field is missing from limactl info output.

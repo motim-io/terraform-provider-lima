@@ -93,10 +93,21 @@ type InstanceService interface {
 	InstanceExecutor
 }
 
+// SnapshotService covers Lima instance snapshot operations. Snapshot restore
+// (`limactl snapshot apply`) is an operational action rather than declarative
+// state, so it is deliberately not part of this interface.
+type SnapshotService interface {
+	CreateSnapshot(ctx context.Context, instance, tag string) error
+	DeleteSnapshot(ctx context.Context, instance, id string) error
+	ListSnapshots(ctx context.Context, instance string) ([]Snapshot, error)
+	FindSnapshotByTag(ctx context.Context, instance, tag string) (Snapshot, error)
+}
+
 // Client aggregates the domain service interfaces. The concrete Lima Service satisfies Client.
 type Client interface {
 	HostService
 	InstanceService
 	DiskService
 	NetworkService
+	SnapshotService
 }

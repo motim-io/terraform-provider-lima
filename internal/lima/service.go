@@ -59,6 +59,12 @@ type (
 		ListAllNetworks(ctx context.Context) ([]Network, error)
 		ListNetwork(ctx context.Context, name string) (Network, error)
 	}
+	// CLISnapshotOperations is the snapshot slice of the concrete Controller.
+	CLISnapshotOperations interface {
+		CreateSnapshot(ctx context.Context, name, tag string) error
+		DeleteSnapshot(ctx context.Context, name, id string) error
+		ListSnapshots(ctx context.Context, name string) ([]Snapshot, error)
+	}
 	// CLIInfoOperations is the info slice of the concrete Controller.
 	CLIInfoOperations interface {
 		Info(ctx context.Context) (HostInfo, error)
@@ -80,6 +86,7 @@ type CLIExecutor interface {
 	CLIInstanceRead
 	CLIDiskOperations
 	CLINetworkOperations
+	CLISnapshotOperations
 	CLIInfoOperations
 	CLIInstanceExec
 	TemplateClient
@@ -642,6 +649,120 @@ func (s *Service) ListAllNetworks(ctx context.Context) ([]Network, error) {
 	networks, err := s.Controller.ListAllNetworks(ctx)
 
 	return networks, s.wrap(err, "list all networks")
+}
+
+// CreateSnapshot creates a snapshot of the instance under the given tag.
+// Backends without snapshot support (the Virtualization.framework driver
+// reports "unimplemented" for every snapshot operation) fail with
+// ErrSnapshotUnsupported instead of the raw CLI error.
+func (s *Service) CreateSnapshot(ctx context.Context, instance, tag string) error {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	create := func() error {
+		err := s.wrap(s.Controller.CreateSnapshot(ctx, instance, tag), "create snapshot")
+		if err != nil && isErrorReason(err, ErrSnapshotUnsupported, "unimplemented") {
+			return fmt.Errorf("%w for instance %q; use vm_type %q with a qcow2 disk: %w",
+				ErrSnapshotUnsupported, instance, InstanceTypeQEMU, err)
+		}
+
+		return err
+	}
+
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, instance, create)
+	}
+
+	return create()
+}
+
+// DeleteSnapshot deletes the snapshot with the given ID from the instance.
+// A snapshot Lima no longer knows about maps to ErrSnapshotNotFound so
+// callers can treat the delete as already complete.
+func (s *Service) DeleteSnapshot(ctx context.Context, instance, snapshotID string) error {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	del := func() error {
+		err := s.wrap(s.Controller.DeleteSnapshot(ctx, instance, snapshotID), "delete snapshot")
+		if err != nil && isErrorReason(err, ErrSnapshotNotFound, "not found") {
+			return fmt.Errorf("%w: snapshot %q of instance %q: %w", ErrSnapshotNotFound, snapshotID, instance, err)
+		}
+
+		return err
+	}
+
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, instance, del)
+	}
+
+	return del()
+}
+
+// ListSnapshots returns every snapshot of the instance.
+func (s *Service) ListSnapshots(ctx context.Context, instance string) ([]Snapshot, error) {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	snapshots, err := s.Controller.ListSnapshots(ctx, instance)
+
+	return snapshots, s.wrap(err, "list snapshots")
+}
+
+// FindSnapshotByTag resolves the snapshot with the given tag. Lima allows
+// duplicate tags; when several snapshots share one, the most recently created
+// wins, which makes the lookup deterministic right after a create. When no
+// match reports a creation time the tag cannot be disambiguated and
+// ErrSnapshotTagAmbiguous is returned.
+func (s *Service) FindSnapshotByTag(ctx context.Context, instance, tag string) (Snapshot, error) {
+	snapshots, err := s.ListSnapshots(ctx, instance)
+	if err != nil {
+		return Snapshot{}, err
+	}
+
+	matches := make([]Snapshot, 0, len(snapshots))
+
+	for _, snap := range snapshots {
+		if snap.Tag == tag {
+			matches = append(matches, snap)
+		}
+	}
+
+	switch len(matches) {
+	case 0:
+		return Snapshot{}, fmt.Errorf("%w: tag %q of instance %q", ErrSnapshotNotFound, tag, instance)
+	case 1:
+		return matches[0], nil
+	}
+
+	return newestSnapshot(matches, instance, tag)
+}
+
+// newestSnapshot picks the most recently created snapshot among tag
+// duplicates. Snapshots without a creation time never win against one that
+// has; if every match lacks a timestamp the choice is ambiguous.
+func newestSnapshot(matches []Snapshot, instance, tag string) (Snapshot, error) {
+	newest := matches[0]
+	ambiguous := false
+
+	for _, snap := range matches[1:] {
+		switch {
+		case snap.CreatedAt == nil && newest.CreatedAt == nil:
+			ambiguous = true
+		case newest.CreatedAt == nil:
+			newest = snap
+		case snap.CreatedAt != nil && snap.CreatedAt.After(*newest.CreatedAt):
+			newest = snap
+		}
+	}
+
+	if ambiguous {
+		return Snapshot{}, fmt.Errorf(
+			"%w: tag %q of instance %q matches %d snapshots without creation times",
+			ErrSnapshotTagAmbiguous, tag, instance, len(matches))
+	}
+
+	return newest, nil
 }
 
 // withTimeout creates a context with the configured service timeout.

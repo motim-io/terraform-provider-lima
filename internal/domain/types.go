@@ -5,7 +5,10 @@
 // and carries no Lima CLI knowledge — all values are plain data.
 package domain
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Arch enumerates the supported CPU architectures for `limactl create --arch`.
 type Arch string
@@ -112,6 +115,16 @@ type Network struct {
 	Gateway   string            `json:"gateway"`
 	Netmask   string            `json:"netmask"`
 	Interface string            `json:"interface"`
+}
+
+// Snapshot mirrors one line of `limactl snapshot list --json` output. The ID
+// is driver-specific (a qcow2 snapshot ID for QEMU guests) and unique per
+// instance when available; Tag is human-readable and not necessarily unique.
+// CreatedAt is reported by backends that store snapshot timestamps.
+type Snapshot struct {
+	ID        string     `json:"id,omitempty"`
+	Tag       string     `json:"tag"`
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
 }
 
 // HostInfo is the decoded subset of `limactl info`.

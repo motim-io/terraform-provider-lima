@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -808,6 +810,351 @@ func TestServiceErrorNetwork(t *testing.T) {
 			_, err := svc.ListAllNetworks(t.Context())
 
 			return fmt.Errorf("list all networks: %w", err)
+		}},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.fn()
+			if err == nil {
+				t.Errorf("%s() expected error, got nil", testCase.name)
+			}
+		})
+	}
+}
+
+// ── Snapshots ────────────────────────────────────────────────────────────────
+
+// newStderrFakeController returns a Controller whose limactl always fails
+// with the given message on stderr, mimicking a Lima fatal error.
+func newStderrFakeController(t *testing.T, tmpDir, message string) *lima.Controller {
+	t.Helper()
+
+	binaryPath := filepath.Join(tmpDir, testLimactlBinary)
+
+	script := "#!/bin/sh\necho '" + message + "' >&2\nexit 1\n"
+
+	writeErr := os.WriteFile(binaryPath, []byte(script), testFakeBinaryPerm)
+	if writeErr != nil {
+		t.Fatalf("write fake limactl: %v", writeErr)
+	}
+
+	return &lima.Controller{
+		Path:          binaryPath,
+		Home:          tmpDir,
+		Environment:   nil,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: testVersionFactory(),
+	}
+}
+
+// TestServiceCreateSnapshot verifies CreateSnapshot with fake limactl.
+func TestServiceCreateSnapshot(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotCmdCreate: testSnapshotOutputMade,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.CreateSnapshot(t.Context(), testInstanceName, "snap-1")
+	if err != nil {
+		t.Errorf("CreateSnapshot() error = %v", err)
+	}
+}
+
+// TestServiceCreateSnapshot_Unsupported verifies that a backend reporting
+// "unimplemented" maps to ErrSnapshotUnsupported with a QEMU hint.
+func TestServiceCreateSnapshot_Unsupported(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newStderrFakeController(t, tmpDir, "unimplemented")
+	svc := newTestService(t, ctrl)
+
+	err := svc.CreateSnapshot(t.Context(), testInstanceName, "snap-1")
+	if err == nil {
+		t.Fatal("CreateSnapshot() expected error for unimplemented backend, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrSnapshotUnsupported) {
+		t.Errorf("CreateSnapshot() error = %v, want ErrSnapshotUnsupported", err)
+	}
+
+	if !strings.Contains(err.Error(), "qcow2") {
+		t.Errorf("CreateSnapshot() error = %v, want a qcow2 hint", err)
+	}
+}
+
+// TestServiceCreateSnapshot_KeyedLock verifies CreateSnapshot under a
+// keyed lock.
+func TestServiceCreateSnapshot_KeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotCmdCreate: testSnapshotOutputMade,
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+
+	err := svc.CreateSnapshot(t.Context(), testInstanceName, "snap-1")
+	if err != nil {
+		t.Errorf("CreateSnapshot() error = %v", err)
+	}
+}
+
+// TestServiceDeleteSnapshot verifies DeleteSnapshot with fake limactl.
+func TestServiceDeleteSnapshot(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotCmdDelete: testSnapshotOutputGone,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.DeleteSnapshot(t.Context(), testInstanceName, "snap-id-1")
+	if err != nil {
+		t.Errorf("DeleteSnapshot() error = %v", err)
+	}
+}
+
+// TestServiceDeleteSnapshot_NotFound verifies that a Lima "not found" maps
+// to ErrSnapshotNotFound.
+func TestServiceDeleteSnapshot_NotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newStderrFakeController(t, tmpDir, `snapshot ID "snap-id-1" not found`)
+	svc := newTestService(t, ctrl)
+
+	err := svc.DeleteSnapshot(t.Context(), testInstanceName, "snap-id-1")
+	if err == nil {
+		t.Fatal("DeleteSnapshot() expected error for missing snapshot, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrSnapshotNotFound) {
+		t.Errorf("DeleteSnapshot() error = %v, want ErrSnapshotNotFound", err)
+	}
+}
+
+// TestServiceDeleteSnapshot_KeyedLock verifies DeleteSnapshot under a
+// keyed lock.
+func TestServiceDeleteSnapshot_KeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotCmdDelete: testSnapshotOutputGone,
+	})
+
+	svc := newTestServiceWithKeyedLock(t, ctrl)
+
+	err := svc.DeleteSnapshot(t.Context(), testInstanceName, "snap-id-1")
+	if err != nil {
+		t.Errorf("DeleteSnapshot() error = %v", err)
+	}
+}
+
+// TestServiceListSnapshots verifies ListSnapshots with fake limactl.
+func TestServiceListSnapshots(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotListKey: testSnapshotJSONLine + "\n" + testSnapshotJSONNoTime,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	snapshots, err := svc.ListSnapshots(t.Context(), testInstanceName)
+	if err != nil {
+		t.Fatalf("ListSnapshots() error = %v", err)
+	}
+
+	if len(snapshots) != 2 {
+		t.Errorf("ListSnapshots() returned %d snapshots, want 2", len(snapshots))
+	}
+}
+
+// TestServiceFindSnapshotByTag verifies tag resolution for a unique tag.
+func TestServiceFindSnapshotByTag(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotListKey: testSnapshotJSONLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	snap, err := svc.FindSnapshotByTag(t.Context(), testInstanceName, "snap-1")
+	if err != nil {
+		t.Fatalf("FindSnapshotByTag() error = %v", err)
+	}
+
+	if snap.ID != "snap-id-1" {
+		t.Errorf("FindSnapshotByTag() id = %q, want %q", snap.ID, "snap-id-1")
+	}
+}
+
+// TestServiceFindSnapshotByTag_NotFound verifies the not-found mapping.
+func TestServiceFindSnapshotByTag_NotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotListKey: testSnapshotJSONLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	_, err := svc.FindSnapshotByTag(t.Context(), testInstanceName, "missing-tag")
+	if err == nil {
+		t.Fatal("FindSnapshotByTag() expected error for unknown tag, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrSnapshotNotFound) {
+		t.Errorf("FindSnapshotByTag() error = %v, want ErrSnapshotNotFound", err)
+	}
+}
+
+// TestServiceFindSnapshotByTag_Duplicates verifies that duplicate tags
+// resolve to the most recently created snapshot.
+func TestServiceFindSnapshotByTag_Duplicates(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	duplicates := `{"id":"a","tag":"dup","createdAt":"2026-12-07T12:00:00Z"}` + "\n" +
+		`{"id":"b","tag":"dup","createdAt":"2026-12-07T13:00:00Z"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotListKey: duplicates,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	snap, err := svc.FindSnapshotByTag(t.Context(), testInstanceName, "dup")
+	if err != nil {
+		t.Fatalf("FindSnapshotByTag() error = %v", err)
+	}
+
+	if snap.ID != "b" {
+		t.Errorf("FindSnapshotByTag() id = %q, want %q (newest)", snap.ID, "b")
+	}
+}
+
+// TestServiceFindSnapshotByTag_MixedTimestamps verifies that a snapshot
+// without a creation time never wins against one with a timestamp.
+func TestServiceFindSnapshotByTag_MixedTimestamps(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	mixed := `{"id":"snap-id-2","tag":"dup"}` + "\n" +
+		`{"id":"b","tag":"dup","createdAt":"2026-12-07T13:00:00Z"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotListKey: mixed,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	snap, err := svc.FindSnapshotByTag(t.Context(), testInstanceName, "dup")
+	if err != nil {
+		t.Fatalf("FindSnapshotByTag() error = %v", err)
+	}
+
+	if snap.ID != "b" {
+		t.Errorf("FindSnapshotByTag() id = %q, want %q (the timed snapshot)", snap.ID, "b")
+	}
+}
+
+// TestServiceFindSnapshotByTag_Ambiguous verifies that duplicate tags
+// without creation times cannot be resolved.
+func TestServiceFindSnapshotByTag_Ambiguous(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ambiguous := `{"id":"a","tag":"dup"}` + "\n" +
+		`{"id":"b","tag":"dup"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testSnapshotListKey: ambiguous,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	_, err := svc.FindSnapshotByTag(t.Context(), testInstanceName, "dup")
+	if err == nil {
+		t.Fatal("FindSnapshotByTag() expected error for ambiguous tag, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrSnapshotTagAmbiguous) {
+		t.Errorf("FindSnapshotByTag() error = %v, want ErrSnapshotTagAmbiguous", err)
+	}
+}
+
+// TestServiceErrorSnapshot verifies error handling for snapshot operations.
+func TestServiceErrorSnapshot(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	tests := []struct {
+		name string
+		fn   func() error
+	}{
+		{"CreateSnapshot", func() error {
+			return svc.CreateSnapshot(t.Context(), testInstanceName, "snap-1")
+		}},
+		{"DeleteSnapshot", func() error {
+			return svc.DeleteSnapshot(t.Context(), testInstanceName, "snap-id-1")
+		}},
+		{"ListSnapshots", func() error {
+			_, err := svc.ListSnapshots(t.Context(), testInstanceName)
+
+			return fmt.Errorf("list snapshots: %w", err)
+		}},
+		{"FindSnapshotByTag", func() error {
+			_, err := svc.FindSnapshotByTag(t.Context(), testInstanceName, "snap-1")
+
+			return fmt.Errorf("find snapshot by tag: %w", err)
 		}},
 	}
 
