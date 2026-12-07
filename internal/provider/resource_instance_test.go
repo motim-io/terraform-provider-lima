@@ -967,6 +967,119 @@ func TestInstanceUpdateAutostartDisableError(t *testing.T) {
 	}
 }
 
+// assertRunningUpdate is a helper that tests running start/stop updates.
+func assertRunningUpdate(t *testing.T, running bool, expectedMethod string) {
+	t.Helper()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrRunning: running})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: !running})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if !slices.Contains(svc.calls, expectedMethod) {
+		t.Errorf("%s should have been called", expectedMethod)
+	}
+}
+
+func TestInstanceUpdateRunning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	assertRunningUpdate(t, true, "StartInstance")
+}
+
+func TestInstanceUpdateRunningStop(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	assertRunningUpdate(t, false, "StopInstance")
+}
+
+func TestInstanceUpdateRunningError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected a running error diagnostic, got none")
+	}
+}
+
+func TestInstanceUpdateRunningStopError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.stopErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrRunning: false})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected a stop error diagnostic, got none")
+	}
+}
+
+func TestInstanceUpdateRunningWithEdit(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrRunning: true, attrCPUs: 8})
+	maps.Copy(planAttrs, lifecycleAttrs(nil, "echo updated"))
+
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	startIdx := slices.Index(svc.calls, "StartInstance")
+	execIdx := slices.Index(svc.calls, "ExecInInstance")
+
+	if startIdx == -1 || execIdx == -1 {
+		t.Fatalf("expected StartInstance and ExecInInstance calls, got %v", svc.calls)
+	}
+
+	if startIdx > execIdx {
+		t.Errorf("StartInstance (%d) should run before ExecInInstance (%d)", startIdx, execIdx)
+	}
+}
+
 func TestInstanceUpdateEditError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

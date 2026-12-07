@@ -813,6 +813,13 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
+	err = r.applyRunning(ctx, name, plan.Running, state.Running)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
+
+		return
+	}
+
 	if instanceEditChanged(&plan, &state) {
 		// limactl edit supports cpus/memory/disk/vm_type/mount_type.
 		err := r.service.EditInstance(ctx, name, editConfigFromPlan(&plan))
@@ -1008,6 +1015,29 @@ func (r *instanceResource) startIfRunning(ctx context.Context, name string, runn
 	err := r.service.StartInstance(ctx, name)
 	if err != nil {
 		return fmt.Errorf("start instance: %w", err)
+	}
+
+	return nil
+}
+
+// applyRunning applies the running state change when the plan differs.
+func (r *instanceResource) applyRunning(ctx context.Context, name string, plan, state types.Bool) error {
+	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
+		return nil
+	}
+
+	if plan.ValueBool() {
+		err := r.service.StartInstance(ctx, name)
+		if err != nil {
+			return fmt.Errorf("start instance: %w", err)
+		}
+
+		return nil
+	}
+
+	err := r.service.StopInstance(ctx, name)
+	if err != nil {
+		return fmt.Errorf("stop instance: %w", err)
 	}
 
 	return nil
