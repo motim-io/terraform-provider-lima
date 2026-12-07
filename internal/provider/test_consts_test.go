@@ -3,6 +3,7 @@ package provider_test
 // Shared string constants used across provider tests.
 const (
 	attrAutostart         = "autostart"
+	attrRunning           = "running"
 	attrCPUs              = "cpus"
 	attrFormat            = "format"
 	attrLimaHome          = "lima_home"

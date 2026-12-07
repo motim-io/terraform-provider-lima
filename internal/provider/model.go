@@ -28,6 +28,7 @@ type InstanceModel struct {
 	MountType             types.String `tfsdk:"mount_type"`
 	Protected             types.Bool   `tfsdk:"protected"`
 	Autostart             types.Bool   `tfsdk:"autostart"`
+	Running               types.Bool   `tfsdk:"running"`
 	Arch                  types.String `tfsdk:"arch"`
 	Timezone              types.String `tfsdk:"timezone"`
 	MinimumLimaVersion    types.String `tfsdk:"minimum_lima_version"`
@@ -98,6 +99,7 @@ type NetworkModel struct {
 // ApplyInstance copies live instance state into the Terraform model.
 func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 	model.Status = types.StringValue(inst.Status)
+	model.Running = types.BoolValue(strings.EqualFold(inst.Status, statusRunning))
 	model.Hostname = types.StringValue(inst.Hostname)
 	model.Dir = types.StringValue(inst.Dir)
 	model.SSHAddress = types.StringValue(inst.SSHAddress)

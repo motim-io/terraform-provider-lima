@@ -53,7 +53,7 @@ func TestInstanceSchema(t *testing.T) {
 
 	for _, name := range []string{
 		attrName, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", imageAttrArch,
-		attrVMType, "mount_type", attrProtected, attrAutostart,
+		attrVMType, "mount_type", attrProtected, attrAutostart, attrRunning,
 		"plain", "status", "hostname", "dir", "ssh_address", "ssh_config_file", "ssh_local_port", "message",
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
@@ -377,6 +377,10 @@ func TestInstanceRead(t *testing.T) {
 		t.Error("state protected = false, want true")
 	}
 
+	if !model.Running.ValueBool() {
+		t.Error("state running = false, want true (live status is Running)")
+	}
+
 	if model.ID.ValueString() != instanceName {
 		t.Errorf("state id = %q, want %q", model.ID.ValueString(), instanceName)
 	}
@@ -415,6 +419,66 @@ func TestInstanceReadSSHAndMessage(t *testing.T) {
 
 	if model.Message.ValueString() != "ok" {
 		t.Errorf("state message = %q, want %q", model.Message.ValueString(), "ok")
+	}
+}
+
+func TestInstanceReadRunningStopped(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	inst := baseInstance()
+	inst.Status = instanceStatusStopped
+	svc.instances[instanceName] = inst
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(nil)
+
+	resp := readResponse(t, res, attrs)
+	res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false (live status is Stopped)")
+	}
+}
+
+func TestInstanceReadRunningCaseInsensitive(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	inst := baseInstance()
+	inst.Status = "running"
+	svc.instances[instanceName] = inst
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(nil)
+
+	resp := readResponse(t, res, attrs)
+	res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if !model.Running.ValueBool() {
+		t.Error("state running = false, want true (status match is case-insensitive)")
 	}
 }
 

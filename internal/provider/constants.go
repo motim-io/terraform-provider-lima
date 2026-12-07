@@ -144,6 +144,7 @@ const (
 	attrMessage               = "message"
 	attrProtected             = "protected"
 	attrAutostart             = "autostart"
+	attrRunning               = "running"
 	attrStatus                = "status"
 	attrHostname              = "hostname"
 	attrDir                   = "dir"
@@ -195,6 +196,9 @@ const (
 	attrStartTimeoutSecs = "start_timeout_seconds"
 	attrTimeoutSecs      = "timeout_seconds"
 )
+
+// statusRunning is the Lima instance status value reported while the VM is up.
+const statusRunning = "Running"
 
 // defaults applied to provider configuration when the user does not set them.
 const (

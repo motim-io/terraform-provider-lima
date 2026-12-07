@@ -203,6 +203,11 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 			Optional:    true,
 			Description: "Start the instance at boot.",
 		},
+		attrRunning: schema.BoolAttribute{
+			Optional:    true,
+			Computed:    true,
+			Description: "Desired power state. `true` starts the VM; `false` stops it. Unset leaves it as created (stopped).",
+		},
 	}
 }
 
