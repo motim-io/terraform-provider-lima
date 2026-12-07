@@ -735,7 +735,7 @@ func TestSnapshotModifyPlanDestroy(t *testing.T) {
 		t.Fatalf("resource does not implement ResourceWithModifyPlan (%T)", res)
 	}
 
-withModify.ModifyPlan(context.Background(),
+	withModify.ModifyPlan(context.Background(),
 		resource.ModifyPlanRequest{Plan: plan, State: nullState(t, res)}, resp)
 
 	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
@@ -806,7 +806,7 @@ func TestSnapshotModifyPlanNotConfigured(t *testing.T) {
 		t.Fatalf("resource does not implement ResourceWithModifyPlan (%T)", res)
 	}
 
-withModify.ModifyPlan(context.Background(),
+	withModify.ModifyPlan(context.Background(),
 		resource.ModifyPlanRequest{Plan: plan, State: nullState(t, res)}, resp)
 
 	if resp.Diagnostics.HasError() {
@@ -839,7 +839,7 @@ func TestSnapshotModifyPlanDecodeError(t *testing.T) {
 		t.Fatalf("resource does not implement ResourceWithModifyPlan (%T)", res)
 	}
 
-withModify.ModifyPlan(context.Background(),
+	withModify.ModifyPlan(context.Background(),
 		resource.ModifyPlanRequest{Plan: plan, State: nullState(t, res)}, resp)
 
 	if !resp.Diagnostics.HasError() {

@@ -29,6 +29,8 @@ make test_acc     # Acceptance only
 make lint         # gofmt -l (fails on unformatted) + golangci-lint run
 make fix          # go mod tidy + gofmt -w + golangci-lint --fix
 make build        # Builds terraform-provider-lima binary
+make docs         # Regenerates docs/ from templates/ + schema (tfplugindocs)
+make docs-check   # Fails if docs/ is stale vs templates/ + schema
 make clean_lima   # Tears down all tf-lima-* resources (VMs, disks, networks)
 ```
 
@@ -54,7 +56,7 @@ make clean_lima   # Tears down all tf-lima-* resources (VMs, disks, networks)
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
 - `limactl edit` refuses running instances and `limactl stop` refuses stopped ones — the resource orchestrates stop → edit → restore power state during in-place updates.
-- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `go.mod`/`go.sum`, and specific dirs (`examples/`, `docs/`, `internal/`, `external/`, `cmd/`, `.github/`) are tracked.
+- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `cmd/`, `.github/`) are tracked.
 - `golangci-lint` v2 with ~80 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.

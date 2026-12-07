@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-An [OpenTofu](https://opentofu.org) / [Terraform](https://www.terraform.io) provider for managing [Lima](https://lima-vm.io) virtual machines, disks, and networks on macOS hosts.
+An [OpenTofu](https://opentofu.org) / [Terraform](https://www.terraform.io) provider for managing [Lima](https://lima-vm.io) virtual machines, disks, networks, and snapshots on macOS hosts.
 
 Lima runs lightweight Linux virtual machines on macOS using [Virtualization.framework](https://developer.apple.com/documentation/virtualization) (Apple Silicon) or [QEMU](https://www.qemu.org/) (Intel). This provider lets you manage Lima resources declaratively with Infrastructure-as-Code.
 
@@ -54,11 +54,19 @@ resource "lima_disk" "data" {
 }
 
 resource "lima_instance" "vm" {
-  name             = "vm-with-disk"
-  template         = "ubuntu-24.04"
-  cpus             = 2
-  memory           = "4GiB"
-  additional_disks = [lima_disk.data.name]
+  name     = "vm-with-disk"
+  template = "ubuntu-24.04"
+  cpus     = 2
+  memory   = "4GiB"
+
+  additional_disks = [
+    {
+      name        = lima_disk.data.name
+      fs_type     = "ext4"
+      mount       = true
+      mount_point = "/data"
+    },
+  ]
 }
 ```
 
@@ -79,6 +87,7 @@ resource "lima_network" "custom" {
 | `lima_instance` | Manage Lima virtual machines — create, clone (`clone_from`), in-place edit, start/stop (`running`), lifecycle commands (`lifecycle_command`), delete |
 | `lima_disk` | Create, resize, import, and delete Lima disks |
 | `lima_network` | Manage Lima host networks |
+| `lima_snapshot` | Create and delete Lima snapshots (QEMU with qcow2; plan-time warning on `vz`) |
 
 ## Data Sources
 
@@ -126,6 +135,8 @@ Unit tests require no Lima installation and create no VMs.
 | `make test_unit` | Unit tests (race detector + coverage, fakes only, no VM required) |
 | `make test_acc` | Acceptance tests only (spins up real VMs in isolated per-test Lima homes) |
 | `make test` | Full suite: unit + acceptance |
+| `make docs` | Regenerate `docs/` from `templates/` and the provider schema |
+| `make docs-check` | Fail if `docs/` is not what `templates/` and the schema produce |
 | `make coverage_view` | Open coverage report in browser |
 | `make install` | Build and copy to OpenTofu plugin directory |
 | `make clean_lima` | Delete all `tf-lima-*` VMs/disks/networks |

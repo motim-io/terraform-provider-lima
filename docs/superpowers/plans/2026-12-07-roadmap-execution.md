@@ -91,10 +91,10 @@ Publication itself needs a maintainer account + release tag — everything else 
 
 ## Phase 5 — Wrap-up
 
-- [ ] ROADMAP.md: move CI, docs (partially), examples, `lima_snapshot` to Done.
-- [ ] README.md: add `lima_snapshot` to the resources table.
-- [ ] `make lint` + `make test_unit` (100% combined coverage) + `make build` green.
-- [ ] Commit doc sync.
+- [x] ROADMAP.md: move CI, docs (partially), examples, `lima_snapshot` to Done.
+- [x] README.md: add `lima_snapshot` to the resources table.
+- [x] `make lint` + `make test_unit` (100% combined coverage) + `make build` green.
+- [x] Commit doc sync.
 
 ## Out of scope (explicit)
 
