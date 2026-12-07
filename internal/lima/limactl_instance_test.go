@@ -339,6 +339,40 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	}
 }
 
+// ── ExecInInstance ───────────────────────────────────────────────────────────
+
+func TestExecInInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"shell --tty=false my-instance -- sh -c echo": "output",
+	})
+
+	client := newTestController(t, tmpDir, fakeLimactl)
+
+	err := client.ExecInInstance(t.Context(), "my-instance", "echo")
+	if err != nil {
+		t.Fatalf("ExecInInstance() error = %v", err)
+	}
+}
+
+func TestExecInInstance_Error(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+	client := newTestController(t, tmpDir, fakeLimactl)
+
+	err := client.ExecInInstance(t.Context(), "my-instance", "false")
+	if err == nil {
+		t.Fatal("ExecInInstance() expected error, got nil")
+	}
+}
+
 // ── ProtectInstance ──────────────────────────────────────────────────────────
 
 func TestProtectInstance(t *testing.T) {

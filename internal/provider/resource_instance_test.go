@@ -3,11 +3,13 @@ package provider_test
 import (
 	"context"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
@@ -240,6 +242,54 @@ func TestInstanceCreateTemplateImagesConflict(t *testing.T) {
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected conflict error for template+images, got none")
+	}
+}
+
+func TestInstanceCreateCloneFrom(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{
+		attrTemplate: nil,
+		"clone_from": "source-instance",
+		attrCPUs:     8,
+	})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	// Verify clone was called (CloneInstance records in calls).
+	if !slices.Contains(svc.calls, "CloneInstance") {
+		t.Error("CloneInstance was not called for clone_from")
+	}
+}
+
+func TestInstanceCreateCloneFromConflict(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	// clone_from + template should conflict.
+	attrs := instanceAttrs(map[string]any{
+		"clone_from": "source-instance",
+	})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected conflict error for clone_from+template, got none")
 	}
 }
 

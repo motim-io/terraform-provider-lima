@@ -623,6 +623,11 @@ type InstanceConfig struct {
 	// Overlays on top of Template (if provided).
 	Config string `yaml:"-"`
 
+	// CloneFrom is the source Lima instance name to clone from. Mutually
+	// exclusive with Template, Config, and Images. When set, the provider
+	// uses `limactl clone` instead of `limactl create`.
+	CloneFrom string `yaml:"-"`
+
 	// CPUs is the number of virtual CPUs.
 	CPUs int `yaml:"cpus,omitempty"`
 

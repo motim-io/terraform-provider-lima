@@ -5,9 +5,11 @@ import "errors"
 // Sentinel errors returned by the provider. Wrapped with context at the call
 // site so callers can match on errors.Is.
 var (
-	errNoInstanceSource       = errors.New("one of template, config, or images is required")
+	errNoInstanceSource       = errors.New("one of template, config, images, or clone_from is required")
 	errTemplateImagesConflict = errors.New("images cannot be combined with a template; " +
 		"use template or images, not both")
+	errCloneFromConflict = errors.New("clone_from cannot be combined with template, config, or images; " +
+		"use clone_from OR template/config/images, not both")
 	errNotImageObject               = errors.New("expected an image object")
 	errUnknownImageObject           = errors.New("unknown image object")
 	errMissingImageLocation         = errors.New("image location is required")

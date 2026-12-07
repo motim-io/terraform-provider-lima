@@ -112,8 +112,8 @@ func TestInstanceConfigFromModelRequiresSource(t *testing.T) {
 		t.Fatal("InstanceConfigFromModel(empty) error = nil, want error")
 	}
 
-	if !strings.Contains(err.Error(), "one of template, config, or images is required") {
-		t.Errorf("error = %q, want substring %q", err.Error(), "one of template, config, or images is required")
+	if !strings.Contains(err.Error(), "one of template, config, images, or clone_from is required") {
+		t.Errorf("error = %q, want substring %q", err.Error(), "one of template, config, images, or clone_from is required")
 	}
 }
 

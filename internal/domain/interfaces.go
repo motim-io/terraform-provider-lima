@@ -75,6 +75,11 @@ type InstanceVerifier interface {
 	ResolveTemplate(ctx context.Context, ref string) (Template, error)
 }
 
+// InstanceExecutor covers Lima guest command execution.
+type InstanceExecutor interface {
+	ExecInInstance(ctx context.Context, name string, command string) error
+}
+
 // InstanceService covers all Lima instance operations.
 type InstanceService interface {
 	InstanceCreator
@@ -85,6 +90,7 @@ type InstanceService interface {
 	InstanceStarter
 	InstanceReader
 	InstanceVerifier
+	InstanceExecutor
 }
 
 // Client aggregates the domain service interfaces. The concrete Lima Service satisfies Client.

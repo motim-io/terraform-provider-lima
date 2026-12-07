@@ -65,6 +65,10 @@ type (
 		CheckVersion(ctx context.Context) (string, error)
 		Version(ctx context.Context) (abi.GoVersion, error)
 	}
+	// CLIInstanceExec is the guest command execution slice of the concrete Controller.
+	CLIInstanceExec interface {
+		ExecInInstance(ctx context.Context, name string, command string) error
+	}
 )
 
 // CLIExecutor is the full CLI surface of the concrete Controller that
@@ -77,6 +81,7 @@ type CLIExecutor interface {
 	CLIDiskOperations
 	CLINetworkOperations
 	CLIInfoOperations
+	CLIInstanceExec
 	TemplateClient
 }
 
@@ -575,6 +580,14 @@ func (s *Service) ResolveTemplate(ctx context.Context, ref string) (Template, er
 	tmpl, err := s.Controller.ResolveTemplate(ctx, ref)
 
 	return tmpl, s.wrap(err, "resolve template")
+}
+
+// ExecInInstance runs a command inside the guest VM with timeout.
+func (s *Service) ExecInInstance(ctx context.Context, name string, command string) error {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	return s.wrap(s.Controller.ExecInInstance(ctx, name, command), "exec in instance")
 }
 
 // CreateNetwork creates a Lima network with concurrency and timeout.

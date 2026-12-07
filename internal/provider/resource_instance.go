@@ -77,6 +77,12 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 				Attributes: imageAttributes(),
 			},
 		},
+		attrCloneFrom: schema.StringAttribute{
+			Optional:      true,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			Description: "Source Lima instance name to clone from. Mutually exclusive with `template`, " +
+				"`config`, and `images`. Uses `limactl clone` under the hood.",
+		},
 	}
 }
 
@@ -290,6 +296,22 @@ func instanceComputedAttributes() map[string]schema.Attribute {
 		attrSSHLocalPort: schema.Int64Attribute{
 			Computed:    true,
 			Description: "Local port for the SSH connection.",
+		},
+		attrLifecycleCommand: schema.SingleNestedAttribute{
+			Optional:    true,
+			Description: "Commands to run inside the guest VM after create or update.",
+			Attributes: map[string]schema.Attribute{
+				attrOnCreate: schema.StringAttribute{
+					Optional:      true,
+					Description:   "Command to run inside the guest after successful create.",
+					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				},
+				attrOnUpdate: schema.StringAttribute{
+					Optional:      true,
+					Description:   "Command to run inside the guest after successful update (edit).",
+					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				},
+			},
 		},
 	}
 }
@@ -679,14 +701,8 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	if model.Name.IsNull() || model.Name.IsUnknown() {
-		resp.Diagnostics.AddError("Missing Instance Name", errMissingResourceName.Error())
-
-		return
-	}
-
-	name := strings.TrimSpace(model.Name.ValueString())
-	if name == "" {
+	name, ok := validateInstanceName(model.Name)
+	if !ok {
 		resp.Diagnostics.AddError("Missing Instance Name", errMissingResourceName.Error())
 
 		return
@@ -699,13 +715,14 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	err = r.service.CreateInstance(ctx, name, cfg)
+	err = r.createInstance(ctx, name, cfg)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Instance", err.Error())
 
 		return
 	}
 
+	r.execLifecycleOnCreate(ctx, name, model.LifecycleCommand, resp)
 	r.refreshInstance(ctx, &model)
 	resp.State.Set(ctx, &model)
 }
@@ -792,6 +809,8 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 			return
 		}
+
+		r.execLifecycleOnUpdate(ctx, name, plan.LifecycleCommand, resp)
 	}
 
 	r.refreshInstance(ctx, &plan)
@@ -835,6 +854,73 @@ func (r *instanceResource) ImportState(
 	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
 	diags := resp.State.SetAttribute(ctx, path.Root(attrName), req.ID)
 	resp.Diagnostics.Append(diags...)
+}
+
+// validateInstanceName checks that the name is valid and returns it trimmed.
+func validateInstanceName(name types.String) (string, bool) {
+	if name.IsNull() || name.IsUnknown() {
+		return "", false
+	}
+
+	trimmed := strings.TrimSpace(name.ValueString())
+	if trimmed == "" {
+		return "", false
+	}
+
+	return trimmed, true
+}
+
+// createInstance creates or clones the instance based on the config.
+func (r *instanceResource) createInstance(ctx context.Context, name string, cfg *domain.InstanceConfig) error {
+	var err error
+
+	if cfg.CloneFrom != "" {
+		err = r.service.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
+	} else {
+		err = r.service.CreateInstance(ctx, name, cfg)
+	}
+
+	if err != nil {
+		return fmt.Errorf("create instance: %w", err)
+	}
+
+	return nil
+}
+
+// execLifecycleOnCreate executes the on_create lifecycle command if set.
+func (r *instanceResource) execLifecycleOnCreate(
+	ctx context.Context, name string, lcObj types.Object, resp *resource.CreateResponse,
+) {
+	lc := LifecycleCommandFromObject(lcObj)
+	if lc == nil || lc.OnCreate == "" {
+		return
+	}
+
+	err := r.service.ExecInInstance(ctx, name, lc.OnCreate)
+	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Lifecycle Command Failed",
+			"Instance created but on_create command failed: "+err.Error(),
+		)
+	}
+}
+
+// execLifecycleOnUpdate executes the on_update lifecycle command if set.
+func (r *instanceResource) execLifecycleOnUpdate(
+	ctx context.Context, name string, lcObj types.Object, resp *resource.UpdateResponse,
+) {
+	lc := LifecycleCommandFromObject(lcObj)
+	if lc == nil || lc.OnUpdate == "" {
+		return
+	}
+
+	err := r.service.ExecInInstance(ctx, name, lc.OnUpdate)
+	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Lifecycle Command Failed",
+			"Instance updated but on_update command failed: "+err.Error(),
+		)
+	}
 }
 
 // refreshInstance re-reads live state and fills the model. Not fatal on failure:

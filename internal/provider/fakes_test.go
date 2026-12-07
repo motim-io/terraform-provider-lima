@@ -86,6 +86,7 @@ type fakeInstanceService struct {
 	disableAutostartErr error
 	listErr             error
 	listAllErr          error
+	execErr             error
 	calls               []string
 	createCfg           *domain.InstanceConfig
 	editCfg             *domain.InstanceConfig
@@ -103,6 +104,7 @@ func newFakeInstanceService() *fakeInstanceService {
 		disableAutostartErr: nil,
 		listErr:             nil,
 		listAllErr:          nil,
+		execErr:             nil,
 		calls:               nil,
 		createCfg:           nil,
 		editCfg:             nil,
@@ -127,6 +129,8 @@ func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg
 }
 
 func (f *fakeInstanceService) CloneInstance(_ context.Context, _, _ string, _ *domain.InstanceConfig) error {
+	f.record("CloneInstance")
+
 	return nil
 }
 
@@ -257,6 +261,12 @@ func (f *fakeInstanceService) VerifyTemplate(
 
 func (f *fakeInstanceService) ResolveTemplate(_ context.Context, _ string) (domain.Template, error) {
 	return domain.Template{Images: nil}, nil
+}
+
+func (f *fakeInstanceService) ExecInInstance(_ context.Context, _ string, _ string) error {
+	f.record("ExecInInstance")
+
+	return f.execErr
 }
 
 func (f *fakeInstanceService) record(name string) {

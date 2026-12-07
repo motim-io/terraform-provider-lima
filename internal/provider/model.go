@@ -20,6 +20,7 @@ type InstanceModel struct {
 	Template              types.String `tfsdk:"template"`
 	Config                types.String `tfsdk:"config"`
 	Images                types.List   `tfsdk:"images"`
+	CloneFrom             types.String `tfsdk:"clone_from"`
 	CPUs                  types.Int64  `tfsdk:"cpus"`
 	Memory                types.String `tfsdk:"memory"`
 	Disk                  types.String `tfsdk:"disk"`
@@ -68,6 +69,7 @@ type InstanceModel struct {
 	SSHAddress            types.String `tfsdk:"ssh_address"`
 	SSHConfigFile         types.String `tfsdk:"ssh_config_file"`
 	SSHLocalPort          types.Int64  `tfsdk:"ssh_local_port"`
+	LifecycleCommand      types.Object `tfsdk:"lifecycle_command"`
 }
 
 // DiskModel holds the Terraform-visible state for a lima_disk resource.
@@ -173,6 +175,7 @@ func InstanceConfigFromModel(model InstanceModel) (*domain.InstanceConfig, error
 func applyScalarInstanceFields(model InstanceModel, cfg *domain.InstanceConfig) {
 	cfg.Template = model.Template.ValueString()
 	cfg.Config = model.Config.ValueString()
+	cfg.CloneFrom = model.CloneFrom.ValueString()
 	cfg.CPUs = int(model.CPUs.ValueInt64())
 	cfg.Memory = model.Memory.ValueString()
 	cfg.Disk = model.Disk.ValueString()
@@ -351,6 +354,15 @@ func applyOsOptsSection(model InstanceModel, cfg *domain.InstanceConfig) error {
 
 // validateInstanceConfig enforces the source rules for the decoded config.
 func validateInstanceConfig(cfg *domain.InstanceConfig) (*domain.InstanceConfig, error) {
+	// clone_from is mutually exclusive with template, config, and images.
+	if cfg.CloneFrom != "" {
+		if cfg.Template != "" || cfg.Config != "" || len(cfg.Images) > 0 {
+			return nil, errCloneFromConflict
+		}
+
+		return cfg, nil
+	}
+
 	if cfg.Template == "" && cfg.Config == "" && len(cfg.Images) == 0 {
 		return nil, errNoInstanceSource
 	}
@@ -1366,4 +1378,31 @@ func FileImageSliceFromList(value attr.Value) ([]domain.FileImage, error) {
 	}
 
 	return images, nil
+}
+
+// LifecycleCommand holds the on_create and on_update commands for a lifecycle_command block.
+type LifecycleCommand struct {
+	OnCreate string
+	OnUpdate string
+}
+
+// LifecycleCommandFromObject extracts the lifecycle_command from the model.
+// Returns nil if the block is null, unknown, or absent.
+func LifecycleCommandFromObject(obj types.Object) *LifecycleCommand {
+	if obj.IsNull() || obj.IsUnknown() {
+		return nil
+	}
+
+	attributes := obj.Attributes()
+	onCreate := attributeString(attributes, attrOnCreate)
+	onUpdate := attributeString(attributes, attrOnUpdate)
+
+	if onCreate == "" && onUpdate == "" {
+		return nil
+	}
+
+	return &LifecycleCommand{
+		OnCreate: onCreate,
+		OnUpdate: onUpdate,
+	}
 }

@@ -9,6 +9,7 @@ const (
 	attrTemplate    = "template"
 	attrConfig      = "config"
 	attrImages      = "images"
+	attrCloneFrom   = "clone_from"
 	attrLocation    = "location"
 	attrArch        = "arch"
 	attrDigest      = "digest"
@@ -172,6 +173,9 @@ const (
 	attrVMOpts                = "vm_opts"
 	attrOsOpts                = "os_opts"
 	attrSSH                   = "ssh"
+	attrLifecycleCommand      = "lifecycle_command"
+	attrOnCreate              = "on_create"
+	attrOnUpdate              = "on_update"
 	// disk/network resource.
 	attrSize             = "size"
 	attrInstance         = "instance"

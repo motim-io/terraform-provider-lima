@@ -1544,6 +1544,39 @@ func TestServiceEditInstanceConfigRouter(t *testing.T) {
 	}
 }
 
+// ── ExecInInstance ───────────────────────────────────────────────────────────
+
+// TestServiceExecInInstance verifies ExecInInstance with timeout wrapping.
+func TestServiceExecInInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	svc := newConfigRouterService(t, tmpDir, map[string]string{
+		"shell --tty=false test-instance -- sh -c echo": "output",
+	})
+
+	err := svc.ExecInInstance(t.Context(), "test-instance", "echo")
+	if err != nil {
+		t.Errorf("ExecInInstance() error = %v", err)
+	}
+}
+
+// TestServiceExecInInstanceError verifies ExecInInstance error handling.
+func TestServiceExecInInstanceError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	err := svc.ExecInInstance(t.Context(), "test-instance", "false")
+	if err == nil {
+		t.Error("ExecInInstance() expected error, got nil")
+	}
+}
+
 // ── KeyedLock error paths com ConfigRouter ────────────────────────────────────
 
 // TestServiceCreateInstanceConfigRouterError verifies CreateInstance KeyedLock path with failing controller.

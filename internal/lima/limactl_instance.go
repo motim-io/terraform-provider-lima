@@ -255,3 +255,11 @@ func verifyTemplate(ctx context.Context, client TemplateClient, ref string, inst
 
 	return TemplateMismatch, nil
 }
+
+// ExecInInstance runs a command inside the guest VM via `limactl shell`.
+// The command is executed non-interactively using `sh -c`.
+func (l Controller) ExecInInstance(ctx context.Context, name string, command string) error {
+	_, err := l.Run(ctx, "shell", "--tty=false", name, "--", "sh", "-c", command)
+
+	return err
+}
