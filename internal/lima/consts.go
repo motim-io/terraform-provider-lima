@@ -11,6 +11,9 @@ const (
 	// DefaultLimactlBinary is the default Lima binary name.
 	defaultLimactlBinary = "limactl"
 
+	// DefaultSSHBinary is the default ssh binary name.
+	defaultSSHBinary = "ssh"
+
 	// MinLimactlVersion is the minimum supported Lima version.
 	minLimactlVersion = "2.2.1"
 

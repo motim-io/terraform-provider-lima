@@ -40,6 +40,15 @@ var (
 	ErrSocketPathTooLong = errors.New("socket path too long for LIMA_HOME")
 )
 
+// SSH transport errors.
+var (
+	// ErrSSHTargetRequired is returned when an SSHTransport is created without a target.
+	ErrSSHTargetRequired = errors.New("ssh transport: target is required")
+	// ErrSSHUserTargetConflict is returned when both user and a user@host
+	// target are set on the same SSHTransport.
+	ErrSSHUserTargetConflict = errors.New("ssh transport: conflicting user and target")
+)
+
 // Polling errors.
 var (
 	// ErrInvalidRetries is returned when MaxRetries is zero or negative.

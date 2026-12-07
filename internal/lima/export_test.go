@@ -170,6 +170,22 @@ func ParseHostInfoFunc(r io.Reader) (HostInfo, error) {
 	return parseHostInfo(r)
 }
 
+func SSHQuote(s string) string {
+	return sshQuote(s)
+}
+
+func SSHTransportTarget(transport *SSHTransport) string {
+	return transport.target
+}
+
+func SSHTransportSSHPath(transport *SSHTransport) string {
+	return transport.sshPath
+}
+
+func SSHTransportWaitDelay(transport *SSHTransport) time.Duration {
+	return transport.waitDelay
+}
+
 // ── Types exported for testing ──────────────────────────────────────────────
 
 type LogLine = logLine
@@ -190,6 +206,7 @@ const (
 	DefaultUnixPathMax          = defaultUnixPathMax
 	DefaultYAMLIndent           = defaultYAMLIndent
 	DefaultLimactlBinary        = defaultLimactlBinary
+	DefaultSSHBinary            = defaultSSHBinary
 	LimactlWaitDelay            = limactlWaitDelay
 	DefaultServiceTimeout       = defaultServiceTimeout
 	DefaultStartInstanceTimeout = defaultStartInstanceTimeout

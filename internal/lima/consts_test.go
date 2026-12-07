@@ -144,6 +144,9 @@ const (
 	testListCommand = "list"
 	testListOutput  = "list-output"
 
+	// Remote host names used across SSH transport tests.
+	testRemoteHost = "host"
+
 	// Fake limactl command keys for the protect/autostart side effects applied
 	// by applyCreateControls after a successful create.
 	testProtectCmdKey   = "protect test"

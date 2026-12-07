@@ -29,6 +29,21 @@ func testControllerOptions() lima.ControllerOptions {
 	}
 }
 
+// testSSHTransportOptions returns an initialized SSHTransportOptions with zero values.
+func testSSHTransportOptions() lima.SSHTransportOptions {
+	return lima.SSHTransportOptions{
+		SSHPath:      "",
+		Target:       "",
+		User:         "",
+		Port:         0,
+		IdentityFile: "",
+		LimactlPath:  "",
+		Home:         "",
+		Environment:  nil,
+		WaitDelay:    0,
+	}
+}
+
 // testConfigRouterOptions returns an initialized ConfigRouterOptions with zero values.
 func testConfigRouterOptions() lima.ConfigRouterOptions {
 	return lima.ConfigRouterOptions{
