@@ -11,7 +11,12 @@ build:
 
 .PHONY: lint
 lint:
-	gofmt -d .
+	@out=$$(gofmt -l $$(git ls-files '*.go')); \
+	if [ -n "$$out" ]; then \
+		echo "gofmt: unformatted files (run make fix):"; \
+		echo "$$out"; \
+		exit 1; \
+	fi
 	golangci-lint run ./...
 
 .PHONY: fix

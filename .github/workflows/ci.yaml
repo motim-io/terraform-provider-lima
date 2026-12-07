@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    # Weekly acceptance run (Mondays 06:30 UTC): real Lima VMs on macOS.
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      # Version pinned to match mise.toml.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      # Fake-based suite (race detector + coverage); no Lima installation needed.
+      - name: Unit tests
+        run: make test_unit
+
+  acc:
+    name: Acceptance tests
+    # Real Lima VMs need macOS; run weekly and on demand, not on every push.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      # qemu backs the snapshot acceptance tests; tests skip gracefully when absent.
+      - name: Install Lima and QEMU
+        run: brew install lima qemu
+      - name: Acceptance tests
+        run: make test_acc

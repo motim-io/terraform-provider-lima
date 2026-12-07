@@ -31,3 +31,6 @@ CLAUDE.md
 
 !cmd/
 !cmd/**/
+
+!.github/
+!.github/**/

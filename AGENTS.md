@@ -26,7 +26,7 @@ external/lima-source/         — Git submodule: Lima source (for reference)
 make test_unit    # Fast: race detector + coverage, fakes only, no VM
 make test         # Full: unit + acceptance (real Lima, spins up VMs)
 make test_acc     # Acceptance only
-make lint         # gofmt -d + golangci-lint run
+make lint         # gofmt -l (fails on unformatted) + golangci-lint run
 make fix          # go mod tidy + gofmt -w + golangci-lint --fix
 make build        # Builds terraform-provider-lima binary
 make clean_lima   # Tears down all tf-lima-* resources (VMs, disks, networks)
@@ -54,7 +54,7 @@ make clean_lima   # Tears down all tf-lima-* resources (VMs, disks, networks)
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
 - `limactl edit` refuses running instances and `limactl stop` refuses stopped ones — the resource orchestrates stop → edit → restore power state during in-place updates.
-- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `go.mod`/`go.sum`, and specific dirs (`examples/`, `docs/`, `internal/`, `external/`, `cmd/`) are tracked.
+- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `go.mod`/`go.sum`, and specific dirs (`examples/`, `docs/`, `internal/`, `external/`, `cmd/`, `.github/`) are tracked.
 - `golangci-lint` v2 with ~80 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
