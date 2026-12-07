@@ -5,28 +5,19 @@ so the boundary is a decision rather than an omission.
 
 ## Current priorities
 
-### 1. Terraform Registry publication (manual step)
+### 1. Remote Lima hosts over SSH (multi-host)
 
-Everything automated for publication is in place: `terraform-plugin-docs`
-generation (`make docs` / `make docs-check`), `terraform-registry-manifest.json`,
-the committed generated `docs/`, and expanded examples. Publication itself
-requires human steps:
-
-1. Sign in to a registry (registry.opentofu.org or registry.terraform.io) and
-   create the `motim/lima` provider — both currently return 404.
-2. Push a release tag; `.goreleaser.yaml` is configured for release builds.
-3. Verify the provider resolves at `registry.opentofu.org/motim/lima` and that
-   `tofu init` picks up `source = "motim/lima"` without a dev override.
+Manage Lima on **N hosts** — the implicit `local` plus declared remotes — from a
+single provider config, and replicate one resource configuration across them (a
+fleet) via `for_each`. **Design complete:**
+`docs/superpowers/specs/2026-12-07-remote-ssh-hosts-design.md`. Per-resource
+`host` attribute; SSH transport beneath the Controller; `lima_hosts` data source;
+security delegated to the user's SSH config; host-qualified IDs; lazy per-host
+`limactl` resolution + version check (local and remote).
 
 ## Next, after the above
 
-### 1. Remote Lima hosts over SSH
-
-The command adapter is the only layer that would change, but it needs a
-transport abstraction beneath it and a security model for remote execution.
-Worth doing only once the local provider has seen real use.
-
-### 2. Template marketplace / catalog integration
+### 1. Template marketplace / catalog integration
 
 Automatic template discovery and version pinning would reduce the friction
 of finding and selecting Lima templates.
@@ -99,6 +90,7 @@ Newest first.
 
 | Capability | Why not now |
 | ---------- | ----------- |
+| Terraform Registry publication | Deferred by operator. All automation is in place (`terraform-plugin-docs`, `make docs`/`docs-check`, `terraform-registry-manifest.json`, generated `docs/`, examples); only the human steps remain — create the `motim/lima` provider on a registry (registry.opentofu.org and registry.terraform.io both return 404) and push a release tag. |
 | Kubernetes / Docker convenience resources | Better served by existing providers pointed at a Lima instance. |
 | Cluster orchestration | Out of scope for a provider whose job is one VM at a time. |
 | `RestartAfterEditError` — dedicated error when config was applied but restart failed, state preserved with informative message | Exists in the `external/reference-provider` example; not ported here yet. Evaluate when real demand appears. |
@@ -113,7 +105,9 @@ Newest first.
 - Writing to files under `LIMA_HOME` without going through `limactl`
 - Reading Lima's internal files — including `_config/user` and `vz-identifier`
 - Importing Lima's internal Go packages
-- Driving QEMU, Virtualization.framework or SSH directly
+- Driving QEMU or Virtualization.framework directly, or bypassing `limactl` for VM
+  lifecycle. SSH is used **only** as a transport to invoke `limactl` on a remote
+  host (multi-host design) — never to manage a guest VM directly or bypass `limactl`.
 - Parsing human-oriented CLI output when machine-readable form exists
 - Silently removing a user's deletion protection
 - Adding nolint directives — all lint checks must pass

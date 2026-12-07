@@ -22,8 +22,10 @@ names. It is ROADMAP "Next 1: Remote Lima hosts over SSH".
   declared remotes.
 - Replicate one resource configuration across hosts via `for_each`, driven by a
   `lima_hosts` data source (no hardcoded host names in resources).
-- Preserve today's local-only behavior exactly: `host` defaults to `"local"`, no
-  SSH, same schema semantics.
+- Keep local first-class and SSH-free: `host` defaults to `"local"`, no SSH
+  required, same schema semantics. Local resources also get a fail-fast limactl
+  **version check** on first contact — the version check becomes a live check for
+  every host, local and remote (operator decision).
 - Fail fast with actionable errors when a remote is unreachable, `limactl` is
   missing, or the remote version is out of range.
 
@@ -202,23 +204,23 @@ attribute (default `"local"`) selecting which host to query.
 - `CommandError` reports the wrapped command `ssh <target> limactl …`; args
   redaction and stderr sanitization are unchanged.
 
-### Remote `limactl` resolution and version check
+### `limactl` resolution and version check (all hosts)
 
-- **Lazy, per host, on first contact** (chosen over eager): a host is resolved and
-  version-checked the first time a resource/data source touches it — not at
-  `Configure`. A down remote only fails the operation that uses it; `terraform plan`
-  is **not** blocked by untouched or temporarily-down hosts.
-- Resolution: probe chain `command -v limactl` → `/opt/homebrew/bin/limactl` →
-  `/usr/local/bin/limactl`, or the `limactl_path` override. The resolved path is
-  cached per host.
-- `CheckVersion` runs against the resolved **remote** path (min 2.2.1, max-tested
-  2.3.0), failing with an actionable error (missing → "set `limactl_path`"; too old
-  → version message).
-- **Local host is unchanged and gets no version check.** `CheckVersion` currently
-  has **no production caller** in this repo (only the `domain.HostService`
-  interface, the `Service`/`Controller` implementations, and tests), so local
-  behavior stays exactly as today — which the Goals require. Adding a local check
-  would be a new failure mode; the version check is deliberately **remote-only**.
+- **Lazy, per host, on first contact** (chosen over eager): a host's `limactl` is
+  resolved and version-checked the first time a resource/data source touches it —
+  not at `Configure`. A down remote only fails the operation that uses it;
+  `terraform plan` is **not** blocked by untouched or temporarily-down hosts.
+- **Resolution:**
+  - *Local:* `LookPath` + `verifyBinarySafe` (today's behavior).
+  - *Remote:* probe chain `command -v limactl` → `/opt/homebrew/bin/limactl` →
+    `/usr/local/bin/limactl`, or the `limactl_path` override.
+  The resolved path is cached per host.
+- **Version check runs for every host — local and remote — once per host on first
+  contact, result cached.** `CheckVersion` (min 2.2.1, max-tested 2.3.0) runs
+  against the resolved path and fails with an actionable error (remote missing →
+  "set `limactl_path`"; too old → version message). This gives `CheckVersion` its
+  **first production caller** — it is dead code today — per the operator's decision
+  that local resources are version-checked too.
 - `verifyBinarySafe` guards the **local** binary the provider execs: `limactl` for
   the local transport, `ssh` for remote transports. The remote `limactl`'s safety
   is the host owner's responsibility (we cannot inspect a remote filesystem) —
@@ -260,9 +262,10 @@ Delegate to the user's SSH setup (chosen over provider-managed identity):
   rule, no bare-local case.
 - **`lima_snapshot` IDs:** import `<host>/<instance>/<tag>` (exactly three parts);
   state ID `<host>/<lima-snapshot-id>`.
-- **Version-check scope:** **remote-only**. Local is preserved exactly (Goals);
-  `CheckVersion` has no production caller today, so a local check would be a new
-  failure mode.
+- **Version-check scope:** **all hosts (local + remote)**, once per host on first
+  contact, result cached. Operator override of the builder-check's remote-only
+  suggestion: local resources are version-checked too, giving `CheckVersion` its
+  first production caller (it is dead code today).
 - **Publication:** deferred by the operator ("later") → the provider is unpublished
   → the host-qualified ID change is a **free break, no state migration**. (Follow-up:
   ROADMAP.md still lists publication as priority #1; move it to "Later".)
@@ -277,6 +280,8 @@ Delegate to the user's SSH setup (chosen over provider-managed identity):
   host names, since IDs are `<host>/<name>`).
 - Snapshot import three-part parse (`<host>/<instance>/<tag>`) and the
   host-qualified snapshot state ID.
+- Per-host version-check trigger + caching (run `CheckVersion` once per host on
+  first contact, for both local and remote), with unit coverage.
 - Transport-vs-limactl error detection thresholds and message strings.
 - Unit tests (fake ssh: command construction, quoting, env inlining, discovery
   chain, error mapping, `host` resolution, `lima_hosts` data source) and the
