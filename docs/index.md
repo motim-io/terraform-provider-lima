@@ -1,0 +1,100 @@
+---
+page_title: "Provider: Lima"
+description: |-
+  Manages Lima virtual machines, disks, networks, and snapshots on macOS hosts
+  through the limactl CLI.
+---
+<!--
+  GENERATED FILE - DO NOT EDIT.
+
+  Source: templates/index.md.tmpl
+  Regenerate: make docs      (make docs-check fails if this file disagrees)
+
+  The attribute reference for each resource and data source is generated from
+  the provider schema, so it cannot drift from the code. The narrative below
+  is hand-written in this template.
+-->
+
+# Lima Provider
+
+Manages [Lima](https://lima-vm.io) virtual machines, disks, networks, and
+snapshots declaratively on macOS hosts.
+
+Lima runs lightweight Linux virtual machines on macOS using
+[Virtualization.framework](https://developer.apple.com/documentation/virtualization)
+(`vz`, Apple Silicon) or [QEMU](https://www.qemu.org/) (`qemu`). This provider
+orchestrates Lima exclusively through the supported `limactl` CLI lifecycle:
+it never writes to `~/.lima/`, never imports Lima's Go packages, and never
+parses human-oriented CLI tables.
+
+> **Unofficial.** Not affiliated with, endorsed by, or supported by the Lima
+> project or HashiCorp.
+
+## Example Usage
+
+```terraform
+terraform {
+  required_providers {
+    lima = {
+      source = "motim/lima"
+    }
+  }
+}
+
+provider "lima" {}
+
+resource "lima_instance" "ubuntu" {
+  name     = "my-vm"
+  template = "template:ubuntu"
+  cpus     = 2
+  memory   = "4GiB"
+
+  # Start the VM on create so lifecycle on_create commands run on a booted
+  # guest; set to false to keep it stopped.
+  running = true
+}
+```
+
+## Provider Configuration
+
+| Attribute | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
+| `lima_home` | `string` | Lima home directory | `~/.lima` |
+| `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
+| `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
+
+## Requirements
+
+| Requirement | Minimum version |
+|-------------|-----------------|
+| OpenTofu / Terraform | 1.x |
+| Lima | 2.2.1 (tested up to 2.3.0) |
+
+The provider is built for macOS hosts; Lima itself only runs on macOS.
+
+## Snapshot Support Caveat
+
+`lima_snapshot` manages snapshots through `limactl snapshot create` /
+`limactl snapshot delete`. Snapshot support depends on the VM backend:
+
+- **`qemu` with a qcow2 disk** — supported. This is the only backend Lima
+  ships with snapshot support.
+- **`vz` (Virtualization.framework)** — not supported. The driver reports
+  `unimplemented` for every snapshot operation. The provider emits a plan-time
+  warning when the target instance runs on `vz`, and applying the resource
+  fails with a hint pointing at the supported configuration.
+- **Snapshot restore** (`limactl snapshot apply`) is an operational action,
+  not declarative state, and is deliberately not modeled. Restore manually
+  with `limactl snapshot apply <instance> --id <id>` when needed.
+
+Snapshot tags are not required to be unique by Lima. When duplicate tags
+exist, the provider resolves the tag to the most recently created snapshot;
+if no creation times are reported, the lookup fails as ambiguous rather than
+picking arbitrarily.
+
+## Versioning
+
+This provider is in its `0.x` line, where a **minor** bump may change the
+schema in a breaking way. Pin the patch range (`~> 0.1.0`) until a `1.0`
+release, the same way Terraform and OpenTofu document provider versioning.

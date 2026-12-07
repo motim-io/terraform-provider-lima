@@ -5,6 +5,7 @@
 !*.yaml
 !*.sh
 !*.md
+!*.md.tmpl
 !*.toml
 !Brewfile
 !Makefile
@@ -34,3 +35,8 @@ CLAUDE.md
 
 !.github/
 !.github/**/
+
+!templates/
+!templates/**/
+
+!terraform-registry-manifest.json

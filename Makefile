@@ -25,6 +25,48 @@ fix:
 	gofmt -w .
 	golangci-lint run ./... --fix
 
+.PHONY: docs
+docs: ## Regenerate docs/ from templates/ and the provider schema
+	@# docs/ is generated; templates/ is the source.
+	@#
+	@# The split matters: the attribute reference comes from the schema, so a
+	@# description can no longer drift from the code, while the narrative
+	@# sections — usage, provider configuration, the snapshot support caveat —
+	@# stay hand-written in templates/, because no generator derives reasoning
+	@# from a schema.
+	@#
+	@# tfplugindocs is pinned as a tool dependency in go.mod, so this runs the
+	@# same version everywhere and its checksum is in go.sum.
+	go tool tfplugindocs generate --provider-name lima
+
+.PHONY: docs-check
+docs-check: ## Fail if docs/ is not what templates/ and the schema produce
+	@# The anti-drift gate: a schema description change nobody regenerated,
+	@# or a hand edit to docs/, stops the build instead of shipping.
+	@#
+	@# Deliberately compares docs/ against a fresh regeneration rather than
+	@# against git. A `git diff` gate conflates two different things — "docs are
+	@# stale" and "docs are correctly regenerated but not yet committed" — so it
+	@# fails on a developer's working tree in the middle of exactly the change
+	@# that fixes it. Snapshot-and-compare answers only the question asked, in
+	@# any git state, including a dirty tree or a detached HEAD in CI.
+	@set -e; \
+	before="$$(mktemp -d)"; \
+	trap 'rm -rf "$$before"' EXIT; \
+	cp -R docs/. "$$before/"; \
+	$(MAKE) --no-print-directory docs >/dev/null; \
+	if ! diff -r -u "$$before" docs >/tmp/docs-drift.diff 2>&1; then \
+		echo "docs/ is not what templates/ and the schema produce:"; \
+		echo; \
+		cat /tmp/docs-drift.diff; \
+		echo; \
+		echo "Run 'make docs' and commit the result. Do not edit docs/ by hand;"; \
+		echo "edit the matching file under templates/."; \
+		exit 1; \
+	fi; \
+	echo "docs/ is up to date"; \
+	rm -f /tmp/docs-drift.diff
+
 .PHONY: update
 update:
 	go get -u ./...

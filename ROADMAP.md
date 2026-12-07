@@ -5,43 +5,28 @@ so the boundary is a decision rather than an omission.
 
 ## Current priorities
 
-### 1. CI workflow
+### 1. Terraform Registry publication (manual step)
 
-Unit tests (100% coverage across `internal/`) and hermetic acceptance tests
-(per-test Lima homes) exist, but there is no CI workflow — `.github/workflows`
-does not exist. A workflow running `make lint` + `make test_unit` on every push,
-and `make test_acc` periodically, is the highest-value remaining work to enable
-safe, fast iteration.
+Everything automated for publication is in place: `terraform-plugin-docs`
+generation (`make docs` / `make docs-check`), `terraform-registry-manifest.json`,
+the committed generated `docs/`, and expanded examples. Publication itself
+requires human steps:
 
-### 2. Terraform Registry publication and documentation
+1. Sign in to a registry (registry.opentofu.org or registry.terraform.io) and
+   create the `motim/lima` provider — both currently return 404.
+2. Push a release tag; `.goreleaser.yaml` is configured for release builds.
+3. Verify the provider resolves at `registry.opentofu.org/motim/lima` and that
+   `tofu init` picks up `source = "motim/lima"` without a dev override.
 
-The provider is not published yet: `registry.opentofu.org/motim/lima` returns
-404. Publishing to the registry, plus `terraform-plugin-docs` generation from
-schema + templates and `make docs` / `make docs-check`, would make the provider
-discoverable and usable by consumers. Publication is the prerequisite.
+## Next, after the above
 
-### 3. Example expansions
-
-One example exists (`k0s.tf`). More examples would help users discover
-features: basic instance, mounts, port forwards, provisioning, data sources,
-and disk operations.
-
-## Next, after priorities 1–3
-
-### 1. `lima_snapshot` resource
-
-`limactl snapshot` exists, but its behavior depends on the VM backend and
-disk format of a specific instance, with no host-level capability flag to
-detect that. A resource that fails at apply on some backends needs a way
-to warn at plan time first.
-
-### 2. Remote Lima hosts over SSH
+### 1. Remote Lima hosts over SSH
 
 The command adapter is the only layer that would change, but it needs a
 transport abstraction beneath it and a security model for remote execution.
 Worth doing only once the local provider has seen real use.
 
-### 3. Template marketplace / catalog integration
+### 2. Template marketplace / catalog integration
 
 Automatic template discovery and version pinning would reduce the friction
 of finding and selecting Lima templates.
@@ -50,6 +35,22 @@ of finding and selecting Lima templates.
 
 Newest first.
 
+- **`lima_snapshot` resource** — declarative snapshots via `limactl snapshot
+  create` / `delete`; plan-time warning when the target instance runs on the
+  `vz` backend (no snapshot support); tag→ID resolution that picks the newest
+  duplicate tag and fails as ambiguous when timestamps are absent; qemu with
+  qcow2 is the supported backend. Restore (`snapshot apply`) is an operational
+  action and is deliberately not modeled.
+- **Example expansions** — `examples/basic`, `mounts`, `provisioning`,
+  `data-sources`, `disks`, and `snapshot`, each a self-contained subdirectory
+  validated with `tofu validate` against the locally built provider.
+- **Registry documentation pipeline** — `tfplugindocs` pinned as a Go tool
+  dependency, hand-written `templates/index.md.tmpl`, `make docs` /
+  `make docs-check` anti-drift targets, `terraform-registry-manifest.json`,
+  and the generated `docs/` tree.
+- **CI workflow** — `.github/workflows/ci.yaml`: lint + unit on every push/PR
+  (ubuntu-latest), acceptance tests weekly and on manual dispatch (macOS,
+  `brew install lima qemu`).
 - **`running` attribute** — declarative VM start/stop independent of
   `autostart`; `on_create` runs against a booted guest; drift detection via
   refresh. In-place edits on a running instance are orchestrated

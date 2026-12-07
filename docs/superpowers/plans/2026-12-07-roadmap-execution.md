@@ -79,14 +79,14 @@ one directory would duplicate `terraform`/`provider` blocks.
 
 Publication itself needs a maintainer account + release tag — everything else is automated:
 
-- [ ] `go.mod`: `tool github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs` (pinned,
+- [x] `go.mod`: `tool github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs` (pinned,
       same pattern as the reference provider).
-- [ ] `templates/index.md.tmpl` — hand-written narrative (usage, provider config, snapshot
+- [x] `templates/index.md.tmpl` — hand-written narrative (usage, provider config, snapshot
       caveat); resource/data-source pages generated from schema defaults.
-- [ ] `Makefile`: `docs` + `docs-check` targets (reference-provider pattern).
-- [ ] `terraform-registry-manifest.json` (`protocol_versions: ["6.0"]`).
-- [ ] Generate and commit `docs/` (resources/, data-sources/, index.md).
-- [ ] ROADMAP: mark priority 2 as "ready to publish" with the human steps listed.
+- [x] `Makefile`: `docs` + `docs-check` targets (reference-provider pattern).
+- [x] `terraform-registry-manifest.json` (`protocol_versions: ["6.0"]`).
+- [x] Generate and commit `docs/` (resources/, data-sources/, index.md).
+- [x] ROADMAP: mark priority 2 as "ready to publish" with the human steps listed.
 - Commit: `docs: add terraform-plugin-docs generation, registry manifest, generated docs`.
 
 ## Phase 5 — Wrap-up
