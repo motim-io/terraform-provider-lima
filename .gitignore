@@ -20,6 +20,9 @@ CLAUDE.md
 !examples/
 !examples/**/
 
+!docs/
+!docs/**/
+
 !internal/
 !internal/**/
 
