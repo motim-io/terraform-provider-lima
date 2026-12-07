@@ -73,16 +73,18 @@ Unit tests need no Lima installation and create no VMs.
 
 What you need:
 
-- Go 1.27.3+
-- [Lima](https://lima-vm.io/docs/installation/) 2.2.1 with `limactl` on `PATH` — only for acceptance tests
+- Go 1.27.4+
+- [Lima](https://lima-vm.io/docs/installation/) 2.2.1+ (tested up to 2.3.0) with `limactl` on `PATH` — only for acceptance tests
 
 ## Make targets
 
 ```console
 $ make build         # build the binary to bin/terraform-provider-lima
-$ make lint          # gofmt + golangci-lint with auto-fix
+$ make lint          # gofmt + golangci-lint (checks only, no auto-fix)
+$ make fix           # go mod tidy + gofmt -w + golangci-lint --fix
 $ make test_unit     # unit tests (race detector + coverage), no VM required
-$ make test          # acceptance tests (TF_ACC=1), spins up real VMs
+$ make test_acc      # acceptance tests only, spins up real VMs
+$ make test          # full suite: unit + acceptance
 $ make cover_view    # open coverage report in browser
 $ make install       # build and copy to OpenTofu plugin directory
 $ make clean_lima    # delete all tf-lima-* VMs/disks/networks
@@ -102,26 +104,31 @@ should be enforced by CI.
 If you touched anything that talks to `limactl`, also run the acceptance tests:
 
 ```console
-$ make test
+$ make test_acc
 ```
 
-They create real VMs and never touch your `~/.lima`.
+They create real VMs in isolated per-test Lima homes and never touch your
+`~/.lima`.
 
 ## Architecture guidelines
 
 The provider follows a layered architecture:
 
 ```
+composition root — wires concrete implementations   main.go
+                    ↓
 Terraform provider / resource / data source     internal/provider
+                    ↓  (depends only on domain interfaces)
+domain interfaces + types                       internal/domain
                     ↓
-limactl CLI adapter + service + flag builders   internal/commands
+limactl CLI adapter + service + flag builders   internal/lima
                     ↓
-pure utilities                                  internal/helpers
+pure utilities + abstractions          internal/helpers, internal/abi
 ```
 
-- The Terraform layer **never** constructs command lines — it uses `lima.Limactl` and `lima.Service`.
+- The Terraform layer **never** constructs command lines — resources depend only on `domain` service interfaces; `lima.Service` implements them.
 - The CLI adapter owns binary discovery, argument construction, execution, and output parsing.
-- Helpers are pure functions with no Lima-specific knowledge.
+- Helpers are pure utilities and test doubles; `abi` holds YAML and Go-version abstractions.
 
 `limactl` is treated as the public integration API. The provider **never**:
 
@@ -136,7 +143,7 @@ pure utilities                                  internal/helpers
 Refactor code to pass all lint checks. If a linter produces a false positive,
 ask the maintainers before making any changes.
 
-**Do not edit `.golangci.yml`.** If stuck on a lint rule, consult the
+**Do not edit `.golangci.yaml`.** If stuck on a lint rule, consult the
 maintainers rather than modifying the linter configuration.
 
 ## Running your own build against a real configuration
