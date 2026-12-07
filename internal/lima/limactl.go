@@ -101,15 +101,22 @@ func (l Controller) CheckVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("determine Limactl version: %w", err)
 	}
 
-	if installedVersion.LessThan(l.MinVersion) {
-		return "", unsupportedLimactlVersionError(installedVersion.Original(), l.MinVersion.Original())
+	return validateLimactlVersion(installedVersion, l.MinVersion, l.MaxVersion)
+}
+
+// validateLimactlVersion checks an installed version against [minVersion, maxVersion].
+// Returns a warning string when installed > max (empty otherwise) and an error
+// when installed < min.
+func validateLimactlVersion(installed abi.GoVersion, minVersion, maxVersion interfaces.Version) (string, error) {
+	if installed.LessThan(minVersion) {
+		return "", unsupportedLimactlVersionError(installed.Original(), minVersion.Original())
 	}
 
-	if installedVersion.GreaterThan(l.MaxVersion) {
+	if installed.GreaterThan(maxVersion) {
 		warn := fmt.Sprintf(
 			"Limactl version %s exceeds the maximum tested version %s; "+
 				"compatibility is unverified",
-			installedVersion.Original(), l.MaxVersion.Original())
+			installed.Original(), maxVersion.Original())
 
 		return warn, nil
 	}
@@ -218,14 +225,20 @@ func resolveSymlink(path string) (string, error) {
 	return resolved, nil
 }
 
-// verifyBinarySafe checks that the given binary path is safe to execute:
+// verifyBinarySafe checks that the given limactl binary path is safe to execute:
 // the file must exist, be a regular file, and not be world-writable.
 // If the path is a symlink, it resolves it and validates the target.
 // Returns the resolved path on success.
 func verifyBinarySafe(path string) (string, error) {
+	return verifyBinarySafeNamed(path, "limactl")
+}
+
+// verifyBinarySafeNamed is verifyBinarySafe with an explicit binary name for
+// error messages.
+func verifyBinarySafeNamed(path, name string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return "", fmt.Errorf("limactl binary %q not found: %w", path, err)
+		return "", fmt.Errorf("%s binary %q not found: %w", name, path, err)
 	}
 
 	if info.Mode()&os.ModeSymlink != 0 {
@@ -246,7 +259,7 @@ func verifyBinarySafe(path string) (string, error) {
 		// Theoretically possible but practically untestable.
 		info, err = os.Lstat(resolved)
 		if err != nil {
-			return "", fmt.Errorf("limactl binary %q (symlink target) not found: %w", resolved, err)
+			return "", fmt.Errorf("%s binary %q (symlink target) not found: %w", name, resolved, err)
 		}
 
 		path = resolved
