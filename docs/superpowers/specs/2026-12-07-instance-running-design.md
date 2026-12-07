@@ -99,12 +99,19 @@ or equal; `plan == true` → `StartInstance`, `false` → `StopInstance`; errors
 wrapped with `fmt.Errorf`. Order inside Update:
 
 ```
-applyProtected → applyAutostart → EditInstance (if changed)
-→ applyRunning → execLifecycleOnUpdate → refreshInstance
+applyProtected → applyAutostart → applyRunning
+→ [if instanceEditChanged: EditInstance → execLifecycleOnUpdate]
+→ refreshInstance
 ```
 
-`applyRunning` after `EditInstance` (config written before power state changes)
-and before `execLifecycleOnUpdate` (command runs against the final power state).
+`applyRunning` is grouped with the other CLI control applies (protected,
+autostart), immediately after `applyAutostart` and **before** the in-place edit
+block. `execLifecycleOnUpdate` lives inside the `if instanceEditChanged` block,
+so placing `applyRunning` before that block means the lifecycle command runs
+after the final power state. Trade-off: when both an edit attribute and
+`running` change in one apply, the power change happens before `limactl edit`;
+this is acceptable because `limactl edit` is power-state independent (the
+existing code already edits without regard to running state).
 
 ### Read/refresh
 
@@ -128,9 +135,20 @@ behavior for stopped VMs is unchanged.
 ## Left to the builder
 
 - Exact status comparison helper/placement (case-insensitive "Running").
-- Unit tests: `applyRunning` (start/stop/no-op cases, via `fakeInstanceService`
-  call recording), create-time start (running true/false/unset), refresh
-  derivation of `Running` from status, schema/model wiring.
-- Acceptance test: `running = true` boots the VM and `on_create` succeeds;
-  toggling `running` starts/stops; cleanup always registered.
+- Unit tests: `applyRunning` (start/stop/no-op/error cases, via
+  `fakeInstanceService` call recording), create-time start (running
+  true/false/unset/start-error), refresh derivation of `Running` from status
+  (running/stopped/case-insensitive), schema presence.
 - Error message strings for start/stop failures.
+
+## Acceptance-test decision
+
+No new provider-level acceptance test. Rationale: the repo keeps **all**
+acceptance tests in `internal/lima` (library level) — `internal/provider` has
+none. The end-to-end composition is already acc-proven against real Lima:
+`TestAccInstanceStartStop` (start/stop work) and `TestAccInstanceExecInInstance`
+(start → immediately exec succeeds; stopped → exec rejected). The provider
+orchestration (when to call start/stop, `on_create` ordering, refresh
+derivation) is covered by unit tests with call-recording fakes. Building
+provider-level acc infra would duplicate existing coverage and break the repo
+convention.
