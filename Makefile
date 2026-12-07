@@ -91,4 +91,4 @@ inspect_network:
 	limactl network list | grep -E 'tf-lima-|NAME' || true
 
 .PHONY: inspect
-inspect: inspect_vm inspect_disk inspect_network
+inspect: inspect_instance inspect_disk inspect_network
