@@ -1,0 +1,100 @@
+# Roadmap execution plan — CI, registry docs, examples, lima_snapshot
+
+Executes ROADMAP.md priorities 1–3 plus Next item 1 (`lima_snapshot`),
+per operator decision 2026-12-07. Items "Next 2–3" (remote SSH hosts, template
+marketplace) and everything in "Later" stay out of scope.
+
+## Phase 1 — CI workflow (ROADMAP priority 1)
+
+- [ ] `.github/workflows/ci.yaml` (`.yaml` because `.gitignore` whitelists `*.yaml`, not `*.yml`):
+  - `lint` + `unit` jobs on every push/PR (ubuntu-latest; unit tests are fake-based, no Lima needed):
+    - `actions/checkout@v5`, `actions/setup-go@v6` (`go-version-file: go.mod`),
+      `golangci/golangci-lint-action@v9` pinned to `v2.15.0` (matches `mise.toml`),
+    - `make test_unit` (race + coverage, `TF_TEST_TARGET=unit`).
+  - `acc` job on macOS, scheduled weekly + `workflow_dispatch` only:
+    - `brew install lima qemu` (qemu needed by snapshot acceptance tests; others skip gracefully),
+    - `make test_acc`.
+- [ ] `.gitignore`: add `!.github/` and `!.github/**/` (inverted whitelist blocks re-inclusion otherwise).
+- [ ] AGENTS.md gotcha list: mention `.github/` in the tracked-patterns line.
+- Commit: `ci: add GitHub Actions workflow (lint + unit on push, acceptance weekly)`.
+
+## Phase 2 — `lima_snapshot` resource (ROADMAP Next 1)
+
+Design (verified against `external/lima-source`):
+
+- `limactl snapshot` CLI: `create INSTANCE --tag`, `delete INSTANCE --id|--tag`,
+  `list INSTANCE --json` (JSONL of `{id, tag, createdAt}`), `apply INSTANCE --id|--tag`.
+- Backend support: **vz returns `unimplemented`** for all four operations; qemu works
+  (qcow2 only — raw disks fail); krunkit requires a stopped instance. No host-level
+  capability flag exists → plan-time warning derives from the instance's `vmType`.
+- Restore (`snapshot apply`) is an operational action, not declarative state — not modeled.
+
+Resource model:
+
+```hcl
+resource "lima_snapshot" "before_upgrade" {
+  instance = lima_instance.worker.name   # Required, Replace
+  tag      = "before-upgrade"            # Required, Replace
+}
+# Computed: id (Lima/qcow2 snapshot ID), created_at (RFC3339)
+```
+
+- [ ] `internal/domain/types.go`: `Snapshot{ID, Tag, CreatedAt *time.Time}` (JSONL mirror).
+- [ ] `internal/domain/errors.go`: `ErrSnapshotNotFound`, `ErrSnapshotTagAmbiguous`.
+- [ ] `internal/domain/interfaces.go`: `SnapshotService` (Create/Delete/List/FindSnapshotByTag);
+      add to `Client` composite.
+- [ ] `internal/lima/errors.go`: `ErrSnapshotUnsupported` (mapped from "unimplemented" reason).
+- [ ] `internal/lima/limactl_snapshot.go`: Controller `CreateSnapshot` / `DeleteSnapshot` /
+      `ListSnapshots` (JSONL via `helpers.ParseJSONLines`).
+- [ ] `internal/lima/service.go`: `CLISnapshotOperations` slice + `SnapshotService` methods
+      (timeout, keyed lock on instance, error mapping; `FindSnapshotByTag` resolution with
+      ambiguity → newest `CreatedAt` wins, all-nil → `ErrSnapshotTagAmbiguous`).
+- [ ] `internal/lima/types.go`: re-exports.
+- [ ] `internal/provider`: `Client.Snapshot` field, `main.go` wiring, constants (`tag`,
+      `created_at`), `SnapshotModel`, `resource_snapshot.go` (CRUD + import `instance/tag`
+      + **ModifyPlan warning** when instance `vmType == vz` and a create is planned).
+- [ ] Register in `provider.Resources()`.
+- [ ] Unit tests: lima (fake command + service) and provider (fake services), 100% coverage.
+- [ ] Acceptance test: `internal/lima/limactl_snapshot_acc_test.go` — qemu instance in
+      per-test home; skip gracefully unless `qemu-img` + `qemu-system-<arch>` exist.
+- [ ] Example `examples/snapshot.tf` (phase 3 batch).
+- Commit(s): domain+lima layer; provider layer; acc + docs.
+
+## Phase 3 — Example expansions (ROADMAP priority 3)
+
+- [ ] `examples/basic.tf` — minimal instance + SSH outputs.
+- [ ] `examples/mounts.tf` — mounts + port_forwards.
+- [ ] `examples/provisioning.tf` — provision steps (script + content modes).
+- [ ] `examples/data-sources.tf` — `lima_host`, `lima_instances`, `lima_disks`, `lima_networks`.
+- [ ] `examples/disks.tf` — `lima_disk` create/resize + `additional_disks` attachment.
+- [ ] `examples/snapshot.tf` — `lima_snapshot` on a qemu instance (vz caveat documented).
+- [ ] Validate with `tofu`/`terraform validate` against locally installed provider if available.
+- Commit: `docs: expand examples (basic, mounts, provisioning, data sources, disks, snapshot)`.
+
+## Phase 4 — Registry documentation (ROADMAP priority 2)
+
+Publication itself needs a maintainer account + release tag — everything else is automated:
+
+- [ ] `go.mod`: `tool github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs` (pinned,
+      same pattern as the reference provider).
+- [ ] `templates/index.md.tmpl` — hand-written narrative (usage, provider config, snapshot
+      caveat); resource/data-source pages generated from schema defaults.
+- [ ] `Makefile`: `docs` + `docs-check` targets (reference-provider pattern).
+- [ ] `terraform-registry-manifest.json` (`protocol_versions: ["6.0"]`).
+- [ ] Generate and commit `docs/` (resources/, data-sources/, index.md).
+- [ ] ROADMAP: mark priority 2 as "ready to publish" with the human steps listed.
+- Commit: `docs: add terraform-plugin-docs generation, registry manifest, generated docs`.
+
+## Phase 5 — Wrap-up
+
+- [ ] ROADMAP.md: move CI, docs (partially), examples, `lima_snapshot` to Done.
+- [ ] README.md: add `lima_snapshot` to the resources table.
+- [ ] `make lint` + `make test_unit` (100% combined coverage) + `make build` green.
+- [ ] Commit doc sync.
+
+## Out of scope (explicit)
+
+- Registry publication execution (account + tags — human step).
+- Next 2 (remote SSH hosts) and Next 3 (template marketplace) — ROADMAP defers them.
+- All "Later" items, including reference-provider orphans.
+- `snapshot apply` (restore) — operational, not declarative.
