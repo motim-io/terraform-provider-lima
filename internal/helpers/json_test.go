@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseJSONLines(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := parseJSONLinesTests()

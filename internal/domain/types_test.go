@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 const (
@@ -25,6 +26,7 @@ func testDisk() domain.Disk {
 }
 
 func TestDiskInUse(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -66,6 +68,7 @@ func viewLocations(t *testing.T, images []domain.Image, want []string) {
 }
 
 func TestTemplateImageLocations(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	t.Run("empty", func(t *testing.T) {
@@ -94,6 +97,7 @@ func TestTemplateImageLocations(t *testing.T) {
 }
 
 func TestInstanceConfigViewImageLocations(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	t.Run("empty", func(t *testing.T) {

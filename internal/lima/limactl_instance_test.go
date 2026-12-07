@@ -1005,6 +1005,7 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 const testFakeBinaryPerm = 0o755
 
 func TestListInstance_UnmatchedInstances(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()

@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
@@ -187,6 +188,7 @@ func assertImageKernelAndInitrd(t *testing.T, image domain.InstanceImage) {
 }
 
 func TestImagesFromListWithKernelAndInitrd(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	kernelTypes := map[string]attr.Type{
@@ -218,6 +220,7 @@ func TestImagesFromListWithKernelAndInitrd(t *testing.T) {
 }
 
 func TestImagesFromListKernelMissingLocation(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	kernelTypes := map[string]attr.Type{
@@ -258,6 +261,7 @@ func TestImagesFromListKernelMissingLocation(t *testing.T) {
 }
 
 func TestImagesFromListInitrdMissingLocation(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	initrdTypes := map[string]attr.Type{
@@ -298,6 +302,7 @@ func TestImagesFromListInitrdMissingLocation(t *testing.T) {
 }
 
 func TestImagesFromListKernelAndInitrdNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -378,6 +383,7 @@ func assertAdditionalDiskFSArgs(t *testing.T, disk *domain.AdditionalDisk) {
 }
 
 func TestAdditionalDisksFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := additionalDiskType()
@@ -405,6 +411,7 @@ func TestAdditionalDisksFromListValid(t *testing.T) {
 }
 
 func TestAdditionalDisksFromListMissingName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := additionalDiskType()
@@ -423,6 +430,7 @@ func TestAdditionalDisksFromListMissingName(t *testing.T) {
 }
 
 func TestAdditionalDisksFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := additionalDiskType()
@@ -439,6 +447,7 @@ func TestAdditionalDisksFromListNullElement(t *testing.T) {
 }
 
 func TestAdditionalDisksFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	disks, err := limaProvider.AdditionalDisksFromList(types.ListNull(types.ObjectType{AttrTypes: additionalDiskType()}))
@@ -476,6 +485,7 @@ func mountType() map[string]attr.Type {
 }
 
 func TestMountsFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := mountType()
@@ -588,6 +598,7 @@ func assertMountVirtiofs(t *testing.T, mount *domain.MountShape) {
 }
 
 func TestMountsFromListMissingLocation(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := mountType()
@@ -606,6 +617,7 @@ func TestMountsFromListMissingLocation(t *testing.T) {
 }
 
 func TestMountsFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := mountType()
@@ -622,6 +634,7 @@ func TestMountsFromListNullElement(t *testing.T) {
 }
 
 func TestMountsFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	mounts, err := limaProvider.MountsFromList(types.ListNull(types.ObjectType{AttrTypes: mountType()}))
@@ -635,6 +648,7 @@ func TestMountsFromListNullList(t *testing.T) {
 }
 
 func TestMountsFromListNullNestedObjects(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := mountType()
@@ -666,6 +680,7 @@ func TestMountsFromListNullNestedObjects(t *testing.T) {
 }
 
 func TestMountsFromListNonObjectNestedAttribute(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// The attrSshfs attribute is declared as a string but the schema expects a
@@ -713,6 +728,7 @@ func firmwareType() map[string]attr.Type {
 }
 
 func TestFirmwareFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	firmware, err := limaProvider.FirmwareFromObject(types.ObjectNull(firmwareType()))
@@ -726,6 +742,7 @@ func TestFirmwareFromObjectNull(t *testing.T) {
 }
 
 func TestFirmwareFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := firmwareType()
@@ -769,6 +786,7 @@ func TestFirmwareFromObjectValid(t *testing.T) {
 }
 
 func TestFirmwareFromObjectImagesNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := firmwareType()
@@ -791,6 +809,7 @@ func TestFirmwareFromObjectImagesNull(t *testing.T) {
 }
 
 func TestFirmwareFromObjectMissingImageLocation(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := firmwareType()
@@ -814,6 +833,7 @@ func TestFirmwareFromObjectMissingImageLocation(t *testing.T) {
 }
 
 func TestFirmwareFromObjectNullImageElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := firmwareType()
@@ -835,6 +855,7 @@ func TestFirmwareFromObjectNullImageElement(t *testing.T) {
 // ── audio / video ─────────────────────────────────────────────────────────────
 
 func TestAudioFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -850,6 +871,7 @@ func TestAudioFromObjectNull(t *testing.T) {
 }
 
 func TestAudioFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -881,6 +903,7 @@ func TestAudioFromObjectValid(t *testing.T) {
 }
 
 func TestAudioFromObjectEmptyStrings(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -903,6 +926,7 @@ func TestAudioFromObjectEmptyStrings(t *testing.T) {
 }
 
 func TestVideoFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -919,6 +943,7 @@ func TestVideoFromObjectNull(t *testing.T) {
 }
 
 func TestVideoFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	vncTypes := map[string]attr.Type{
@@ -953,6 +978,7 @@ func TestVideoFromObjectValid(t *testing.T) {
 }
 
 func TestVideoFromObjectWithoutVNC(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -996,6 +1022,7 @@ func provisionType() map[string]attr.Type {
 }
 
 func TestProvisionFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := provisionType()
@@ -1108,6 +1135,7 @@ func assertProvisionPermissionsExpressionFormat(t *testing.T, provision *domain.
 }
 
 func TestProvisionFromListFileWithoutURL(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := provisionType()
@@ -1130,6 +1158,7 @@ func TestProvisionFromListFileWithoutURL(t *testing.T) {
 }
 
 func TestProvisionFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := provisionType()
@@ -1146,6 +1175,7 @@ func TestProvisionFromListNullElement(t *testing.T) {
 }
 
 func TestProvisionFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	provisions, err := limaProvider.ProvisionFromList(types.ListNull(types.ObjectType{AttrTypes: provisionType()}))
@@ -1173,6 +1203,7 @@ func containerdType() map[string]attr.Type {
 }
 
 func TestContainerdFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	result, err := limaProvider.ContainerdFromObject(types.ObjectNull(containerdType()))
@@ -1186,6 +1217,7 @@ func TestContainerdFromObjectNull(t *testing.T) {
 }
 
 func TestContainerdFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := containerdType()
@@ -1228,6 +1260,7 @@ func TestContainerdFromObjectValid(t *testing.T) {
 }
 
 func TestContainerdFromObjectInvalidArchive(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := containerdType()
@@ -1266,6 +1299,7 @@ func probeType() map[string]attr.Type {
 }
 
 func TestProbesFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := probeType()
@@ -1317,6 +1351,7 @@ func TestProbesFromListValid(t *testing.T) {
 }
 
 func TestProbesFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := probeType()
@@ -1333,6 +1368,7 @@ func TestProbesFromListNullElement(t *testing.T) {
 }
 
 func TestProbesFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	probes, err := limaProvider.ProbesFromList(types.ListNull(types.ObjectType{AttrTypes: probeType()}))
@@ -1366,6 +1402,7 @@ func portForwardType() map[string]attr.Type {
 }
 
 func TestPortForwardsFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := portForwardType()
@@ -1465,6 +1502,7 @@ func assertForwardFlags(t *testing.T, forward *domain.PortForwardShape) {
 }
 
 func TestPortForwardsFromListInvalidGuestRange(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := portForwardType()
@@ -1483,6 +1521,7 @@ func TestPortForwardsFromListInvalidGuestRange(t *testing.T) {
 }
 
 func TestPortForwardsFromListInvalidHostRange(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := portForwardType()
@@ -1501,6 +1540,7 @@ func TestPortForwardsFromListInvalidHostRange(t *testing.T) {
 }
 
 func TestPortForwardsFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := portForwardType()
@@ -1517,6 +1557,7 @@ func TestPortForwardsFromListNullElement(t *testing.T) {
 }
 
 func TestPortForwardsFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	forwards, err := limaProvider.PortForwardsFromList(types.ListNull(types.ObjectType{AttrTypes: portForwardType()}))
@@ -1541,6 +1582,7 @@ func copyToHostType() map[string]attr.Type {
 }
 
 func TestCopyToHostFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := copyToHostType()
@@ -1579,6 +1621,7 @@ func TestCopyToHostFromListValid(t *testing.T) {
 }
 
 func TestCopyToHostFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := copyToHostType()
@@ -1595,6 +1638,7 @@ func TestCopyToHostFromListNullElement(t *testing.T) {
 }
 
 func TestCopyToHostFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	copies, err := limaProvider.CopyToHostFromList(types.ListNull(types.ObjectType{AttrTypes: copyToHostType()}))
@@ -1621,6 +1665,7 @@ func networkType() map[string]attr.Type {
 }
 
 func TestNetworksFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := networkType()
@@ -1685,6 +1730,7 @@ func assertNetworkMetric(t *testing.T, network *domain.InstanceNetwork) {
 }
 
 func TestNetworksFromListInvalidMetric(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := networkType()
@@ -1704,6 +1750,7 @@ func TestNetworksFromListInvalidMetric(t *testing.T) {
 }
 
 func TestNetworksFromListOverflowMetric(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := networkType()
@@ -1723,6 +1770,7 @@ func TestNetworksFromListOverflowMetric(t *testing.T) {
 }
 
 func TestNetworksFromListMissingName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := networkType()
@@ -1741,6 +1789,7 @@ func TestNetworksFromListMissingName(t *testing.T) {
 }
 
 func TestNetworksFromListNullElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := networkType()
@@ -1757,6 +1806,7 @@ func TestNetworksFromListNullElement(t *testing.T) {
 }
 
 func TestNetworksFromListNullList(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	networks, err := limaProvider.NetworksFromList(types.ListNull(types.ObjectType{AttrTypes: networkType()}))
@@ -1772,6 +1822,7 @@ func TestNetworksFromListNullList(t *testing.T) {
 // ── host_resolver ─────────────────────────────────────────────────────────────
 
 func TestHostResolverFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1787,6 +1838,7 @@ func TestHostResolverFromObjectNull(t *testing.T) {
 }
 
 func TestHostResolverFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1820,6 +1872,7 @@ func TestHostResolverFromObjectValid(t *testing.T) {
 // ── network_opts ──────────────────────────────────────────────────────────────
 
 func TestNetworkOptsFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1833,6 +1886,7 @@ func TestNetworkOptsFromObjectNull(t *testing.T) {
 }
 
 func TestNetworkOptsFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1854,6 +1908,7 @@ func TestNetworkOptsFromObjectValid(t *testing.T) {
 // ── ca_certs ──────────────────────────────────────────────────────────────────
 
 func TestCACertificatesFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1869,6 +1924,7 @@ func TestCACertificatesFromObjectNull(t *testing.T) {
 }
 
 func TestCACertificatesFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1902,6 +1958,7 @@ func TestCACertificatesFromObjectValid(t *testing.T) {
 // ── user ───────────────────────────────────────────────────────────────────────
 
 func TestUserFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1920,6 +1977,7 @@ func TestUserFromObjectNull(t *testing.T) {
 }
 
 func TestUserFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -1998,6 +2056,7 @@ func vmOptsType() map[string]attr.Type {
 }
 
 func TestVMOptsFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	result := limaProvider.VMOptsFromObject(types.ObjectNull(vmOptsType()))
@@ -2007,6 +2066,7 @@ func TestVMOptsFromObjectNull(t *testing.T) {
 }
 
 func TestVMOptsFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := vmOptsType()
@@ -2078,6 +2138,7 @@ func assertVMOptsVZ(t *testing.T, result *domain.VMOptsShape) {
 }
 
 func TestVMOptsFromObjectEmpty(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	result := limaProvider.VMOptsFromObject(obj(t, vmOptsType(), nil))
@@ -2087,6 +2148,7 @@ func TestVMOptsFromObjectEmpty(t *testing.T) {
 }
 
 func TestVMOptsFromObjectQemuOnly(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := vmOptsType()
@@ -2129,6 +2191,7 @@ func osOptsType() map[string]attr.Type {
 }
 
 func TestOsOptsFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	result, err := limaProvider.OsOptsFromObject(types.ObjectNull(osOptsType()))
@@ -2142,6 +2205,7 @@ func TestOsOptsFromObjectNull(t *testing.T) {
 }
 
 func TestOsOptsFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := osOptsType()
@@ -2210,6 +2274,7 @@ func assertOsOptsWindows(t *testing.T, result *domain.OsOptsShape) {
 }
 
 func TestOsOptsFromObjectEmpty(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	result, err := limaProvider.OsOptsFromObject(obj(t, osOptsType(), nil))
@@ -2227,6 +2292,7 @@ func TestOsOptsFromObjectEmpty(t *testing.T) {
 }
 
 func TestOsOptsFromObjectInvalidVirtioWin(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := osOptsType()
@@ -2254,6 +2320,7 @@ func TestOsOptsFromObjectInvalidVirtioWin(t *testing.T) {
 // ── ssh ──────────────────────────────────────────────────────────────────────
 
 func TestSSHFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -2272,6 +2339,7 @@ func TestSSHFromObjectNull(t *testing.T) {
 }
 
 func TestSSHFromObjectValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -2334,6 +2402,7 @@ func assertSSHForwarding(t *testing.T, result *domain.SSHShape) {
 // ── stringMapFromMap edge cases via host_resolver ─────────────────────────────
 
 func TestHostResolverFromObjectEmptyHostsMap(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -2357,6 +2426,7 @@ func TestHostResolverFromObjectEmptyHostsMap(t *testing.T) {
 // ── FileImageSliceFromList edge cases ──────────────────────────────────────────
 
 func TestContainerdFromObjectNullArchives(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := containerdType()
@@ -2374,6 +2444,7 @@ func TestContainerdFromObjectNullArchives(t *testing.T) {
 }
 
 func TestContainerdFromObjectNullArchiveElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := containerdType()
@@ -2397,6 +2468,7 @@ func TestContainerdFromObjectNullArchiveElement(t *testing.T) {
 // ── InstanceConfigFromModel error propagation ──────────────────────────────────
 
 func TestInstanceConfigFromModelWrapsAdditionalDiskError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2420,6 +2492,7 @@ func TestInstanceConfigFromModelWrapsAdditionalDiskError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsMountError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2443,6 +2516,7 @@ func TestInstanceConfigFromModelWrapsMountError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsFirmwareError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2469,6 +2543,7 @@ func TestInstanceConfigFromModelWrapsFirmwareError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsProvisionError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2488,6 +2563,7 @@ func TestInstanceConfigFromModelWrapsProvisionError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsContainerdError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2514,6 +2590,7 @@ func TestInstanceConfigFromModelWrapsContainerdError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsProbesError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2533,6 +2610,7 @@ func TestInstanceConfigFromModelWrapsProbesError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsPortForwardsError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2552,6 +2630,7 @@ func TestInstanceConfigFromModelWrapsPortForwardsError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsCopyToHostError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2571,6 +2650,7 @@ func TestInstanceConfigFromModelWrapsCopyToHostError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsNetworksError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2594,6 +2674,7 @@ func TestInstanceConfigFromModelWrapsNetworksError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWrapsOsOptsError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2623,6 +2704,7 @@ func TestInstanceConfigFromModelWrapsOsOptsError(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelAssignsFirmware(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2649,6 +2731,7 @@ func TestInstanceConfigFromModelAssignsFirmware(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelAssignsContainerd(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2675,6 +2758,7 @@ func TestInstanceConfigFromModelAssignsContainerd(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelAssignsOsOpts(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2743,6 +2827,7 @@ func fullModelFixture() limaProvider.InstanceModel {
 }
 
 func TestInstanceConfigFromModelFullModel(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	cfg, err := limaProvider.InstanceConfigFromModel(fullModelFixture())
@@ -2825,6 +2910,7 @@ func assertFullModelChecksLoop(t *testing.T, checks map[string]bool) {
 }
 
 func TestInstanceConfigFromModelStringMapInvalidElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2847,6 +2933,7 @@ func TestInstanceConfigFromModelStringMapInvalidElement(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelDNSInvalidElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2867,6 +2954,7 @@ func TestInstanceConfigFromModelDNSInvalidElement(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelUnknownProtectedAndAutostart(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -2893,6 +2981,7 @@ func TestInstanceConfigFromModelUnknownProtectedAndAutostart(t *testing.T) {
 // ── missing-key / wrong-type / invalid-element branches of attr getters ──────
 
 func TestUserFromObjectPartialSchemaOmitsUidAndSudo(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare only `name`: uid, passwordless_sudo and every other key are absent.
@@ -2922,6 +3011,7 @@ func TestUserFromObjectPartialSchemaOmitsUidAndSudo(t *testing.T) {
 }
 
 func TestUserFromObjectWrongTypeUID(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare `uid` as StringType: the decoder must treat it as not set.
@@ -2943,6 +3033,7 @@ func TestUserFromObjectWrongTypeUID(t *testing.T) {
 }
 
 func TestSSHFromObjectPartialSchemaOmitsLocalPort(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare only forward_agent: local_port is absent.
@@ -2968,6 +3059,7 @@ func TestSSHFromObjectPartialSchemaOmitsLocalPort(t *testing.T) {
 }
 
 func TestPortForwardsFromListPartialSchemaOmitsRanges(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare only proto: guest_port_range/host_port_range are absent.
@@ -2998,6 +3090,7 @@ func TestPortForwardsFromListPartialSchemaOmitsRanges(t *testing.T) {
 }
 
 func TestPortForwardsFromListNullIntElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// A null Int64 element makes the whole range drop out.
@@ -3026,6 +3119,7 @@ func TestPortForwardsFromListNullIntElement(t *testing.T) {
 }
 
 func TestHostResolverFromObjectPartialSchemaOmitsHosts(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare only enabled: hosts and ipv6 are absent.
@@ -3051,6 +3145,7 @@ func TestHostResolverFromObjectPartialSchemaOmitsHosts(t *testing.T) {
 }
 
 func TestCACertificatesFromObjectPartialSchemaOmitsFilesAndCerts(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare only remove_defaults: files and certs are absent.
@@ -3076,6 +3171,7 @@ func TestCACertificatesFromObjectPartialSchemaOmitsFilesAndCerts(t *testing.T) {
 }
 
 func TestCACertificatesFromObjectNonListFiles(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Declare `files` as StringType: the decoder must drop the list.
@@ -3099,6 +3195,7 @@ func TestCACertificatesFromObjectNonListFiles(t *testing.T) {
 }
 
 func TestCACertificatesFromObjectNullListFiles(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	attrTypes := map[string]attr.Type{
@@ -3120,6 +3217,7 @@ func TestCACertificatesFromObjectNullListFiles(t *testing.T) {
 }
 
 func TestCACertificatesFromObjectNullStringElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// A null String element makes the whole list drop out.

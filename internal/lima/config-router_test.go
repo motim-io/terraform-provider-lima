@@ -20,6 +20,7 @@ func defaultRouterOptions() lima.ConfigRouterOptions {
 }
 
 func TestNewConfigRouter_YAMLLoadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: nil, Controller: &mockTemplateClient{}, Indent: 2})
@@ -33,6 +34,7 @@ func TestNewConfigRouter_YAMLLoadError(t *testing.T) {
 }
 
 func TestNewConfigRouter_ControllerLoadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	_, err := lima.NewConfigRouter(lima.ConfigRouterOptions{
@@ -2042,6 +2044,7 @@ func equalSlices(actual, expected []any) bool {
 // ── ParseSizeToGiB ──────────────────────────────────────────────────────────
 
 func TestParseSizeToGiB(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := parseSizeToGiBTests()
@@ -2081,6 +2084,7 @@ func parseSizeToGiBTests() []struct {
 }
 
 func TestParseSizeToGiB_precisionRejection(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -2108,6 +2112,7 @@ func TestParseSizeToGiB_precisionRejection(t *testing.T) {
 // ── HasImages ──────────────────────────────────────────────────────────────
 
 func TestHasImages(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := hasImagesTests()
@@ -2176,6 +2181,7 @@ func hasImagesTests() []struct {
 // ── ApplyOverrides Containerd ─────────────────────────────────────────────
 
 func TestApplyOverrides_Containerd(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
@@ -2264,6 +2270,7 @@ func checkContainerdBool(t *testing.T, containerd map[string]any, key string, wa
 // ── ParseSizeToGiB — case-insensitive fallback path ────────────────────────
 
 func TestParseSizeToGiB_caseInsensitive(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// helpers.ParseSize is case-sensitive (only "GiB", "MiB", "KiB" uppercase).
@@ -2323,5 +2330,204 @@ func TestToTypedTree_ListInput(t *testing.T) {
 
 	if len(tree) != 0 {
 		t.Errorf("ToTypedTree() len = %d, want 0", len(tree))
+	}
+}
+
+// ── mockTemplateClientFullImage ───────────────────────────────────────
+
+// mockTemplateClientFullImage returns images with every optional field set,
+// plus one image with an empty location to exercise the skip branch.
+type mockTemplateClientFullImage struct{}
+
+func (m *mockTemplateClientFullImage) ResolveTemplate(_ context.Context, _ string) (lima.Template, error) {
+	return lima.Template{
+		Images: []lima.TemplateImage{
+			{
+				Location:    testUbuntuImage,
+				Arch:        testArchX86_64,
+				Digest:      lima.TestSha256ABC,
+				Variant:     "lts",
+				ArchVariant: "v8",
+			},
+			{Location: "", Arch: testArchX86_64, Digest: "", Variant: "", ArchVariant: ""},
+		},
+	}, nil
+}
+
+// ── resolveLimaTemplate ──────────────────────────────────────────────
+
+// TestResolveLimaTemplate_FullImageFields verifies resolved template images
+// carry location, arch, digest, variant and archVariant, and that images
+// with an empty location are skipped.
+func TestResolveLimaTemplate_FullImageFields(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClientFullImage{},
+	})
+	cfg := makeTestConfig()
+	cfg.Template = testTemplateName
+
+	doc, err := router.ResolveBase(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("ResolveBase() error = %v", err)
+	}
+
+	images, ok := doc[lima.TestImagesKey].([]any)
+	if !ok {
+		t.Fatalf("ResolveBase() images type = %T, want []any", doc[lima.TestImagesKey])
+	}
+
+	if len(images) != 1 {
+		t.Fatalf("ResolveBase() images = %d, want 1 (empty location skipped)", len(images))
+	}
+
+	entry, entryOK := images[0].(map[string]any)
+	if !entryOK {
+		t.Fatalf("ResolveBase() image type = %T, want map[string]any", images[0])
+	}
+
+	if entry[lima.TestLocationKey] != testUbuntuImage {
+		t.Errorf("image location = %v, want %q", entry[lima.TestLocationKey], testUbuntuImage)
+	}
+
+	if entry["variant"] != "lts" {
+		t.Errorf("image variant = %v, want %q", entry["variant"], "lts")
+	}
+
+	if entry["archVariant"] != "v8" {
+		t.Errorf("image archVariant = %v, want %q", entry["archVariant"], "v8")
+	}
+}
+
+// TestResolveLimaTemplate_ClientErrorWrapped verifies a client resolution
+// failure is wrapped with the template reference and stays errors.Is-matchable.
+func TestResolveLimaTemplate_ClientErrorWrapped(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: &mockTemplateClientError{},
+	})
+	cfg := makeTestConfig()
+	cfg.Template = testTemplateName
+
+	_, err := router.ResolveBase(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("ResolveBase() expected error for failing client")
+	}
+
+	if !strings.Contains(err.Error(), testTemplateName) {
+		t.Errorf("ResolveBase() error = %v, want template ref %q", err, testTemplateName)
+	}
+
+	if !errors.Is(err, errMockTemplateResolution) {
+		t.Errorf("ResolveBase() error = %v, want wrapped %v", err, errMockTemplateResolution)
+	}
+}
+
+// TestResolveLimaTemplate_ControllerSuccess resolves a Lima template through
+// the real Controller backed by a fake limactl.
+func TestResolveLimaTemplate_ControllerSuccess(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	tplYAML := "images:\n  - location: ubuntu.img\n    arch: arm64\n    digest: sha256:abc\n"
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"template copy --fill template:default -": tplYAML,
+	})
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: ctrl,
+	})
+	cfg := makeTestConfig()
+	cfg.Template = testTemplateName
+
+	doc, err := router.ResolveBase(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("ResolveBase() error = %v", err)
+	}
+
+	images, ok := doc[lima.TestImagesKey].([]any)
+	if !ok {
+		t.Fatalf("ResolveBase() images type = %T, want []any", doc[lima.TestImagesKey])
+	}
+
+	if len(images) != 1 {
+		t.Fatalf("ResolveBase() images = %d, want 1", len(images))
+	}
+
+	entry, entryOK := images[0].(map[string]any)
+	if !entryOK {
+		t.Fatalf("ResolveBase() image type = %T, want map[string]any", images[0])
+	}
+
+	if entry[lima.TestLocationKey] != "ubuntu.img" {
+		t.Errorf("image location = %v, want %q", entry[lima.TestLocationKey], "ubuntu.img")
+	}
+}
+
+// TestResolveLimaTemplate_ControllerError verifies a failing template
+// resolution is reported with the template reference.
+func TestResolveLimaTemplate_ControllerError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: ctrl,
+	})
+	cfg := makeTestConfig()
+	cfg.Template = testTemplateName
+
+	_, err := router.ResolveBase(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("ResolveBase() expected error for failing template resolution")
+	}
+
+	if !strings.Contains(err.Error(), testTemplateName) {
+		t.Errorf("ResolveBase() error = %v, want template ref %q", err, testTemplateName)
+	}
+}
+
+// TestResolveLimaTemplate_ControllerYAMLError verifies invalid template YAML
+// returned by the CLI is reported as a parse error.
+func TestResolveLimaTemplate_ControllerYAMLError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		"template copy --fill template:default -": "images: [unclosed",
+	})
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		YAML:       &abi.GoYAML{},
+		Indent:     2,
+		Controller: ctrl,
+	})
+	cfg := makeTestConfig()
+	cfg.Template = testTemplateName
+
+	_, err := router.ResolveBase(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("ResolveBase() expected error for invalid template YAML")
+	}
+
+	if !strings.Contains(err.Error(), "parse resolved template") {
+		t.Errorf("ResolveBase() error = %v, want 'parse resolved template'", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 var errOriginal = errors.New("original")
 
 func TestWrap(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {

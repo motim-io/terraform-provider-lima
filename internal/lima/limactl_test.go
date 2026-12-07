@@ -1988,8 +1988,8 @@ func TestCommandError_Details_Empty(t *testing.T) {
 	}
 }
 func TestRunWithStdin(t *testing.T) {
-	t.Parallel()
 	helpers.SkipTestUnit(t)
+	t.Parallel()
 
 	client := lima.Controller{
 		Path:          "echo",
@@ -2010,6 +2010,7 @@ func TestRunWithStdin(t *testing.T) {
 }
 
 func TestRunWithStdin_Error(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	client := lima.Controller{
@@ -2029,6 +2030,7 @@ func TestRunWithStdin_Error(t *testing.T) {
 }
 
 func TestRunWithStdin_StdinContent(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	client := lima.Controller{
@@ -2054,6 +2056,7 @@ func TestRunWithStdin_StdinContent(t *testing.T) {
 }
 
 func TestRunWithStdin_WithHome(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -2079,6 +2082,7 @@ func TestRunWithStdin_WithHome(t *testing.T) {
 }
 
 func TestRunWithStdin_NonExistentBinary(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	client := lima.Controller{
@@ -2102,6 +2106,7 @@ func TestRunWithStdin_NonExistentBinary(t *testing.T) {
 }
 
 func TestRunWithStdin_AbsolutePathNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	client := lima.Controller{
@@ -2137,5 +2142,129 @@ func newTestController(t *testing.T, tmpDir, fakeLimactl string) lima.Controller
 		MinVersion:    testParsedMinVersion(),
 		MaxVersion:    testParsedMinVersion(),
 		VersionParser: testVersionFactory(),
+	}
+}
+
+// ── ResolveSymlink ───────────────────────────────────────────────────────────
+
+// TestResolveSymlink_AbsoluteTarget verifies resolveSymlink returns the
+// absolute target of a symlink unchanged.
+func TestResolveSymlink_AbsoluteTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	target := filepath.Join(tmpDir, "target")
+	symlink := filepath.Join(tmpDir, "link")
+
+	symErr := os.Symlink(target, symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	resolved, err := lima.ResolveSymlinkFunc(symlink)
+	if err != nil {
+		t.Fatalf("ResolveSymlink() error = %v", err)
+	}
+
+	if resolved != target {
+		t.Errorf("ResolveSymlink() = %q, want %q", resolved, target)
+	}
+}
+
+// TestResolveSymlink_RelativeTargetNested verifies resolveSymlink joins a
+// relative target with the symlink's directory and cleans the result.
+func TestResolveSymlink_RelativeTargetNested(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	targetDir := filepath.Join(tmpDir, "target-dir")
+	linkDir := filepath.Join(tmpDir, "link-dir")
+
+	for _, dir := range []string{targetDir, linkDir} {
+		mkdirErr := os.MkdirAll(dir, 0o750)
+		if mkdirErr != nil {
+			t.Fatalf("failed to create directory %q: %v", dir, mkdirErr)
+		}
+	}
+
+	target := filepath.Join(targetDir, "target")
+
+	writeErr := os.WriteFile(target, []byte(testVMName), 0o600)
+	if writeErr != nil {
+		t.Fatalf("failed to create target file: %v", writeErr)
+	}
+
+	symlink := filepath.Join(linkDir, "link")
+
+	symErr := os.Symlink("../target-dir/target", symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create relative symlink: %v", symErr)
+	}
+
+	resolved, err := lima.ResolveSymlinkFunc(symlink)
+	if err != nil {
+		t.Fatalf("ResolveSymlink() error = %v", err)
+	}
+
+	if resolved != target {
+		t.Errorf("ResolveSymlink() = %q, want %q", resolved, target)
+	}
+}
+
+// ── VerifyBinarySafe ─────────────────────────────────────────────────────────
+
+// TestVerifyBinarySafe_Directory verifies a directory is rejected: only
+// regular files are safe to execute.
+func TestVerifyBinarySafe_Directory(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	resolved, err := lima.VerifyBinarySafeFunc(dir)
+	if err == nil {
+		t.Fatal("VerifyBinarySafe() expected error for directory, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary", err)
+	}
+
+	if resolved != dir {
+		t.Errorf("VerifyBinarySafe() resolved path = %q, want %q", resolved, dir)
+	}
+}
+
+// TestVerifyBinarySafe_SymlinkToDirectory verifies a symlink pointing at a
+// directory is resolved and then rejected as non-regular.
+func TestVerifyBinarySafe_SymlinkToDirectory(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	targetDir := t.TempDir()
+	linkDir := t.TempDir()
+
+	symlink := filepath.Join(linkDir, "dir-link")
+
+	symErr := os.Symlink(targetDir, symlink)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	resolved, err := lima.VerifyBinarySafeFunc(symlink)
+	if err == nil {
+		t.Fatal("VerifyBinarySafe() expected error for symlink to directory, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("VerifyBinarySafe() error = %v, want ErrWorldWritableBinary", err)
+	}
+
+	if resolved != targetDir {
+		t.Errorf("VerifyBinarySafe() resolved path = %q, want %q", resolved, targetDir)
 	}
 }

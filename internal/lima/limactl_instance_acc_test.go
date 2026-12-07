@@ -512,3 +512,46 @@ func assertInstanceProtected(t *testing.T, svc *lima.Service, name string) {
 		t.Errorf("DeleteInstance error should be InstanceProtected, got: %v", err)
 	}
 }
+
+// ── Guest Command Execution Scenario ────────────────────────────────────────
+
+// TestAccInstanceExecInInstance starts an instance and runs commands inside
+// the guest via ExecInInstance. It verifies that successful commands exit 0,
+// failing commands propagate the guest exit status, and a stopped instance
+// rejects guest commands.
+func TestAccInstanceExecInInstance(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	t.Parallel()
+
+	suffix := randomSuffix()
+	svc := accService(t)
+	instanceName := "tf-lima-instance-" + suffix
+
+	createStopDisabledInstance(t, svc, instanceName)
+
+	// Register cleanup immediately — a failure after creation still deletes.
+	registerInstanceCleanup(t, svc, &instanceName)
+
+	// The guest shell requires the instance to be running.
+	requireInstanceRunning(t, svc, instanceName)
+
+	// A successful guest command must not error.
+	err := svc.ExecInInstance(t.Context(), instanceName, "echo hello")
+	if err != nil {
+		t.Fatalf("ExecInInstance(%s, echo hello) error = %v", instanceName, err)
+	}
+
+	// A failing guest command must surface the guest exit status.
+	err = svc.ExecInInstance(t.Context(), instanceName, "exit 1")
+	if err == nil {
+		t.Error("ExecInInstance(exit 1) expected error, got nil")
+	}
+
+	// A stopped instance rejects guest commands (limactl shell --tty=false).
+	requireStopInstance(t, svc, instanceName)
+
+	err = svc.ExecInInstance(t.Context(), instanceName, "echo hello")
+	if err == nil {
+		t.Error("ExecInInstance on stopped instance expected error, got nil")
+	}
+}

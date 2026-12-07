@@ -53,6 +53,25 @@ func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
 	}
 }
 
+// newFakeLimactlWithExit creates a fake limactl binary with per-command exit
+// codes and returns a configured Controller. Unmatched commands exit 0.
+func newFakeLimactlWithExit(t *testing.T, tmpDir string, commands map[string]helpers.ExitCommand) *lima.Controller {
+	t.Helper()
+
+	path := helpers.CreateFakeCommandWithExit(t, tmpDir, testLimactlBinary, commands, 0)
+
+	return &lima.Controller{
+		Path:          path,
+		Home:          tmpDir,
+		Environment:   nil,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: testVersionFactory(),
+	}
+}
+
 // newTestService creates a Service with a Controller and nil KeyedLock/ConfigRouter.
 func newTestService(t *testing.T, ctrl *lima.Controller) *lima.Service {
 	t.Helper()
@@ -1840,6 +1859,7 @@ func TestServiceDeleteNetworkKeepPolling(t *testing.T) {
 	}
 }
 func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -1874,6 +1894,7 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 }
 
 func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -1910,6 +1931,7 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 // ── waitForDiskAbsence/Presence — multi-poll stateful tests ───────────────
 
 func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -1954,6 +1976,7 @@ func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 }
 
 func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -1999,6 +2022,7 @@ func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 // ── waitForDiskAbsence — list error ≠ ErrDiskNotFound ─────────────────────
 
 func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -2036,6 +2060,7 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 }
 
 func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -2069,6 +2094,7 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 // ── Service CreateInstance/CloneInstance — ConfigRouter Resolve failure ────
 
 func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -2116,6 +2142,7 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 }
 
 func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -2159,5 +2186,184 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "resolve clone config") {
 		t.Errorf("CloneInstance() error = %v, want error containing 'resolve clone config'", err)
+	}
+}
+
+// ── applyCreateControls ──────────────────────────────────────────────────────
+
+// TestApplyCreateControls_NilConfig verifies applyCreateControls is a no-op
+// for a nil config: no protect or autostart side effect is applied.
+func TestApplyCreateControls_NilConfig(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	// Every CLI call fails, so a nil error proves no side effect ran.
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+	svc := newTestService(t, ctrl)
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, nil)
+	if err != nil {
+		t.Errorf("applyCreateControls() error = %v, want nil", err)
+	}
+}
+
+// TestApplyCreateControls_Protected verifies Protected=true applies
+// protection and skips the autostart side effect.
+func TestApplyCreateControls_Protected(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	// The autostart command fails, so a nil error proves it was not called.
+	ctrl := newFakeLimactlWithExit(t, tmpDir, map[string]helpers.ExitCommand{
+		testProtectCmdKey:   {Output: testProtectOutput, ExitCode: 0},
+		testAutostartCmdKey: {Output: "", ExitCode: 1},
+	})
+
+	svc := newTestService(t, ctrl)
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Protected = true
+	})
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, cfg)
+	if err != nil {
+		t.Errorf("applyCreateControls() error = %v, want nil", err)
+	}
+}
+
+// TestApplyCreateControls_Autostart verifies Autostart=true applies
+// autostart and skips the protection side effect.
+func TestApplyCreateControls_Autostart(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	// The protect command fails, so a nil error proves it was not called.
+	ctrl := newFakeLimactlWithExit(t, tmpDir, map[string]helpers.ExitCommand{
+		testProtectCmdKey:   {Output: "", ExitCode: 1},
+		testAutostartCmdKey: {Output: "", ExitCode: 0},
+	})
+
+	svc := newTestService(t, ctrl)
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Autostart = true
+	})
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, cfg)
+	if err != nil {
+		t.Errorf("applyCreateControls() error = %v, want nil", err)
+	}
+}
+
+// TestApplyCreateControls_Both verifies Protected and Autostart together
+// apply both side effects.
+func TestApplyCreateControls_Both(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactlWithExit(t, tmpDir, map[string]helpers.ExitCommand{
+		testProtectCmdKey:   {Output: testProtectOutput, ExitCode: 0},
+		testAutostartCmdKey: {Output: "", ExitCode: 0},
+	})
+
+	svc := newTestService(t, ctrl)
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Protected = true
+		cfg.Autostart = true
+	})
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, cfg)
+	if err != nil {
+		t.Errorf("applyCreateControls() error = %v, want nil", err)
+	}
+}
+
+// TestApplyCreateControls_NoControls verifies neither side effect runs when
+// both flags are false.
+func TestApplyCreateControls_NoControls(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	// Both side-effect commands fail, so a nil error proves neither ran.
+	ctrl := newFakeLimactlWithExit(t, tmpDir, map[string]helpers.ExitCommand{
+		testProtectCmdKey:   {Output: "", ExitCode: 1},
+		testAutostartCmdKey: {Output: "", ExitCode: 1},
+	})
+
+	svc := newTestService(t, ctrl)
+	cfg := newTestInstanceConfig(nil)
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, cfg)
+	if err != nil {
+		t.Errorf("applyCreateControls() error = %v, want nil", err)
+	}
+}
+
+// TestApplyCreateControls_ProtectError verifies a failing protect call is
+// wrapped and short-circuits the autostart side effect.
+func TestApplyCreateControls_ProtectError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactlWithExit(t, tmpDir, map[string]helpers.ExitCommand{
+		testProtectCmdKey: {Output: "", ExitCode: 1},
+	})
+
+	svc := newTestService(t, ctrl)
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Protected = true
+		cfg.Autostart = true
+	})
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, cfg)
+	if err == nil {
+		t.Fatal("applyCreateControls() expected error, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "enable protection") {
+		t.Errorf("applyCreateControls() error = %v, want 'enable protection'", err)
+	}
+
+	if strings.Contains(err.Error(), "enable autostart") {
+		t.Errorf("applyCreateControls() error = %v, want no autostart attempt", err)
+	}
+}
+
+// TestApplyCreateControls_AutostartError verifies a failing autostart call is
+// wrapped after protection succeeds.
+func TestApplyCreateControls_AutostartError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactlWithExit(t, tmpDir, map[string]helpers.ExitCommand{
+		testProtectCmdKey:   {Output: testProtectOutput, ExitCode: 0},
+		testAutostartCmdKey: {Output: "", ExitCode: 1},
+	})
+
+	svc := newTestService(t, ctrl)
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.Protected = true
+		cfg.Autostart = true
+	})
+
+	err := lima.ApplyCreateControlsFunc(t.Context(), svc, testVMName, cfg)
+	if err == nil {
+		t.Fatal("applyCreateControls() expected error, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "enable autostart") {
+		t.Errorf("applyCreateControls() error = %v, want 'enable autostart'", err)
 	}
 }

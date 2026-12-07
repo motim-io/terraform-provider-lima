@@ -27,6 +27,7 @@ func instanceAttrs(overrides map[string]any) map[string]any {
 }
 
 func TestInstanceMetadata(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -41,6 +42,7 @@ func TestInstanceMetadata(t *testing.T) {
 }
 
 func TestInstanceSchema(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -61,6 +63,7 @@ func TestInstanceSchema(t *testing.T) {
 }
 
 func TestInstanceConfigure(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -73,6 +76,7 @@ func TestInstanceConfigure(t *testing.T) {
 }
 
 func TestInstanceCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -114,6 +118,7 @@ func TestInstanceCreate(t *testing.T) {
 }
 
 func TestInstanceCreateWithImages(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -162,6 +167,7 @@ func TestInstanceCreateWithImages(t *testing.T) {
 }
 
 func TestInstanceCreateMissingName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -184,6 +190,7 @@ func TestInstanceCreateMissingName(t *testing.T) {
 }
 
 func TestInstanceCreateWhitespaceName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -206,6 +213,7 @@ func TestInstanceCreateWhitespaceName(t *testing.T) {
 }
 
 func TestInstanceCreateMissingSource(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -225,6 +233,7 @@ func TestInstanceCreateMissingSource(t *testing.T) {
 }
 
 func TestInstanceCreateTemplateImagesConflict(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -294,6 +303,7 @@ func TestInstanceCreateCloneFromConflict(t *testing.T) {
 }
 
 func TestInstanceCreateServiceError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -310,6 +320,7 @@ func TestInstanceCreateServiceError(t *testing.T) {
 }
 
 func TestInstanceCreateNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -324,6 +335,7 @@ func TestInstanceCreateNoService(t *testing.T) {
 }
 
 func TestInstanceRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -371,6 +383,7 @@ func TestInstanceRead(t *testing.T) {
 }
 
 func TestInstanceReadSSHAndMessage(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -406,6 +419,7 @@ func TestInstanceReadSSHAndMessage(t *testing.T) {
 }
 
 func TestInstanceReadNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -423,6 +437,7 @@ func TestInstanceReadNotFound(t *testing.T) {
 }
 
 func TestInstanceReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -441,6 +456,7 @@ func TestInstanceReadError(t *testing.T) {
 }
 
 func TestInstanceDelete(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -461,6 +477,7 @@ func TestInstanceDelete(t *testing.T) {
 }
 
 func TestInstanceDeleteNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -476,6 +493,7 @@ func TestInstanceDeleteNotFound(t *testing.T) {
 }
 
 func TestInstanceDeleteError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -492,6 +510,7 @@ func TestInstanceDeleteError(t *testing.T) {
 }
 
 func TestInstanceDeleteNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -506,6 +525,7 @@ func TestInstanceDeleteNoService(t *testing.T) {
 }
 
 func TestInstanceImportState(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -525,6 +545,7 @@ func TestInstanceImportState(t *testing.T) {
 }
 
 func TestInstanceUpdate(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -550,6 +571,7 @@ func TestInstanceUpdate(t *testing.T) {
 }
 
 func TestInstanceUpdateNoEdit(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -579,6 +601,7 @@ func TestInstanceUpdateNoEdit(t *testing.T) {
 }
 
 func TestInstanceUpdateProtection(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -609,6 +632,7 @@ func TestInstanceUpdateProtection(t *testing.T) {
 }
 
 func TestInstanceUpdateProtectionError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -631,6 +655,7 @@ func TestInstanceUpdateProtectionError(t *testing.T) {
 }
 
 func TestInstanceUpdateUnprotect(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -653,16 +678,38 @@ func TestInstanceUpdateUnprotect(t *testing.T) {
 	}
 }
 
-func TestInstanceUpdateAutostart(t *testing.T) {
+func TestInstanceUpdateUnprotectError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.unprotectErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrProtected: false})
+	stateAttrs := instanceAttrs(map[string]any{attrProtected: true})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected unprotect error diagnostic, got none")
+	}
+}
+
+// assertAutostartUpdate is a helper that tests autostart enable/disable updates.
+func assertAutostartUpdate(t *testing.T, autostart bool, expectedMethod string) {
+	t.Helper()
 
 	svc := newFakeInstanceService()
 	svc.instances[instanceName] = baseInstance()
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
-	planAttrs := instanceAttrs(map[string]any{attrAutostart: true})
-	stateAttrs := instanceAttrs(map[string]any{attrAutostart: false})
+	planAttrs := instanceAttrs(map[string]any{attrAutostart: autostart})
+	stateAttrs := instanceAttrs(map[string]any{attrAutostart: !autostart})
 
 	resp := updateResponse(t, res)
 	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
@@ -671,20 +718,20 @@ func TestInstanceUpdateAutostart(t *testing.T) {
 		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
 
-	var found bool
-
-	for _, call := range svc.calls {
-		if call == "EnableAutostart" {
-			found = true
-		}
-	}
-
-	if !found {
-		t.Error("EnableAutostart should have been called")
+	if !slices.Contains(svc.calls, expectedMethod) {
+		t.Errorf("%s should have been called", expectedMethod)
 	}
 }
 
+func TestInstanceUpdateAutostart(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	assertAutostartUpdate(t, true, "EnableAutostart")
+}
+
 func TestInstanceUpdateAutostartError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -705,37 +752,14 @@ func TestInstanceUpdateAutostartError(t *testing.T) {
 }
 
 func TestInstanceUpdateAutostartDisable(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	svc := newFakeInstanceService()
-	svc.instances[instanceName] = baseInstance()
-	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
-	configureResource(t, res, newInstanceClient(svc))
-
-	planAttrs := instanceAttrs(map[string]any{attrAutostart: false})
-	stateAttrs := instanceAttrs(map[string]any{attrAutostart: true})
-
-	resp := updateResponse(t, res)
-	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
-
-	for _, diag := range resp.Diagnostics {
-		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
-	}
-
-	var found bool
-
-	for _, call := range svc.calls {
-		if call == "DisableAutostart" {
-			found = true
-		}
-	}
-
-	if !found {
-		t.Error("DisableAutostart should have been called")
-	}
+	assertAutostartUpdate(t, false, "DisableAutostart")
 }
 
 func TestInstanceUpdateAutostartDisableError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -756,6 +780,7 @@ func TestInstanceUpdateAutostartDisableError(t *testing.T) {
 }
 
 func TestInstanceUpdateEditError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -776,6 +801,7 @@ func TestInstanceUpdateEditError(t *testing.T) {
 }
 
 func TestInstanceUpdateNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -793,6 +819,7 @@ func TestInstanceUpdateNoService(t *testing.T) {
 }
 
 func TestInstanceCreateAfterCreateRefreshFailure(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -814,6 +841,7 @@ func TestInstanceCreateAfterCreateRefreshFailure(t *testing.T) {
 }
 
 func TestInstanceCreatePlanDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -833,6 +861,7 @@ func TestInstanceCreatePlanDecodeError(t *testing.T) {
 }
 
 func TestInstanceReadNilService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -847,6 +876,7 @@ func TestInstanceReadNilService(t *testing.T) {
 }
 
 func TestInstanceReadStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -863,6 +893,7 @@ func TestInstanceReadStateDecodeError(t *testing.T) {
 }
 
 func TestInstanceUpdatePlanDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -880,6 +911,7 @@ func TestInstanceUpdatePlanDecodeError(t *testing.T) {
 }
 
 func TestInstanceUpdateStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -900,6 +932,7 @@ func TestInstanceUpdateStateDecodeError(t *testing.T) {
 }
 
 func TestInstanceDeleteStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -912,4 +945,221 @@ func TestInstanceDeleteStateDecodeError(t *testing.T) {
 	if !resp.Diagnostics.HasError() {
 		t.Error("Delete() expected diagnostic for undecodable state, got none")
 	}
+}
+
+// ── lifecycle command ────────────────────────────────────────────────────────
+
+// lifecycleAttrs builds attribute overrides for a lifecycle_command block.
+// A nil value leaves the corresponding field null in the plan.
+func lifecycleAttrs(onCreate, onUpdate any) map[string]any {
+	return map[string]any{
+		"lifecycle_command": map[string]any{
+			attrOnCreate: onCreate,
+			attrOnUpdate: onUpdate,
+		},
+	}
+}
+
+// assertLifecycleExec asserts whether ExecInInstance ran for the lifecycle command.
+func assertLifecycleExec(t *testing.T, svc *fakeInstanceService, want bool) {
+	t.Helper()
+
+	got := slices.Contains(svc.calls, "ExecInInstance")
+	if got != want {
+		t.Errorf("ExecInInstance called = %v, want %v", got, want)
+	}
+}
+
+func TestInstanceCreateLifecycleOnCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(lifecycleAttrs("echo created", "echo updated"))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	assertLifecycleExec(t, svc, true)
+}
+
+func TestInstanceCreateLifecycleExecError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.execErr = errFakeOp
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(lifecycleAttrs("echo created", nil))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("Create() should warn, not fail, on lifecycle exec error: %v", resp.Diagnostics)
+	}
+
+	warned := false
+
+	for _, diag := range resp.Diagnostics {
+		if diag.Summary() == "Lifecycle Command Failed" {
+			warned = true
+		}
+	}
+
+	if !warned {
+		t.Error("Create() expected a Lifecycle Command Failed warning, got none")
+	}
+}
+
+func TestInstanceCreateLifecycleNil(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	assertLifecycleExec(t, svc, false)
+}
+
+func TestInstanceCreateLifecycleEmptyOnCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(lifecycleAttrs(nil, "echo updated"))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	assertLifecycleExec(t, svc, false)
+}
+
+func TestInstanceUpdateLifecycleOnUpdate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	maps.Copy(planAttrs, lifecycleAttrs(nil, "echo updated"))
+
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	assertLifecycleExec(t, svc, true)
+}
+
+func TestInstanceUpdateLifecycleExecError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.execErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	maps.Copy(planAttrs, lifecycleAttrs(nil, "echo updated"))
+
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("Update() should warn, not fail, on lifecycle exec error: %v", resp.Diagnostics)
+	}
+
+	warned := false
+
+	for _, diag := range resp.Diagnostics {
+		if diag.Summary() == "Lifecycle Command Failed" {
+			warned = true
+		}
+	}
+
+	if !warned {
+		t.Error("Update() expected a Lifecycle Command Failed warning, got none")
+	}
+}
+
+func TestInstanceUpdateLifecycleNil(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	assertLifecycleExec(t, svc, false)
+}
+
+func TestInstanceUpdateLifecycleEmptyOnUpdate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	maps.Copy(planAttrs, lifecycleAttrs("echo created", nil))
+
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	assertLifecycleExec(t, svc, false)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
@@ -24,6 +25,7 @@ func networkAttrs(overrides map[string]any) map[string]any {
 }
 
 func TestNetworkMetadata(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -38,6 +40,7 @@ func TestNetworkMetadata(t *testing.T) {
 }
 
 func TestNetworkSchema(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -54,6 +57,7 @@ func TestNetworkSchema(t *testing.T) {
 }
 
 func TestNetworkCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -93,6 +97,7 @@ func TestNetworkCreate(t *testing.T) {
 }
 
 func TestNetworkCreateMissingName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -115,6 +120,7 @@ func TestNetworkCreateMissingName(t *testing.T) {
 }
 
 func TestNetworkCreateServiceError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -131,6 +137,7 @@ func TestNetworkCreateServiceError(t *testing.T) {
 }
 
 func TestNetworkCreateNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -145,6 +152,7 @@ func TestNetworkCreateNoService(t *testing.T) {
 }
 
 func TestNetworkRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -188,6 +196,7 @@ func TestNetworkRead(t *testing.T) {
 }
 
 func TestNetworkReadNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -203,6 +212,7 @@ func TestNetworkReadNotFound(t *testing.T) {
 }
 
 func TestNetworkReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -219,6 +229,7 @@ func TestNetworkReadError(t *testing.T) {
 }
 
 func TestNetworkUpdate(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -247,6 +258,7 @@ func TestNetworkUpdate(t *testing.T) {
 }
 
 func TestNetworkUpdateNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -261,6 +273,7 @@ func TestNetworkUpdateNoService(t *testing.T) {
 }
 
 func TestNetworkDelete(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -281,6 +294,7 @@ func TestNetworkDelete(t *testing.T) {
 }
 
 func TestNetworkDeleteNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -296,6 +310,7 @@ func TestNetworkDeleteNotFound(t *testing.T) {
 }
 
 func TestNetworkDeleteError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -312,6 +327,7 @@ func TestNetworkDeleteError(t *testing.T) {
 }
 
 func TestNetworkDeleteNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -326,6 +342,7 @@ func TestNetworkDeleteNoService(t *testing.T) {
 }
 
 func TestNetworkImportState(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -345,6 +362,7 @@ func TestNetworkImportState(t *testing.T) {
 }
 
 func TestNetworkCreatePlanDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -364,6 +382,7 @@ func TestNetworkCreatePlanDecodeError(t *testing.T) {
 }
 
 func TestNetworkCreateWithInterface(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -388,6 +407,7 @@ func TestNetworkCreateWithInterface(t *testing.T) {
 }
 
 func TestNetworkCreateRefreshFailure(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -409,6 +429,7 @@ func TestNetworkCreateRefreshFailure(t *testing.T) {
 }
 
 func TestNetworkReadNilService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -423,6 +444,7 @@ func TestNetworkReadNilService(t *testing.T) {
 }
 
 func TestNetworkReadStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -439,6 +461,7 @@ func TestNetworkReadStateDecodeError(t *testing.T) {
 }
 
 func TestNetworkUpdatePlanDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -454,6 +477,7 @@ func TestNetworkUpdatePlanDecodeError(t *testing.T) {
 }
 
 func TestNetworkDeleteStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()

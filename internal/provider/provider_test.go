@@ -8,12 +8,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
 const providerTypeName = "lima"
 
 func TestNewReturnsProvider(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -23,6 +25,7 @@ func TestNewReturnsProvider(t *testing.T) {
 }
 
 func TestProviderMetadata(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -41,6 +44,7 @@ func TestProviderMetadata(t *testing.T) {
 }
 
 func TestProviderSchema(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -57,6 +61,7 @@ func TestProviderSchema(t *testing.T) {
 }
 
 func TestResources(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -82,6 +87,7 @@ func TestResources(t *testing.T) {
 }
 
 func TestDataSources(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -107,6 +113,7 @@ func TestDataSources(t *testing.T) {
 }
 
 func TestConfigureNilFactory(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")

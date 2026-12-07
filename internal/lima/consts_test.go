@@ -140,6 +140,11 @@ const (
 	testProtectOutput = "protected"
 	testVersionOutput = "Limactl version 2.2.1"
 
+	// Fake limactl command keys for the protect/autostart side effects applied
+	// by applyCreateControls after a successful create.
+	testProtectCmdKey   = "protect test"
+	testAutostartCmdKey = "autostart enable test"
+
 	// Fake limactl JSON outputs reused by multiple tests.
 	testDiskJSONLine = `{"name":"data","size":1073741824,"format":"qcow2"}`
 	testNetJSONLine  = `{"name":"mynet","mode":"nat"}`

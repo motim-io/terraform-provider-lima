@@ -1,7 +1,12 @@
 package helpers_test
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -12,9 +17,13 @@ const (
 	beforeOutput = "before"
 	afterOutput  = "after"
 	diskListJSON = "disk list --json"
+
+	// statefulCounterFile is the counter file used by stateful fake commands.
+	statefulCounterFile = ".counter"
 )
 
 func TestTestTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Setenv("TF_TEST_TARGET", "")
 
 	tests := []struct {
@@ -62,6 +71,7 @@ func TestTestTarget(t *testing.T) {
 }
 
 func TestSkipTestUnit(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	// When TF_TEST_TARGET=acc, SkipTestUnit should skip
 	t.Run("skip when acc", func(t *testing.T) {
 		t.Setenv("TF_TEST_TARGET", "acc")
@@ -81,6 +91,7 @@ func TestSkipTestUnit(t *testing.T) {
 }
 
 func TestSkipTestAcc(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Run("skip when unit", func(t *testing.T) {
 		t.Setenv("TF_TEST_TARGET", "unit")
 
@@ -98,6 +109,7 @@ func TestSkipTestAcc(t *testing.T) {
 }
 
 func TestCreateFakeCommandWithExit(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -112,6 +124,7 @@ func TestCreateFakeCommandWithExit(t *testing.T) {
 }
 
 func TestTestFnName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -149,6 +162,7 @@ func TestTestFnName(t *testing.T) {
 }
 
 func TestTestMarshalStringSlice(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -186,6 +200,7 @@ func TestTestMarshalStringSlice(t *testing.T) {
 }
 
 func TestCreateFakeCommand(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	t.Helper()
@@ -203,6 +218,7 @@ func TestCreateFakeCommand(t *testing.T) {
 }
 
 func TestCreateFailingCommand(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -217,6 +233,7 @@ func TestCreateFailingCommand(t *testing.T) {
 }
 
 func TestCreateStatefulFakeCommand(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -240,6 +257,7 @@ func TestCreateStatefulFakeCommand(t *testing.T) {
 }
 
 func TestExitCommand(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Verify ExitCommand struct is accessible
@@ -258,6 +276,7 @@ func TestExitCommand(t *testing.T) {
 }
 
 func TestStatefulCommand(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// Verify StatefulCommand struct is accessible
@@ -280,6 +299,7 @@ func TestStatefulCommand(t *testing.T) {
 }
 
 func TestTestHostInfoJSON(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	json := helpers.TestHostInfoJSON("1.0.0", "/tmp/lima", []string{"vz", "qemu"},
@@ -329,6 +349,7 @@ func TestSkipTestAccSkipsWhenUnit(t *testing.T) {
 }
 
 func TestCreateFakeCommandMultiPartKey(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -343,6 +364,7 @@ func TestCreateFakeCommandMultiPartKey(t *testing.T) {
 }
 
 func TestCreateFakeCommandWithExitMultiPartKey(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -357,6 +379,7 @@ func TestCreateFakeCommandWithExitMultiPartKey(t *testing.T) {
 }
 
 func TestCreateStatefulFakeCommandMultiPartKey(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
@@ -374,5 +397,207 @@ func TestCreateStatefulFakeCommandMultiPartKey(t *testing.T) {
 	_, err := os.Stat(binary)
 	if err != nil {
 		t.Fatalf("CreateStatefulFakeCommand() failed to create binary: %v", err)
+	}
+}
+
+// runStatefulCommand runs a stateful fake binary with the disk list command
+// and returns trimmed stdout plus the run error.
+func runStatefulCommand(t *testing.T, binary string) (string, error) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), binary)
+	cmd.Args = append([]string{binary}, strings.Fields(diskListJSON)...)
+
+	out, err := cmd.Output()
+
+	return strings.TrimSpace(string(out)), err
+}
+
+// runFakeBinary runs a fake binary with the given arguments and returns the
+// run error. The binary path arrives as a parameter so the exec call never
+// sees a call-derived variable (gosec G204).
+func runFakeBinary(t *testing.T, binary string, args ...string) error {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), binary)
+	cmd.Args = append([]string{binary}, args...)
+
+	err := cmd.Run()
+	if err != nil {
+		return fmt.Errorf("run fake binary: %w", err)
+	}
+
+	return nil
+}
+
+// TestCreateStatefulFakeCommandTransitions verifies the fake switches from
+// Before to After output once the configured transitions are exhausted, and
+// that the After state persists for later calls.
+func TestCreateStatefulFakeCommandTransitions(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-transitions-cmd", []helpers.StatefulCommand{
+		{
+			Key:            diskListJSON,
+			BeforeOutput:   beforeOutput,
+			BeforeExitCode: 0,
+			AfterOutput:    afterOutput,
+			AfterExitCode:  1,
+			Transitions:    2,
+		},
+	}, 0)
+
+	for range 2 {
+		out, err := runStatefulCommand(t, binary)
+		if err != nil {
+			t.Fatalf("stateful command error = %v", err)
+		}
+
+		if out != beforeOutput {
+			t.Errorf("stateful command output = %q, want %q", out, beforeOutput)
+		}
+	}
+
+	// After the transition count is exhausted every call returns After.
+	for range 2 {
+		out, err := runStatefulCommand(t, binary)
+		if err == nil {
+			t.Fatal("stateful command expected error after transitions exhausted")
+		}
+
+		if out != afterOutput {
+			t.Errorf("stateful command output = %q, want %q", out, afterOutput)
+		}
+	}
+
+	data, readErr := os.ReadFile(filepath.Clean(filepath.Join(tmpDir, statefulCounterFile)))
+	if readErr != nil {
+		t.Fatalf("failed to read counter file: %v", readErr)
+	}
+
+	if strings.TrimSpace(string(data)) != "4" {
+		t.Errorf("counter file = %q, want %q", strings.TrimSpace(string(data)), "4")
+	}
+}
+
+// TestCreateStatefulFakeCommandCounterFile verifies the counter file is
+// initialized to zero and incremented on each matching invocation.
+func TestCreateStatefulFakeCommandCounterFile(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-counter-cmd", []helpers.StatefulCommand{
+		{
+			Key:            diskListJSON,
+			BeforeOutput:   beforeOutput,
+			BeforeExitCode: 0,
+			AfterOutput:    afterOutput,
+			AfterExitCode:  0,
+			Transitions:    1,
+		},
+	}, 0)
+
+	counterPath := filepath.Join(tmpDir, statefulCounterFile)
+
+	data, err := os.ReadFile(filepath.Clean(counterPath))
+	if err != nil {
+		t.Fatalf("failed to read counter file: %v", err)
+	}
+
+	if strings.TrimSpace(string(data)) != "0" {
+		t.Errorf("counter file = %q, want %q", strings.TrimSpace(string(data)), "0")
+	}
+
+	_, err = runStatefulCommand(t, binary)
+	if err != nil {
+		t.Fatalf("stateful command error = %v", err)
+	}
+
+	data, err = os.ReadFile(filepath.Clean(counterPath))
+	if err != nil {
+		t.Fatalf("failed to read counter file: %v", err)
+	}
+
+	if strings.TrimSpace(string(data)) != "1" {
+		t.Errorf("counter file = %q, want %q", strings.TrimSpace(string(data)), "1")
+	}
+}
+
+// TestCreateStatefulFakeCommandUnmatched verifies unmatched commands fall
+// through to the default exit code without touching the counter.
+func TestCreateStatefulFakeCommandUnmatched(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-unmatched-cmd", []helpers.StatefulCommand{
+		{
+			Key:            diskListJSON,
+			BeforeOutput:   beforeOutput,
+			BeforeExitCode: 0,
+			AfterOutput:    afterOutput,
+			AfterExitCode:  0,
+			Transitions:    1,
+		},
+	}, 3)
+
+	runErr := runFakeBinary(t, binary, "other", "command")
+	if runErr == nil {
+		t.Fatal("unmatched command expected default exit code")
+	}
+
+	var exitErr *exec.ExitError
+
+	if !errors.As(runErr, &exitErr) {
+		t.Fatalf("run error type = %T, want *exec.ExitError", runErr)
+	}
+
+	if exitErr.ExitCode() != 3 {
+		t.Errorf("exit code = %d, want 3", exitErr.ExitCode())
+	}
+
+	data, readErr := os.ReadFile(filepath.Clean(filepath.Join(tmpDir, statefulCounterFile)))
+	if readErr != nil {
+		t.Fatalf("failed to read counter file: %v", readErr)
+	}
+
+	if strings.TrimSpace(string(data)) != "0" {
+		t.Errorf("counter file = %q, want %q", strings.TrimSpace(string(data)), "0")
+	}
+}
+
+// TestCreateStatefulFakeCommandMissingCounter verifies the script treats a
+// missing counter file as zero.
+func TestCreateStatefulFakeCommandMissingCounter(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	binary := helpers.CreateStatefulFakeCommand(t, tmpDir, "stateful-missing-cmd", []helpers.StatefulCommand{
+		{
+			Key:            diskListJSON,
+			BeforeOutput:   beforeOutput,
+			BeforeExitCode: 0,
+			AfterOutput:    afterOutput,
+			AfterExitCode:  0,
+			Transitions:    1,
+		},
+	}, 0)
+
+	removeErr := os.Remove(filepath.Join(tmpDir, statefulCounterFile))
+	if removeErr != nil {
+		t.Fatalf("failed to remove counter file: %v", removeErr)
+	}
+
+	out, err := runStatefulCommand(t, binary)
+	if err != nil {
+		t.Fatalf("stateful command error = %v", err)
+	}
+
+	if out != beforeOutput {
+		t.Errorf("stateful command output = %q, want %q", out, beforeOutput)
 	}
 }

@@ -100,6 +100,10 @@ const (
 	attrForwardX11Trusted       = "forward_x11_trusted"
 	attrOverVsock               = "over_vsock"
 
+	// Shared lifecycle_command attribute keys.
+	attrOnCreate = "on_create"
+	attrOnUpdate = "on_update"
+
 	// Shared model literal values (model_decode_test.go).
 	variantUbuntu = "ubuntu"
 	archAarch64   = "aarch64"

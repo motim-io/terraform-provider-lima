@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
@@ -52,6 +53,7 @@ func nullImageObject() types.Object {
 }
 
 func TestImagesFromListNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	images, err := limaProvider.ImagesFromList(types.ListNull(imageObjectType()))
@@ -65,6 +67,7 @@ func TestImagesFromListNull(t *testing.T) {
 }
 
 func TestImagesFromListValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	images, err := limaProvider.ImagesFromList(imageList(validImageObject()))
@@ -90,6 +93,7 @@ func TestImagesFromListValid(t *testing.T) {
 }
 
 func TestImagesFromListMissingLocation(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	_, err := limaProvider.ImagesFromList(imageList(nullImageObject()))
@@ -103,6 +107,7 @@ func TestImagesFromListMissingLocation(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelRequiresSource(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -118,6 +123,7 @@ func TestInstanceConfigFromModelRequiresSource(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelRejectsTemplateWithImages(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -136,6 +142,7 @@ func TestInstanceConfigFromModelRejectsTemplateWithImages(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -177,6 +184,7 @@ func TestInstanceConfigFromModelValid(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelWithImages(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -199,6 +207,7 @@ func TestInstanceConfigFromModelWithImages(t *testing.T) {
 }
 
 func TestImagesFromListInvalidElement(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	list := types.ListValueMust(types.StringType, []attr.Value{types.StringValue("not-an-object")})
@@ -210,6 +219,7 @@ func TestImagesFromListInvalidElement(t *testing.T) {
 }
 
 func TestImagesFromListNullObject(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	list := types.ListValueMust(imageObjectType(), []attr.Value{
@@ -227,6 +237,7 @@ func TestImagesFromListNullObject(t *testing.T) {
 }
 
 func TestImagesFromListUnknownObject(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	list := types.ListValueMust(imageObjectType(), []attr.Value{
@@ -240,6 +251,7 @@ func TestImagesFromListUnknownObject(t *testing.T) {
 }
 
 func TestImagesFromListNonStringLocation(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// An object whose location attribute is not a string: attributeString must
@@ -265,6 +277,7 @@ func TestImagesFromListNonStringLocation(t *testing.T) {
 }
 
 func TestInstanceConfigFromModelInvalidImages(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var model limaProvider.InstanceModel
@@ -279,5 +292,126 @@ func TestInstanceConfigFromModelInvalidImages(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "invalid images") {
 		t.Errorf("error = %q, want substring %q", err.Error(), "invalid images")
+	}
+}
+
+// ── lifecycle_command ────────────────────────────────────────────────────────
+
+// lifecycleAttrTypes declares the attribute types of a lifecycle_command block.
+func lifecycleAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		attrOnCreate: types.StringType,
+		attrOnUpdate: types.StringType,
+	}
+}
+
+// lifecycleCommandObject builds a lifecycle_command object with the given values.
+func lifecycleCommandObject(onCreate, onUpdate attr.Value) types.Object {
+	return types.ObjectValueMust(lifecycleAttrTypes(), map[string]attr.Value{
+		attrOnCreate: onCreate,
+		attrOnUpdate: onUpdate,
+	})
+}
+
+func TestLifecycleCommandFromObjectNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdObj := types.ObjectNull(lifecycleAttrTypes())
+
+	lifecycle := limaProvider.LifecycleCommandFromObject(cmdObj)
+	if lifecycle != nil {
+		t.Errorf("LifecycleCommandFromObject(null) = %v, want nil", lifecycle)
+	}
+}
+
+func TestLifecycleCommandFromObjectUnknown(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdObj := types.ObjectUnknown(lifecycleAttrTypes())
+
+	lifecycle := limaProvider.LifecycleCommandFromObject(cmdObj)
+	if lifecycle != nil {
+		t.Errorf("LifecycleCommandFromObject(unknown) = %v, want nil", lifecycle)
+	}
+}
+
+func TestLifecycleCommandFromObjectEmpty(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	nullAttrs := lifecycleCommandObject(types.StringNull(), types.StringNull())
+
+	lifecycle := limaProvider.LifecycleCommandFromObject(nullAttrs)
+	if lifecycle != nil {
+		t.Errorf("LifecycleCommandFromObject(null attrs) = %v, want nil", lifecycle)
+	}
+
+	blankAttrs := lifecycleCommandObject(types.StringValue(""), types.StringValue(""))
+
+	lifecycle = limaProvider.LifecycleCommandFromObject(blankAttrs)
+	if lifecycle != nil {
+		t.Errorf("LifecycleCommandFromObject(empty strings) = %v, want nil", lifecycle)
+	}
+}
+
+func TestLifecycleCommandFromObjectOnlyOnCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdObj := lifecycleCommandObject(types.StringValue("echo created"), types.StringNull())
+
+	lifecycle := limaProvider.LifecycleCommandFromObject(cmdObj)
+	if lifecycle == nil {
+		t.Fatal("LifecycleCommandFromObject(only on_create) = nil, want value")
+	}
+
+	if lifecycle.OnCreate != "echo created" {
+		t.Errorf("OnCreate = %q, want %q", lifecycle.OnCreate, "echo created")
+	}
+
+	if lifecycle.OnUpdate != "" {
+		t.Errorf("OnUpdate = %q, want empty", lifecycle.OnUpdate)
+	}
+}
+
+func TestLifecycleCommandFromObjectOnlyOnUpdate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdObj := lifecycleCommandObject(types.StringNull(), types.StringValue("echo updated"))
+
+	lifecycle := limaProvider.LifecycleCommandFromObject(cmdObj)
+	if lifecycle == nil {
+		t.Fatal("LifecycleCommandFromObject(only on_update) = nil, want value")
+	}
+
+	if lifecycle.OnUpdate != "echo updated" {
+		t.Errorf("OnUpdate = %q, want %q", lifecycle.OnUpdate, "echo updated")
+	}
+
+	if lifecycle.OnCreate != "" {
+		t.Errorf("OnCreate = %q, want empty", lifecycle.OnCreate)
+	}
+}
+
+func TestLifecycleCommandFromObjectBothSet(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmdObj := lifecycleCommandObject(types.StringValue("echo created"), types.StringValue("echo updated"))
+
+	lifecycle := limaProvider.LifecycleCommandFromObject(cmdObj)
+	if lifecycle == nil {
+		t.Fatal("LifecycleCommandFromObject(both set) = nil, want value")
+	}
+
+	if lifecycle.OnCreate != "echo created" {
+		t.Errorf("OnCreate = %q, want %q", lifecycle.OnCreate, "echo created")
+	}
+
+	if lifecycle.OnUpdate != "echo updated" {
+		t.Errorf("OnUpdate = %q, want %q", lifecycle.OnUpdate, "echo updated")
 	}
 }

@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := parseSizeTests()
@@ -64,6 +65,7 @@ func parseSizeTests() []struct {
 }
 
 func TestFormatSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -167,6 +169,7 @@ func gibFlagValueTests() []struct {
 }
 
 func TestGiBFlagValue(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := gibFlagValueTests()
@@ -196,6 +199,7 @@ func TestGiBFlagValue(t *testing.T) {
 }
 
 func TestDeepCopy(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -237,6 +241,7 @@ func TestDeepCopy(t *testing.T) {
 }
 
 func TestFilterZeroValues(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -274,6 +279,7 @@ func TestFilterZeroValues(t *testing.T) {
 }
 
 func TestIsZero(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := isZeroTests()
@@ -348,6 +354,7 @@ func isZeroTests() []struct {
 }
 
 func TestHashDocument(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -380,6 +387,7 @@ func TestHashDocument(t *testing.T) {
 }
 
 func TestSortedMap(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -425,6 +433,7 @@ func TestSortedMap(t *testing.T) {
 }
 
 func TestImageLocations(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -481,6 +490,7 @@ func TestImageLocations(t *testing.T) {
 }
 
 func TestParseSizeLargeIECUnits(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -519,6 +529,7 @@ func TestParseSizeLargeIECUnits(t *testing.T) {
 }
 
 func TestParseSizeLargeDecimalUnits(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -558,6 +569,7 @@ func TestParseSizeLargeDecimalUnits(t *testing.T) {
 }
 
 func TestGiBFlagValueNotRepresentable(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tests := []struct {
@@ -582,6 +594,7 @@ func TestGiBFlagValueNotRepresentable(t *testing.T) {
 }
 
 func TestParseSizeParseFloatError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	// A 400-digit mantissa overflows float64; ParseFloat returns an error

@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
@@ -24,6 +25,7 @@ func diskAttrs(overrides map[string]any) map[string]any {
 }
 
 func TestDiskMetadata(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -38,6 +40,7 @@ func TestDiskMetadata(t *testing.T) {
 }
 
 func TestDiskSchema(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -71,6 +74,7 @@ func checkCreateDiskConfig(t *testing.T, svc *fakeDiskService) {
 }
 
 func TestDiskCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -102,6 +106,7 @@ func TestDiskCreate(t *testing.T) {
 }
 
 func TestDiskCreateFormatRaw(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -123,6 +128,7 @@ func TestDiskCreateFormatRaw(t *testing.T) {
 }
 
 func TestDiskCreateMissingName(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -145,6 +151,7 @@ func TestDiskCreateMissingName(t *testing.T) {
 }
 
 func TestDiskCreateMissingSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -163,6 +170,7 @@ func TestDiskCreateMissingSize(t *testing.T) {
 }
 
 func TestDiskCreateInvalidSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -178,6 +186,7 @@ func TestDiskCreateInvalidSize(t *testing.T) {
 }
 
 func TestDiskCreateServiceError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -194,6 +203,7 @@ func TestDiskCreateServiceError(t *testing.T) {
 }
 
 func TestDiskCreateNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -208,6 +218,7 @@ func TestDiskCreateNoService(t *testing.T) {
 }
 
 func TestDiskRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -250,6 +261,7 @@ func TestDiskRead(t *testing.T) {
 }
 
 func TestDiskReadNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -265,6 +277,7 @@ func TestDiskReadNotFound(t *testing.T) {
 }
 
 func TestDiskReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -281,6 +294,7 @@ func TestDiskReadError(t *testing.T) {
 }
 
 func TestDiskUpdateResizes(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -306,6 +320,7 @@ func TestDiskUpdateResizes(t *testing.T) {
 }
 
 func TestDiskUpdateNoChange(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -329,6 +344,7 @@ func TestDiskUpdateNoChange(t *testing.T) {
 }
 
 func TestDiskUpdateInvalidSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -348,6 +364,7 @@ func TestDiskUpdateInvalidSize(t *testing.T) {
 }
 
 func TestDiskUpdateResizeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -368,6 +385,7 @@ func TestDiskUpdateResizeError(t *testing.T) {
 }
 
 func TestDiskDelete(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -388,6 +406,7 @@ func TestDiskDelete(t *testing.T) {
 }
 
 func TestDiskDeleteNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -403,6 +422,7 @@ func TestDiskDeleteNotFound(t *testing.T) {
 }
 
 func TestDiskDeleteError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -419,6 +439,7 @@ func TestDiskDeleteError(t *testing.T) {
 }
 
 func TestDiskDeleteNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -433,6 +454,7 @@ func TestDiskDeleteNoService(t *testing.T) {
 }
 
 func TestDiskImportState(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -452,6 +474,7 @@ func TestDiskImportState(t *testing.T) {
 }
 
 func TestDiskCreatePlanDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -471,6 +494,7 @@ func TestDiskCreatePlanDecodeError(t *testing.T) {
 }
 
 func TestDiskCreateRefreshFailure(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -492,6 +516,7 @@ func TestDiskCreateRefreshFailure(t *testing.T) {
 }
 
 func TestDiskReadNilService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -506,6 +531,7 @@ func TestDiskReadNilService(t *testing.T) {
 }
 
 func TestDiskReadStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -522,6 +548,7 @@ func TestDiskReadStateDecodeError(t *testing.T) {
 }
 
 func TestDiskUpdateNilService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	p := limaProvider.New(nil, "0.1.0")
@@ -536,6 +563,7 @@ func TestDiskUpdateNilService(t *testing.T) {
 }
 
 func TestDiskUpdatePlanDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -553,6 +581,7 @@ func TestDiskUpdatePlanDecodeError(t *testing.T) {
 }
 
 func TestDiskUpdateStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -570,6 +599,7 @@ func TestDiskUpdateStateDecodeError(t *testing.T) {
 }
 
 func TestDiskDeleteStateDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()

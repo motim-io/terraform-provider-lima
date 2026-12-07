@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
@@ -60,6 +61,7 @@ func configureRequestFor(t *testing.T, prov *limaProvider.Provider, attrs map[st
 }
 
 func TestNewDefaultVersion(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "")
@@ -73,6 +75,7 @@ func TestNewDefaultVersion(t *testing.T) {
 }
 
 func TestProviderConfigureDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	called := false
@@ -105,6 +108,7 @@ func TestProviderConfigureDecodeError(t *testing.T) {
 }
 
 func TestProviderConfigureSuccess(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	fakeClient := emptyClient()
@@ -159,6 +163,7 @@ func TestProviderConfigureSuccess(t *testing.T) {
 }
 
 func TestProviderConfigureTimeoutOverrides(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	var gotTimeout, gotStart time.Duration
@@ -189,6 +194,7 @@ func TestProviderConfigureTimeoutOverrides(t *testing.T) {
 }
 
 func TestProviderConfigureFactoryError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(func(_, _ string, _, _ time.Duration) (*limaProvider.Client, error) {
@@ -219,6 +225,7 @@ func TestProviderConfigureFactoryError(t *testing.T) {
 }
 
 func TestResourceConfigureRejectsBadProviderData(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	for _, factory := range []any{
@@ -250,6 +257,7 @@ func TestResourceConfigureRejectsBadProviderData(t *testing.T) {
 }
 
 func TestDataSourceConfigureRejectsBadProviderData(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
@@ -272,6 +280,7 @@ func TestDataSourceConfigureRejectsBadProviderData(t *testing.T) {
 }
 
 func TestResourceConfigureAcceptsNilProviderData(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	for _, factory := range []any{
@@ -306,6 +315,7 @@ func TestResourceConfigureAcceptsNilProviderData(t *testing.T) {
 }
 
 func TestDataSourceConfigureAcceptsNilProviderData(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")

@@ -14,6 +14,10 @@ import (
 
 // ── Functions exported for testing ───────────────────────────────────────────
 
+func ApplyCreateControlsFunc(ctx context.Context, s *Service, name string, cfg *InstanceConfig) error {
+	return s.applyCreateControls(ctx, name, cfg)
+}
+
 func BuildCommandErrorFunc(ctx context.Context, binary string, args []string,
 	stdout, stderr string, runErr error,
 ) error {

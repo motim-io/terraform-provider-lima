@@ -7,12 +7,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
 
 func TestDataSourceMetadataAndSchema(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	type spec struct {
@@ -96,6 +98,7 @@ func assertTemplates(t *testing.T, model hostOutputModelForTest) {
 }
 
 func TestHostDataSourceRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	info := baseHostInfo()
@@ -126,6 +129,7 @@ func TestHostDataSourceRead(t *testing.T) {
 }
 
 func TestHostDataSourceReadEmptyVMTypes(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	info := baseHostInfo()
@@ -156,6 +160,7 @@ func TestHostDataSourceReadEmptyVMTypes(t *testing.T) {
 }
 
 func TestHostDataSourceReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	info := baseHostInfo()
@@ -175,6 +180,7 @@ func TestHostDataSourceReadError(t *testing.T) {
 }
 
 func TestHostDataSourceReadNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
@@ -209,6 +215,7 @@ func readInstances(t *testing.T, dataSource datasource.DataSource) instancesOutp
 }
 
 func TestInstancesDataSourceRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	ported := 22
@@ -265,6 +272,7 @@ func assertInstanceEntry(t *testing.T, entry instanceEntry) {
 }
 
 func TestInstancesDataSourceReadEmpty(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -280,6 +288,7 @@ func TestInstancesDataSourceReadEmpty(t *testing.T) {
 }
 
 func TestInstancesDataSourceReadNilPort(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	inst := baseInstance()
@@ -301,6 +310,7 @@ func TestInstancesDataSourceReadNilPort(t *testing.T) {
 }
 
 func TestInstancesDataSourceReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
@@ -318,6 +328,7 @@ func TestInstancesDataSourceReadError(t *testing.T) {
 }
 
 func TestInstancesDataSourceReadNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
@@ -334,6 +345,7 @@ func TestInstancesDataSourceReadNoService(t *testing.T) {
 // ── Disks ───────────────────────────────────────────────────────────────────
 
 func TestDisksDataSourceRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	disk := baseDisk()
@@ -386,6 +398,7 @@ func TestDisksDataSourceRead(t *testing.T) {
 }
 
 func TestDisksDataSourceReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeDiskService()
@@ -403,6 +416,7 @@ func TestDisksDataSourceReadError(t *testing.T) {
 }
 
 func TestDisksDataSourceReadNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
@@ -419,6 +433,7 @@ func TestDisksDataSourceReadNoService(t *testing.T) {
 // ── Networks ─────────────────────────────────────────────────────────────────
 
 func TestNetworksDataSourceRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	network := baseNetwork()
@@ -466,6 +481,7 @@ func TestNetworksDataSourceRead(t *testing.T) {
 }
 
 func TestNetworksDataSourceReadError(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeNetworkService()
@@ -483,6 +499,7 @@ func TestNetworksDataSourceReadError(t *testing.T) {
 }
 
 func TestNetworksDataSourceReadNoService(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
