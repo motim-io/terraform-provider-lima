@@ -195,6 +195,9 @@ const (
 	attrLimactlPath      = "limactl_path"
 	attrStartTimeoutSecs = "start_timeout_seconds"
 	attrTimeoutSecs      = "timeout_seconds"
+	// snapshot resource.
+	attrTag       = "tag"
+	attrCreatedAt = "created_at"
 )
 
 // statusRunning is the Lima instance status value reported while the VM is up.

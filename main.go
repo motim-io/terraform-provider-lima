@@ -92,5 +92,6 @@ func limaFactory(limactlPath, limaHome string, timeout, startTimeout time.Durati
 		Instance: svc,
 		Disk:     svc,
 		Network:  svc,
+		Snapshot: svc,
 	}, nil
 }

@@ -14,6 +14,7 @@ type Client struct {
 	Instance domain.InstanceService
 	Disk     domain.DiskService
 	Network  domain.NetworkService
+	Snapshot domain.SnapshotService
 }
 
 // ServiceFactory builds a Client from the given configuration values.

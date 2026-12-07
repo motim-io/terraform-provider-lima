@@ -14,6 +14,8 @@ var (
 	errUnknownImageObject           = errors.New("unknown image object")
 	errMissingImageLocation         = errors.New("image location is required")
 	errMissingResourceName          = errors.New("a name is required")
+	errMissingSnapshotInstance      = errors.New("instance is required")
+	errMissingSnapshotTag           = errors.New("tag is required")
 	errMissingDiskSize              = errors.New("a disk size is required (e.g. `20GiB`)")
 	errMissingKernelLocation        = errors.New("kernel location is required")
 	errMissingInitrdLocation        = errors.New("initrd location is required")

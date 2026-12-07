@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -96,6 +97,14 @@ type NetworkModel struct {
 	Netmask   types.String `tfsdk:"netmask"`
 }
 
+// SnapshotModel holds the Terraform-visible state for a lima_snapshot resource.
+type SnapshotModel struct {
+	ID        types.String `tfsdk:"id"`
+	Instance  types.String `tfsdk:"instance"`
+	Tag       types.String `tfsdk:"tag"`
+	CreatedAt types.String `tfsdk:"created_at"`
+}
+
 // ApplyInstance copies live instance state into the Terraform model.
 func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 	model.Status = types.StringValue(inst.Status)
@@ -144,6 +153,18 @@ func (model *NetworkModel) ApplyNetwork(net domain.Network) {
 	model.Interface = types.StringValue(net.Interface)
 	model.Netmask = types.StringValue(net.Netmask)
 	model.ID = types.StringValue(net.Name)
+}
+
+// ApplySnapshot copies live snapshot state into the Terraform model.
+func (model *SnapshotModel) ApplySnapshot(snap domain.Snapshot) {
+	model.ID = types.StringValue(snap.ID)
+	model.Tag = types.StringValue(snap.Tag)
+
+	if snap.CreatedAt != nil {
+		model.CreatedAt = types.StringValue(snap.CreatedAt.Format(time.RFC3339))
+	} else {
+		model.CreatedAt = types.StringNull()
+	}
 }
 
 // portForwardRangeElementCount is the number of elements a port-forward range must have.

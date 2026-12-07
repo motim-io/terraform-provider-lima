@@ -67,7 +67,7 @@ func TestResources(t *testing.T) {
 	p := limaProvider.New(nil, "0.1.0")
 	factories := p.Resources(context.Background())
 
-	want := []string{"lima_instance", "lima_disk", "lima_network"}
+	want := []string{"lima_instance", "lima_disk", "lima_network", "lima_snapshot"}
 
 	if len(factories) != len(want) {
 		t.Fatalf("Resources() returned %d factories, want %d", len(factories), len(want))

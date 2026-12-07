@@ -3,7 +3,9 @@ package provider_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
@@ -574,20 +576,141 @@ func (f *fakeHostService) Version(_ context.Context) (string, error) {
 	return hostVersion, nil
 }
 
+// ── Snapshot ────────────────────────────────────────────────────────────────
+
+type snapshotCall struct {
+	instance string
+	tag      string
+	id       string
+}
+
+type fakeSnapshotService struct {
+	snapshots  map[string][]domain.Snapshot
+	createErr  error
+	deleteErr  error
+	listErr    error
+	findErr    error
+	calls      []string
+	lastCreate *snapshotCall
+	lastDelete *snapshotCall
+	lastFind   *snapshotCall
+}
+
+func newFakeSnapshotService() *fakeSnapshotService {
+	return &fakeSnapshotService{
+		snapshots:  map[string][]domain.Snapshot{},
+		createErr:  nil,
+		deleteErr:  nil,
+		listErr:    nil,
+		findErr:    nil,
+		calls:      nil,
+		lastCreate: nil,
+		lastDelete: nil,
+		lastFind:   nil,
+	}
+}
+
+// baseSnapshot builds a snapshot with a fixed creation time.
+func baseSnapshot(id, tag string) domain.Snapshot {
+	createdAt := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+	return domain.Snapshot{ID: id, Tag: tag, CreatedAt: &createdAt}
+}
+
+func (f *fakeSnapshotService) CreateSnapshot(_ context.Context, instance, tag string) error {
+	f.calls = append(f.calls, "CreateSnapshot")
+
+	if f.createErr != nil {
+		return f.createErr
+	}
+
+	id := fmt.Sprintf("snap-%d", len(f.snapshots[instance])+1)
+	f.lastCreate = &snapshotCall{instance: instance, tag: tag, id: id}
+	f.snapshots[instance] = append(f.snapshots[instance], baseSnapshot(id, tag))
+
+	return nil
+}
+
+func (f *fakeSnapshotService) DeleteSnapshot(_ context.Context, instance, snapshotID string) error {
+	f.calls = append(f.calls, "DeleteSnapshot")
+
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+
+	f.lastDelete = &snapshotCall{instance: instance, tag: "", id: snapshotID}
+
+	found := false
+	kept := make([]domain.Snapshot, 0, len(f.snapshots[instance]))
+
+	for _, snap := range f.snapshots[instance] {
+		if snap.ID == snapshotID {
+			found = true
+
+			continue
+		}
+
+		kept = append(kept, snap)
+	}
+
+	f.snapshots[instance] = kept
+
+	if !found {
+		return fmt.Errorf("%w: snapshot %q of instance %q", domain.ErrSnapshotNotFound, snapshotID, instance)
+	}
+
+	return nil
+}
+
+func (f *fakeSnapshotService) ListSnapshots(_ context.Context, instance string) ([]domain.Snapshot, error) {
+	f.calls = append(f.calls, "ListSnapshots")
+
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+
+	return f.snapshots[instance], nil
+}
+
+func (f *fakeSnapshotService) FindSnapshotByTag(_ context.Context, instance, tag string) (domain.Snapshot, error) {
+	f.calls = append(f.calls, "FindSnapshotByTag")
+
+	if f.findErr != nil {
+		return domain.Snapshot{}, f.findErr
+	}
+
+	f.lastFind = &snapshotCall{instance: instance, tag: tag, id: ""}
+
+	for _, snap := range f.snapshots[instance] {
+		if snap.Tag == tag {
+			return snap, nil
+		}
+	}
+
+	return domain.Snapshot{}, fmt.Errorf("%w: tag %q of instance %q", domain.ErrSnapshotNotFound, tag, instance)
+}
+
 // ── Client ──────────────────────────────────────────────────────────────────
 
 func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: svc, Disk: nil, Network: nil}
+	return &limaProvider.Client{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil}
 }
 
 func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: nil, Disk: svc, Network: nil}
+	return &limaProvider.Client{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil}
 }
 
 func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: svc}
+	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil}
 }
 
 func newHostClient(svc *fakeHostService) *limaProvider.Client {
-	return &limaProvider.Client{Host: svc, Instance: nil, Disk: nil, Network: nil}
+	return &limaProvider.Client{Host: svc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}
+}
+
+// newSnapshotClient builds a client for the snapshot resource. inst backs the
+// plan-time VM backend check and the read/delete instance-existence probes;
+// pass nil only for tests that never reach those paths.
+func newSnapshotClient(svc *fakeSnapshotService, inst *fakeInstanceService) *limaProvider.Client {
+	return &limaProvider.Client{Host: nil, Instance: inst, Disk: nil, Network: nil, Snapshot: svc}
 }

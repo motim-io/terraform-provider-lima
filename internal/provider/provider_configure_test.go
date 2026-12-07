@@ -22,7 +22,7 @@ import (
 var errConfigureBoom = errors.New("boom")
 
 func emptyClient() *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: nil}
+	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}
 }
 
 // configureRequestFor builds a provider.ConfigureRequest for the given
@@ -232,6 +232,7 @@ func TestResourceConfigureRejectsBadProviderData(t *testing.T) {
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[0],
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[1],
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[2],
+		limaProvider.New(nil, "0.1.0").Resources(context.Background())[3],
 	} {
 		factoryFn, isFactory := factory.(func() resource.Resource)
 
@@ -287,6 +288,7 @@ func TestResourceConfigureAcceptsNilProviderData(t *testing.T) {
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[0],
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[1],
 		limaProvider.New(nil, "0.1.0").Resources(context.Background())[2],
+		limaProvider.New(nil, "0.1.0").Resources(context.Background())[3],
 	} {
 		factoryFn, isFactory := factory.(func() resource.Resource)
 

@@ -129,6 +129,9 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 		func() resource.Resource {
 			return &networkResource{service: nil}
 		},
+		func() resource.Resource {
+			return &snapshotResource{service: nil, instances: nil}
+		},
 	}
 }
 
