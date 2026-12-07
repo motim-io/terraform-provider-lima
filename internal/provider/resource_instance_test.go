@@ -334,6 +334,130 @@ func TestInstanceCreateNoService(t *testing.T) {
 	}
 }
 
+func TestInstanceCreateRunning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if !slices.Contains(svc.calls, "StartInstance") {
+		t.Error("StartInstance should have been called for running = true")
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if !model.Running.ValueBool() {
+		t.Error("state running = false, want true")
+	}
+}
+
+func TestInstanceCreateRunningStartsBeforeOnCreate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: true})
+	maps.Copy(attrs, lifecycleAttrs("echo created", nil))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	startIdx := slices.Index(svc.calls, "StartInstance")
+	execIdx := slices.Index(svc.calls, "ExecInInstance")
+
+	if startIdx == -1 || execIdx == -1 {
+		t.Fatalf("expected StartInstance and ExecInInstance calls, got %v", svc.calls)
+	}
+
+	if startIdx > execIdx {
+		t.Errorf("StartInstance (%d) should run before ExecInInstance (%d)", startIdx, execIdx)
+	}
+}
+
+func TestInstanceCreateRunningFalse(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if slices.Contains(svc.calls, "StartInstance") {
+		t.Error("StartInstance should not be called for running = false")
+	}
+}
+
+func TestInstanceCreateRunningUnset(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(nil)
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if slices.Contains(svc.calls, "StartInstance") {
+		t.Error("StartInstance should not be called when running is unset")
+	}
+}
+
+func TestInstanceCreateRunningError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected an error diagnostic when StartInstance fails, got none")
+	}
+}
+
 func TestInstanceRead(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

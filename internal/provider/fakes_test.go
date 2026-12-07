@@ -84,6 +84,8 @@ type fakeInstanceService struct {
 	unprotectErr        error
 	enableAutostartErr  error
 	disableAutostartErr error
+	startErr            error
+	stopErr             error
 	listErr             error
 	listAllErr          error
 	execErr             error
@@ -102,6 +104,8 @@ func newFakeInstanceService() *fakeInstanceService {
 		unprotectErr:        nil,
 		enableAutostartErr:  nil,
 		disableAutostartErr: nil,
+		startErr:            nil,
+		stopErr:             nil,
 		listErr:             nil,
 		listAllErr:          nil,
 		execErr:             nil,
@@ -214,11 +218,33 @@ func (f *fakeInstanceService) DisableAutostart(_ context.Context, _ string) erro
 	return nil
 }
 
-func (f *fakeInstanceService) StartInstance(_ context.Context, _ string) error {
+func (f *fakeInstanceService) StartInstance(_ context.Context, name string) error {
+	f.record("StartInstance")
+
+	if f.startErr != nil {
+		return f.startErr
+	}
+
+	if inst, ok := f.instances[name]; ok {
+		inst.Status = instanceStatus
+		f.instances[name] = inst
+	}
+
 	return nil
 }
 
-func (f *fakeInstanceService) StopInstance(_ context.Context, _ string) error {
+func (f *fakeInstanceService) StopInstance(_ context.Context, name string) error {
+	f.record("StopInstance")
+
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+
+	if inst, ok := f.instances[name]; ok {
+		inst.Status = instanceStatusStopped
+		f.instances[name] = inst
+	}
+
 	return nil
 }
 

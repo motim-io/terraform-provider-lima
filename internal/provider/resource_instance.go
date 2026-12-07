@@ -727,6 +727,13 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
+	err = r.startIfRunning(ctx, name, model.Running)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Start Instance", err.Error())
+
+		return
+	}
+
 	r.execLifecycleOnCreate(ctx, name, model.LifecycleCommand, resp)
 	r.refreshInstance(ctx, &model)
 	resp.State.Set(ctx, &model)
@@ -986,6 +993,21 @@ func (r *instanceResource) applyAutostart(ctx context.Context, name string, plan
 	err := r.service.DisableAutostart(ctx, name)
 	if err != nil {
 		return fmt.Errorf("disable autostart: %w", err)
+	}
+
+	return nil
+}
+
+// startIfRunning starts the VM when running is explicitly true. Used on create
+// so lifecycle on_create runs against a booted guest. Unset or false is a no-op.
+func (r *instanceResource) startIfRunning(ctx context.Context, name string, running types.Bool) error {
+	if !knownBool(running) || !running.ValueBool() {
+		return nil
+	}
+
+	err := r.service.StartInstance(ctx, name)
+	if err != nil {
+		return fmt.Errorf("start instance: %w", err)
 	}
 
 	return nil
