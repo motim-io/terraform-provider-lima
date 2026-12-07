@@ -11,6 +11,10 @@ import (
 
 var errFakeOp = errors.New("fake service operation failed")
 
+// errEditRunning mirrors Lima's constraint that limactl edit refuses running
+// instances (cmd/limactl/edit.go).
+var errEditRunning = errors.New("cannot edit a running instance")
+
 func baseInstance() domain.Instance {
 	return domain.Instance{
 		Name:                  instanceName,
@@ -142,11 +146,15 @@ func (f *fakeInstanceService) RenameInstance(_ context.Context, _, _ string) err
 	return nil
 }
 
-func (f *fakeInstanceService) EditInstance(_ context.Context, _ string, cfg *domain.InstanceConfig) error {
+func (f *fakeInstanceService) EditInstance(_ context.Context, name string, cfg *domain.InstanceConfig) error {
 	f.record("EditInstance")
 
 	if f.editErr != nil {
 		return f.editErr
+	}
+
+	if inst, ok := f.instances[name]; ok && inst.Status == instanceStatus {
+		return errEditRunning
 	}
 
 	f.editCfg = cfg

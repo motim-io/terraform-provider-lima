@@ -206,7 +206,7 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 		attrRunning: schema.BoolAttribute{
 			Optional:    true,
 			Computed:    true,
-			Description: "Desired power state. `true` starts the VM; `false` stops it. Unset leaves it as created (stopped).",
+			Description: "Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it.",
 		},
 	}
 }
@@ -813,23 +813,19 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	err = r.applyRunning(ctx, name, plan.Running, state.Running)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
-
-		return
-	}
-
 	if instanceEditChanged(&plan, &state) {
-		// limactl edit supports cpus/memory/disk/vm_type/mount_type.
-		err := r.service.EditInstance(ctx, name, editConfigFromPlan(&plan))
+		r.applyEdit(ctx, name, plan, state, resp)
+
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	} else {
+		err = r.applyRunning(ctx, name, plan.Running, state.Running)
 		if err != nil {
-			resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
+			resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
 
 			return
 		}
-
-		r.execLifecycleOnUpdate(ctx, name, plan.LifecycleCommand, resp)
 	}
 
 	r.refreshInstance(ctx, &plan)
@@ -942,6 +938,42 @@ func (r *instanceResource) execLifecycleOnUpdate(
 	}
 }
 
+// applyEdit applies in-place edits with the power-state orchestration Lima
+// requires: limactl edit refuses running instances, so the VM is stopped first
+// when running, edited, the desired power state restored, and finally the
+// on_update lifecycle command runs against the final power state. Diagnostics
+// are appended to resp; callers must check resp.Diagnostics.HasError() before
+// continuing.
+func (r *instanceResource) applyEdit(
+	ctx context.Context,
+	name string,
+	plan, state InstanceModel,
+	resp *resource.UpdateResponse,
+) {
+	err := r.stopForEdit(ctx, name)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
+
+		return
+	}
+
+	err = r.service.EditInstance(ctx, name, editConfigFromPlan(&plan))
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
+
+		return
+	}
+
+	err = r.restoreRunning(ctx, name, plan.Running, state.Running)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
+
+		return
+	}
+
+	r.execLifecycleOnUpdate(ctx, name, plan.LifecycleCommand, resp)
+}
+
 // refreshInstance re-reads live state and fills the model. Not fatal on failure:
 // the model already holds good config values, and the next refresh fills the rest.
 func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceModel) {
@@ -1005,8 +1037,9 @@ func (r *instanceResource) applyAutostart(ctx context.Context, name string, plan
 	return nil
 }
 
-// startIfRunning starts the VM when running is explicitly true. Used on create
-// so lifecycle on_create runs against a booted guest. Unset or false is a no-op.
+// startIfRunning starts the VM when the desired running state is known and
+// true. Used on create (so lifecycle on_create runs against a booted guest)
+// and after in-place edits (to restore power state). Unset or false is a no-op.
 func (r *instanceResource) startIfRunning(ctx context.Context, name string, running types.Bool) error {
 	if !knownBool(running) || !running.ValueBool() {
 		return nil
@@ -1041,6 +1074,39 @@ func (r *instanceResource) applyRunning(ctx context.Context, name string, plan, 
 	}
 
 	return nil
+}
+
+// stopForEdit stops the VM when it is running. limactl edit refuses running
+// instances, and limactl stop refuses stopped ones, so the live status is
+// checked first.
+func (r *instanceResource) stopForEdit(ctx context.Context, name string) error {
+	inst, err := r.service.ListInstance(ctx, name)
+	if err != nil {
+		return fmt.Errorf("list instance: %w", err)
+	}
+
+	if !strings.EqualFold(inst.Status, statusRunning) {
+		return nil
+	}
+
+	err = r.service.StopInstance(ctx, name)
+	if err != nil {
+		return fmt.Errorf("stop instance: %w", err)
+	}
+
+	return nil
+}
+
+// restoreRunning starts the VM after an in-place edit when the desired power
+// state is true. The plan value wins; when it is not known, the previous state
+// value is used, so an edit does not silently leave a running VM stopped.
+func (r *instanceResource) restoreRunning(ctx context.Context, name string, plan, state types.Bool) error {
+	desired := plan
+	if !knownBool(desired) {
+		desired = state
+	}
+
+	return r.startIfRunning(ctx, name, desired)
 }
 
 // instanceEditChanged reports whether any in-place edit attribute changed.

@@ -1080,6 +1080,144 @@ func TestInstanceUpdateRunningWithEdit(t *testing.T) {
 	}
 }
 
+// TestInstanceUpdateRunningEditWhileRunning pins the stop→edit→restore flow:
+// limactl edit refuses running instances, so editing an edit attribute on a
+// running=true instance must stop it first, edit, then restore the power state.
+func TestInstanceUpdateRunningEditWhileRunning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrRunning: true, attrCPUs: 8})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	stopIdx := slices.Index(svc.calls, "StopInstance")
+	editIdx := slices.Index(svc.calls, "EditInstance")
+	startIdx := slices.Index(svc.calls, "StartInstance")
+
+	if stopIdx == -1 || editIdx == -1 || startIdx == -1 {
+		t.Fatalf("expected StopInstance, EditInstance and StartInstance calls, got %v", svc.calls)
+	}
+
+	if stopIdx > editIdx || editIdx > startIdx {
+		t.Errorf("expected order StopInstance(%d) < EditInstance(%d) < StartInstance(%d), got %v",
+			stopIdx, editIdx, startIdx, svc.calls)
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if !model.Running.ValueBool() {
+		t.Error("state running = false, want true (power state restored after edit)")
+	}
+}
+
+func TestInstanceUpdateEditStoppedInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	inst := baseInstance()
+	inst.Status = instanceStatusStopped
+	svc.instances[instanceName] = inst
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if !slices.Contains(svc.calls, "EditInstance") {
+		t.Error("EditInstance should have been called for a stopped instance")
+	}
+
+	if slices.Contains(svc.calls, "StopInstance") {
+		t.Error("StopInstance should not be called when the instance is already stopped")
+	}
+}
+
+func TestInstanceUpdateEditListError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.listErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected an error diagnostic when the pre-edit status check fails, got none")
+	}
+}
+
+func TestInstanceUpdateEditStopError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.stopErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected an error diagnostic when the pre-edit stop fails, got none")
+	}
+}
+
+func TestInstanceUpdateEditRestoreError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected an error diagnostic when the post-edit start fails, got none")
+	}
+}
+
 func TestInstanceUpdateEditError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
