@@ -6,15 +6,13 @@ An [OpenTofu](https://opentofu.org) / [Terraform](https://www.terraform.io) prov
 
 Lima runs lightweight Linux virtual machines on macOS using [Virtualization.framework](https://developer.apple.com/documentation/virtualization) (Apple Silicon) or [QEMU](https://www.qemu.org/) (Intel). This provider lets you manage Lima resources declaratively with Infrastructure-as-Code.
 
-**Published at:** `registry.opentofu.org/motim/lima`
-
 ## Requirements
 
 | Requirement | Minimum version |
 |-------------|-----------------|
 | OpenTofu / Terraform | 1.x |
-| Go | 1.27.3+ (for development) |
-| Lima | 2.2.1 |
+| Go | 1.27.4+ (for development) |
+| Lima | 2.2.1 (tested up to 2.3.0) |
 
 The provider is built for macOS hosts. Lima itself only runs on macOS.
 
@@ -78,37 +76,34 @@ resource "lima_network" "custom" {
 
 | Resource | Description |
 |----------|-------------|
-| [`lima_instance`](https://registry.opentofu.org/providers/motim/lima/resources/lima-instance) | Manage Lima virtual machines — create, clone, edit, delete |
-| [`lima_disk`](https://registry.opentofu.org/providers/motim/lima/resources/lima-disk) | Create, resize, import, and delete Lima disks |
-| [`lima_network`](https://registry.opentofu.org/providers/motim/lima/resources/lima-network) | Manage Lima host networks |
+| `lima_instance` | Manage Lima virtual machines — create, clone (`clone_from`), in-place edit, start/stop (`running`), lifecycle commands (`lifecycle_command`), delete |
+| `lima_disk` | Create, resize, import, and delete Lima disks |
+| `lima_network` | Manage Lima host networks |
 
 ## Data Sources
 
 | Data Source | Description |
 |-------------|-------------|
-| [`lima_instance`](https://registry.opentofu.org/providers/motim/lima/data-sources/lima-instance) | Read an existing Lima instance |
-| [`lima_instances`](https://registry.opentofu.org/providers/motim/lima/data-sources/lima-instances) | List all Lima instances |
-| [`lima_host`](https://registry.opentofu.org/providers/motim/lima/data-sources/lima-host) | Report host info (arch, Lima version) |
-| [`lima_network`](https://registry.opentofu.org/providers/motim/lima/data-sources/lima-network) | Read a Lima network |
-| [`lima_disk`](https://registry.opentofu.org/providers/motim/lima/data-sources/lima-disk) | Read a Lima disk |
-| [`lima_inspect`](https://registry.opentofu.org/providers/motim/lima/data-sources/lima-inspect) | Inspect an instance's full configuration |
+| `lima_host` | Report host capabilities from `limactl info` |
+| `lima_instances` | List all Lima instances on the host |
+| `lima_disks` | List all Lima disks on the host |
+| `lima_networks` | List all Lima networks on the host |
 
 ## Provider Configuration
 
-| Attribute | Type | Description | Environment Variable |
-|-----------|------|-------------|---------------------|
-| `limactl_path` | `string` | Path to the `limactl` binary | `LIMA_PROVIDER_LIMACTL_PATH` |
-| `home` | `string` | Value for `LIMA_HOME` | `LIMA_HOME` |
-| `name_prefix` | `string` | Prefix applied to every instance name | `LIMA_PROVIDER_NAME_PREFIX` |
-| `environment` | `map(string)` | Additional env vars for `limactl` invocations | — |
-| `default_timeout` | `string` | Default operation timeout (e.g. `"20m"`) | `LIMA_PROVIDER_DEFAULT_TIMEOUT` |
+| Attribute | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
+| `lima_home` | `string` | Lima home directory | `~/.lima` |
+| `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
+| `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
 
 ## Development
 
 ### Prerequisites
 
-- Go 1.27.3+
-- Lima 2.2.1 with `limactl` on `PATH` (required for acceptance tests)
+- Go 1.27.4+
+- Lima 2.2.1+ (tested up to 2.3.0) with `limactl` on `PATH` (required for acceptance tests)
 
 ### Getting set up
 
@@ -126,10 +121,12 @@ Unit tests require no Lima installation and create no VMs.
 | Target | Description |
 |--------|-------------|
 | `make build` | Build binary to `bin/terraform-provider-lima` |
-| `make lint` | `gofmt` + `golangci-lint` with auto-fix |
-| `make test_unit` | Unit tests (race detector + coverage, no VM required) |
-| `make test` | Acceptance tests (`TF_ACC=1`, spins up real VMs) |
-| `make cover_view` | Open coverage report in browser |
+| `make lint` | `gofmt` + `golangci-lint` (checks only, no auto-fix) |
+| `make fix` | `go mod tidy` + `gofmt -w` + `golangci-lint --fix` |
+| `make test_unit` | Unit tests (race detector + coverage, fakes only, no VM required) |
+| `make test_acc` | Acceptance tests only (spins up real VMs in isolated per-test Lima homes) |
+| `make test` | Full suite: unit + acceptance |
+| `make coverage_view` | Open coverage report in browser |
 | `make install` | Build and copy to OpenTofu plugin directory |
 | `make clean_lima` | Delete all `tf-lima-*` VMs/disks/networks |
 | `make clean` | Full clean (bin + Lima test artifacts) |
@@ -139,18 +136,23 @@ Unit tests require no Lima installation and create no VMs.
 The provider follows a layered architecture:
 
 ```
+composition root — wires concrete implementations   main.go
+                    ↓
 Terraform provider / resource / data source     internal/provider
+                    ↓  (depends only on domain interfaces)
+domain interfaces + types                       internal/domain
                     ↓
 limactl CLI adapter + service + flag builders   internal/lima
                     ↓
-pure utilities                                  internal/helpers
+pure utilities + abstractions          internal/helpers, internal/abi
 ```
 
 Key design rules:
 
-- The Terraform layer **never** constructs command lines — it uses `lima.Limactl` and `lima.Service`.
+- The Terraform layer **never** constructs command lines — resources depend only on `domain` service interfaces; `lima.Service` implements them.
+- `main.go` is the only place concrete implementations are constructed (composition root).
 - `limactl` is the public integration API. The provider never writes to `~/.lima/`, imports Lima's Go packages, or parses human-oriented CLI output.
-- Resources embed `lima.ResourceClient` for testability with fake clients.
+- Resources take narrow `domain` service interfaces, injected via `provider.Client` — test doubles implement the same interfaces.
 - `//nolint:` directives are strictly prohibited.
 
 ## Roadmap
