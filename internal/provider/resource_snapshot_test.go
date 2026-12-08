@@ -633,7 +633,7 @@ func TestSnapshotImportStateNotConfigured(t *testing.T) {
 		t.Fatalf("resource does not implement ResourceWithImportState (%T)", res)
 	}
 
-	withImport.ImportState(context.Background(), resource.ImportStateRequest{ID: "a/b"}, resp)
+	withImport.ImportState(context.Background(), resource.ImportStateRequest{ID: slashedName}, resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("ImportState() expected error diagnostic without service, got none")

@@ -70,6 +70,9 @@ const (
 	remoteLimactl        = "/opt/homebrew/bin/limactl"
 	remoteLimaHome       = "/home/deploy/.lima"
 
+	// slashedName contains the "/" separator rejected by host and ID rules.
+	slashedName = "a/b"
+
 	networkImport      = "net-imported"
 	networkModeUserV2  = "user-v2"
 	networkModeHost    = "host"

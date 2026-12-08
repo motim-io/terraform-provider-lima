@@ -367,7 +367,7 @@ func hostsValidationCases() []hostsValidationCase {
 		},
 		{
 			name:     "slash in name",
-			hosts:    map[string]any{"a/b": map[string]any{attrHost: "x.example.com"}},
+			hosts:    map[string]any{slashedName: map[string]any{attrHost: "x.example.com"}},
 			sentinel: limaProvider.ErrInvalidHostName,
 			fragment: "must not contain '/'",
 		},

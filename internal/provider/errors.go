@@ -37,6 +37,8 @@ var (
 	errInvalidFirmwareObject        = errors.New("firmware must not be a null object; absence is handled by the caller")
 	errInvalidContainerdObject      = errors.New("containerd must not be a null object; absence is handled by the caller")
 	errInvalidOsOptsObject          = errors.New("os_opts must not be a null object; absence is handled by the caller")
+	errInvalidResourceID            = errors.New("invalid resource ID")
+	errInvalidSnapshotImport        = errors.New("invalid snapshot import ID")
 )
 
 // Exported sentinels for provider configuration validation and per-host
