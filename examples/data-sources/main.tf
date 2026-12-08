@@ -5,6 +5,9 @@
 #   - lima_instances: todas as instâncias existentes no host
 #   - lima_disks: todos os discos (inclusive os primários das instâncias)
 #   - lima_networks: todas as redes criadas
+#   - lima_templates: catálogo de templates com classificação de moving
+#     targets (templates pelados como ubuntu mudam com o tempo; os
+#     versionados como ubuntu-24.04 são pinados)
 #
 # Úteis para dashboards, validações pré-apply e diagnóstico.
 
@@ -25,6 +28,13 @@ data "lima_instances" "all" {}
 data "lima_disks" "all" {}
 
 data "lima_networks" "all" {}
+
+# Catálogo de templates filtrado por prefixo: ubuntu é um moving target
+# (Lima o atualiza com o tempo); prefira um irmão versionado pinado
+# (ubuntu-24.04) para planos reprodutíveis.
+data "lima_templates" "available" {
+  name_prefix = "ubuntu"
+}
 
 output "host_limactl_version" {
   description = "Versão do limactl instalada no host."
@@ -59,4 +69,9 @@ output "disk_count" {
 output "network_names" {
   description = "Nomes de todas as redes no host."
   value       = [for n in data.lima_networks.all.networks : n.name]
+}
+
+output "ubuntu_templates" {
+  description = "Templates ubuntu com classificação de moving target."
+  value       = data.lima_templates.available.templates
 }

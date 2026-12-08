@@ -12,7 +12,7 @@ Lima runs lightweight Linux virtual machines on macOS using [Virtualization.fram
 |-------------|-----------------|
 | OpenTofu / Terraform | 1.x |
 | Go | 1.27.4+ (for development) |
-| Lima | 2.2.1 (tested up to 2.3.0) |
+| Lima | 2.2.1 (tested up to 2.3.1) |
 
 The provider is built for macOS hosts. Lima itself only runs on macOS.
 

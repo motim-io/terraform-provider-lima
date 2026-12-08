@@ -17,12 +17,6 @@ shipped 2026-12-08 (see Done)._
 
 Medium value, medium effort — substantive work.
 
-- **Template discovery and pinning** (stages 1–2) — a rich `lima_templates`
-  data source (built on `limactl info`, works on remote hosts too) plus
-  plan-time validation that the chosen template exists and a warning for
-  moving targets like `template:ubuntu` (suggest `ubuntu-24.04` or a pinned
-  URL). The curated marketplace is deliberately out of scope (see Later).
-  Medium value, low-medium effort.
 - **Instance rename** — `limactl rename` for in-place update
   (`IsNameChanged()` plan modifier); the library wrapper (`RenameInstance`)
   already exists, unwired. The reference does **not** have rename — this is a
@@ -111,6 +105,17 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Template discovery and pinning** — the `lima_templates` data source
+  lists the host's template catalogue (remote-host aware) with moving-target
+  classification: a bare name like `ubuntu` is flagged when a public
+  versioned sibling (`ubuntu-24.04`) exists, with `name_prefix` and
+  `include_internal` filters. Plan-time validation of `lima_instance`
+  templates fails fast on a missing template (error naming the
+  `lima_templates` remedy), warns on moving targets listing their pinned
+  siblings, and checks local template paths for existence — best-effort,
+  every unreadable input skips silently. Known heuristic misses
+  (archlinux, ubuntu-lts, opensuse — no versioned siblings) are documented
+  in the design.
 - **`RestartAfterEditError`** — the edit orchestration (stop → edit → restore
   power) now keeps power-state truthfulness. A failed restart after an applied
   edit records truthful state (the applied config values + `running=false` +
