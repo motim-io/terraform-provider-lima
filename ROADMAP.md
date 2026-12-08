@@ -9,7 +9,9 @@ where it does, so the boundary is a decision rather than an omission.
 
 High/medium value, low effort — quick wins.
 
-_All Now items are done; the batch shipped 2026-12-07 (see Done)._
+_All Now items are done; the batch shipped 2026-12-07 (see Done). Next
+target: the first **Next** item — in-place edits for `mounts`,
+`port_forwards`, `additional_disks` (with drift reconciliation)._
 
 ## Next
 

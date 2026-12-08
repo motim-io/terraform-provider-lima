@@ -66,7 +66,7 @@ remote resolution — design constraint).
 
 ### Steps
 
-- [ ] **1a. Write failing tests.**
+- [x] **1a. Write failing tests.**
 
   `export_test.go` additions:
 
@@ -84,7 +84,7 @@ remote resolution — design constraint).
   - `TestClearProviderEnv` sanity: after `clearProviderEnv(t)`, all five
     keys read as "" via `os.Getenv`.
 
-- [ ] **1b. Implement `envconfig.go`.**
+- [x] **1b. Implement `envconfig.go`.**
 
   ```go
   package provider
@@ -143,7 +143,7 @@ remote resolution — design constraint).
   }
   ```
 
-- [ ] **1c. Wire into `Configure` (provider.go).**
+- [x] **1c. Wire into `Configure` (provider.go).**
 
   Replace the current timeout/startTimeout/FactoryInput block with env-aware
   resolution. Keep the existing `defaultTimeout`/`defaultStartTimeout`
@@ -158,7 +158,7 @@ remote resolution — design constraint).
   instead of `~/.lima`. `main.go`'s `HOME/.lima` fallback stays as the last
   resort (it only fires when both attribute and env are empty).
 
-- [ ] **1d. Configure-level tests (provider_configure_test.go, NOT parallel).**
+- [x] **1d. Configure-level tests (provider_configure_test.go, NOT parallel).**
 
   First add `clearProviderEnv(t)` to every existing Configure test that
   asserts default/empty values (`TestProviderConfigureSuccess` and siblings)
@@ -171,7 +171,7 @@ remote resolution — design constraint).
     error diagnostic, factory NOT called.
   - `TestProviderConfigureNegativeEnvStartTimeout`: `=-5` → error diagnostic.
 
-- [ ] **1e. Docs.**
+- [x] **1e. Docs.**
 
   `templates/index.md.tmpl`: after the provider attribute table, add a short
   note documenting the env fallbacks (names, precedence attribute > env >
@@ -179,10 +179,10 @@ remote resolution — design constraint).
   table row default to `` `$LIMA_HOME`, else `~/.lima` ``. Run `make docs`;
   commit any regenerated `docs/index.md` diff.
 
-- [ ] **1f. ROADMAP.** Move the "Environment-driven provider configuration"
+- [x] **1f. ROADMAP.** Move the "Environment-driven provider configuration"
   bullet from **Now** to the top of **Done** (newest-first list).
 
-- [ ] **1g. Gate + commit.** `make lint && make test_unit`, then:
+- [x] **1g. Gate + commit.** `make lint && make test_unit`, then:
   `git commit` — `feat: environment-driven provider configuration with LIMA_HOME fallback`
 
 ---
@@ -213,7 +213,7 @@ Block shrinking at plan time on both size attributes: `lima_disk.size`
 
 ### Steps
 
-- [ ] **2a. Failing tests (growonly_test.go, package provider_test).**
+- [x] **2a. Failing tests (growonly_test.go, package provider_test).**
 
   Export via `export_test.go`:
 
@@ -239,7 +239,7 @@ Block shrinking at plan time on both size attributes: `lima_disk.size`
   size `50GiB` and config size `20GiB`, call `res.Plan(...)`, expect an error
   diagnostic. Name: `TestDiskPlanShrinkBlocked`.
 
-- [ ] **2b. Implement `growonly.go`.**
+- [x] **2b. Implement `growonly.go`.**
 
   ```go
   package provider
@@ -288,7 +288,7 @@ Block shrinking at plan time on both size attributes: `lima_disk.size`
 
   (Imports: `context`, `fmt`, `planmodifier`, `helpers`, `path` not needed.)
 
-- [ ] **2c. Attach.**
+- [x] **2c. Attach.**
 
   `resource_disk.go` `attrSize`: add
   `PlanModifiers: []planmodifier.String{growOnlySize{}}`.
@@ -296,10 +296,10 @@ Block shrinking at plan time on both size attributes: `lima_disk.size`
   `planmodifier` and `helpers` (instance file: check — it imports `domain`
   only today; add `helpers` import there if missing).
 
-- [ ] **2d. ROADMAP.** Move "Disk grow-only plan modifier" from **Now** to
+- [x] **2d. ROADMAP.** Move "Disk grow-only plan modifier" from **Now** to
   **Done** (top of list).
 
-- [ ] **2e. Gate + commit.** `make lint && make test_unit`;
+- [x] **2e. Gate + commit.** `make lint && make test_unit`;
   `git commit` — `feat: block disk shrink at plan time (grow-only modifier)`
 
 ---
@@ -330,13 +330,13 @@ update (`applyRunning`), post-edit (`restoreRunning`).
 
 ### Steps
 
-- [ ] **3a. Fake knob (fakes_test.go).** Add field
+- [x] **3a. Fake knob (fakes_test.go).** Add field
   `createStatus string` to `fakeInstanceService`; in `CreateInstance`, after
   `inst := baseInstance()`, apply
   `if f.createStatus != "" { inst.Status = f.createStatus }`. Empty default
   keeps existing behavior (`instanceStatus` = "Running").
 
-- [ ] **3b. Failing tests (resource_instance_test.go).**
+- [x] **3b. Failing tests (resource_instance_test.go).**
 
   - `TestInstanceCreateRunningDegradedStart`: `svc.startErr = errFakeOp`,
     default create status Running, `running = true`. Create → NO error
@@ -356,7 +356,7 @@ update (`applyRunning`), post-edit (`restoreRunning`).
     error from a failed start while the fake instance is Running gets
     `createStatus = instanceStatusStopped` (same rationale as 3b-2).
 
-- [ ] **3c. Implement (resource_instance.go).**
+- [x] **3c. Implement (resource_instance.go).**
 
   New helper:
 
@@ -397,10 +397,10 @@ update (`applyRunning`), post-edit (`restoreRunning`).
   - Update (~line 906): same after `applyRunning`.
   - `applyEdit` (~line 1008): same after `restoreRunning`.
 
-- [ ] **3d. ROADMAP.** Move "Degraded-start tolerance" from **Now** to
+- [x] **3d. ROADMAP.** Move "Degraded-start tolerance" from **Now** to
   **Done** (top).
 
-- [ ] **3e. Gate + commit.** `make lint && make test_unit`;
+- [x] **3e. Gate + commit.** `make lint && make test_unit`;
   `git commit` — `feat: tolerate degraded limactl start when instance is running`
 
 ---
@@ -434,7 +434,7 @@ add a central diagnostic renderer, and apply it at every service-error
 
 ### Steps
 
-- [ ] **4a. Move sentinels.**
+- [x] **4a. Move sentinels.**
 
   `internal/domain/errors.go` — append to the sentinel var block:
 
@@ -463,7 +463,7 @@ add a central diagnostic renderer, and apply it at every service-error
   tests keep matching via the aliases (same error values). Run
   `go test ./internal/lima/...` to confirm nothing breaks.
 
-- [ ] **4b. Renderer (provider/errors.go).**
+- [x] **4b. Renderer (provider/errors.go).**
 
   ```go
   // serviceError renders a service error for a diagnostic: SSH transport
@@ -490,7 +490,7 @@ add a central diagnostic renderer, and apply it at every service-error
   Export for tests via `export_test.go`:
   `func ServiceError(err error, summary string) (string, string) { return serviceError(err, summary) }`
 
-- [ ] **4c. Apply at sites.**
+- [x] **4c. Apply at sites.**
 
   Shared helpers (`hostresource.go`):
   - `listHostResource` line ~66 and `deleteHostResource` line ~89: replace
@@ -513,7 +513,7 @@ add a central diagnostic renderer, and apply it at every service-error
   import-ID parse errors, "Invalid Host" (has its own remedy), and data
   sources (design scope: resources only).
 
-- [ ] **4d. Tests.**
+- [x] **4d. Tests.**
 
   - `provider/errors_test.go` (new, or extend an existing file): direct
     `ServiceError` unit tests — SSH error → ("SSH Transport Error", detail
@@ -529,10 +529,10 @@ add a central diagnostic renderer, and apply it at every service-error
   - Read path: fake `listErr` wrapped with `domain.ErrRemoteLimactlNotFound`
     → `TestInstanceReadRemoteLimactlNotFound` asserts the dedicated summary.
 
-- [ ] **4e. ROADMAP.** Move "Dedicated `ErrSSHTransport` diagnostics" from
+- [x] **4e. ROADMAP.** Move "Dedicated `ErrSSHTransport` diagnostics" from
   **Now** to **Done** (top).
 
-- [ ] **4f. Gate + commit.** `make lint && make test_unit`;
+- [x] **4f. Gate + commit.** `make lint && make test_unit`;
   `git commit` — `feat: dedicated diagnostics for SSH transport failures`
 
 ---
@@ -559,13 +559,13 @@ used to validate examples locally), then `fmt -check` + `init -backend=false`
 
 ### Steps
 
-- [ ] **5a. Reproduce locally first.** Run the exact commands the job will
+- [x] **5a. Reproduce locally first.** Run the exact commands the job will
   run (build + dev-overrides rc + loop over `examples/*/` with
   `tofu -chdir=... fmt -check`, `init -backend=false`, `validate`). If any
   example fails `fmt -check`, run `tofu fmt` on it and include the formatting
   fix in this task's commit.
 
-- [ ] **5b. Add the job** (after the `unit` job; keep `acc` last):
+- [x] **5b. Add the job** (after the `unit` job; keep `acc` last):
 
   ```yaml
     examples:
@@ -608,10 +608,10 @@ used to validate examples locally), then `fmt -check` + `init -backend=false`
   use `source = "motim/lima"` which matches the dev-overrides key exactly;
   `tofu_wrapper: false` keeps plain tofu semantics.
 
-- [ ] **5c. ROADMAP.** Move "Examples validation in CI" from **Now** to
+- [x] **5c. ROADMAP.** Move "Examples validation in CI" from **Now** to
   **Done** (top).
 
-- [ ] **5d. Gate + commit.** `make lint` (workflow yaml isn't linted by Go
+- [x] **5d. Gate + commit.** `make lint` (workflow yaml isn't linted by Go
   tooling, but keep the gate green);
   `git commit` — `ci: validate examples on every push (fmt + tofu validate)`
 
@@ -619,17 +619,17 @@ used to validate examples locally), then `fmt -check` + `init -backend=false`
 
 ## Task 6 — Final gates and wrap-up
 
-- [ ] **6a. Full gates:** `make lint`, `make test_unit`, `make test_acc`,
+- [x] **6a. Full gates:** `make lint`, `make test_unit`, `make test_acc`,
   `make docs-check`. All green required.
-- [ ] **6b. Coverage:** `go tool cover -func=.coverage.out | tail -1` —
+- [x] **6b. Coverage:** `go tool cover -func=.coverage.out | tail -1` —
   combined coverage must remain 100% (AGENTS.md target). If the new code
   (envconfig, growonly, serviceError, startInstanceWithTolerance) has
   uncovered branches, add tests until 100%.
-- [ ] **6c. ROADMAP consistency:** the **Now** section must be empty except
+- [x] **6c. ROADMAP consistency:** the **Now** section must be empty except
   possibly a note; all five items appear in **Done**; no dangling references.
   If **Now** becomes empty, state the next target explicitly (first **Next**
   item) so the file still reads as a roadmap.
-- [ ] **6d.** Commit any residual diffs (docs regen, coverage tests):
+- [x] **6d.** Commit any residual diffs (docs regen, coverage tests):
   `chore: roadmap Now batch wrap-up` — or fold into 6a–6c fixes.
 
 ## Out of scope (explicit)
