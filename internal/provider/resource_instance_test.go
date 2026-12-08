@@ -2507,7 +2507,7 @@ func TestInstanceModifyPlanTemplateMissing(t *testing.T) {
 		t.Fatal("ModifyPlan() expected an error for a missing template, got none")
 	}
 
-	assertDiagSummary(t, resp.Diagnostics, "Template Not Found")
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityError, "Template Not Found")
 }
 
 func TestInstanceModifyPlanTemplateMovingTarget(t *testing.T) {
@@ -2528,6 +2528,7 @@ func TestInstanceModifyPlanTemplateMovingTarget(t *testing.T) {
 		t.Fatal("ModifyPlan() expected a warning for a moving target, got none")
 	}
 
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template Is a Moving Target")
 	assertDiagDetail(t, resp.Diagnostics, "ubuntu-24.04")
 }
 
@@ -2560,7 +2561,7 @@ func TestInstanceModifyPlanLocalTemplateMissing(t *testing.T) {
 		t.Fatal("ModifyPlan() expected an error for a missing local template, got none")
 	}
 
-	assertDiagSummary(t, resp.Diagnostics, "Template File Not Found")
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityError, "Template File Not Found")
 }
 
 func TestInstanceModifyPlanLocalTemplateExists(t *testing.T) {
@@ -2632,6 +2633,26 @@ func TestInstanceModifyPlanYAMLSuffix(t *testing.T) {
 	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
 		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
 	}
+}
+
+func TestInstanceModifyPlanYAMLSuffixMovingTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	// ubuntu.yaml normalizes to ubuntu, a moving target — the warning must
+	// fire on the normalized name, not only on exact catalogue matches.
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: "template:ubuntu.yaml"}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template Is a Moving Target")
+	assertDiagDetail(t, resp.Diagnostics, "ubuntu-24.04")
 }
 
 func TestInstanceModifyPlanNullTemplate(t *testing.T) {

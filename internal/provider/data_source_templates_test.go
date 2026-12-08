@@ -192,6 +192,23 @@ func TestTemplatesDataSourceRead(t *testing.T) {
 	if _, ok := byName["_images/ubuntu-20.04"]; ok {
 		t.Error("internal template should be hidden by default")
 	}
+
+	if byName[variantUbuntu].Location != "/templates/ubuntu.yaml" {
+		t.Errorf("ubuntu location = %q, want %q", byName[variantUbuntu].Location, "/templates/ubuntu.yaml")
+	}
+
+	assertTemplatesNullInputEcho(t, model)
+}
+
+// assertTemplatesNullInputEcho asserts the data source echoed null inputs
+// back as null — state mirrors configuration.
+func assertTemplatesNullInputEcho(t *testing.T, model templatesOutputModelForTest) {
+	t.Helper()
+
+	if !model.NamePrefix.IsNull() || !model.IncludeInternal.IsNull() || !model.Host.IsNull() {
+		t.Errorf("input echo = prefix %v, include_internal %v, host %v; want all null",
+			model.NamePrefix, model.IncludeInternal, model.Host)
+	}
 }
 
 func TestTemplatesDataSourceNamePrefix(t *testing.T) {
@@ -221,6 +238,10 @@ func TestTemplatesDataSourceNamePrefix(t *testing.T) {
 		if !strings.HasPrefix(entry.Name, variantUbuntu) {
 			t.Errorf("template %q does not match prefix ubuntu", entry.Name)
 		}
+	}
+
+	if model.NamePrefix.ValueString() != variantUbuntu {
+		t.Errorf("name_prefix echo = %q, want %q", model.NamePrefix.ValueString(), variantUbuntu)
 	}
 }
 

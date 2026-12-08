@@ -41,17 +41,18 @@ func assertDiagDetail(t *testing.T, diags diag.Diagnostics, fragment string) {
 	t.Errorf("diagnostics = %v, want a detail containing %q", diags, fragment)
 }
 
-// assertDiagSummary asserts that diags contain an error with the given summary.
-func assertDiagSummary(t *testing.T, diags diag.Diagnostics, summary string) {
+// assertDiagSummary asserts that diags contain a diagnostic with the given
+// severity and summary.
+func assertDiagSummary(t *testing.T, diags diag.Diagnostics, severity diag.Severity, summary string) {
 	t.Helper()
 
 	for _, di := range diags {
-		if di.Severity() == diag.SeverityError && di.Summary() == summary {
+		if di.Severity() == severity && di.Summary() == summary {
 			return
 		}
 	}
 
-	t.Errorf("diagnostics = %v, want an error with summary %q", diags, summary)
+	t.Errorf("diagnostics = %v, want a %s diagnostic with summary %q", diags, severity, summary)
 }
 
 // importRemoteState drives ImportState on res with the given import ID and
