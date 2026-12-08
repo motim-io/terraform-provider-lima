@@ -189,6 +189,8 @@ Pure data; no behaviour. Everything downstream depends on these names.
   `make test_unit`.
 - [x] **1e. Commit**: `feat(domain): config view list fields and SetExpressions on ResolvedConfig`
 
+> **Done** — commit `eb83031`. Shipped as designed.
+
 ---
 
 ## Task 2 — `--set` expression builder + lima wiring
@@ -285,6 +287,8 @@ carry (plain-mode gating and preservation are Task 3/4 — lima stays dumb).
 
 - [x] `make lint`; targeted tests; `make test_unit`.
 - [x] Commit: `feat(lima): build --set expressions for list edits`
+
+> **Done** — commit `0948364`. Shipped as designed.
 
 ---
 
@@ -396,6 +400,8 @@ live in ONE new file with a single comparison rule set.
 
 - [x] `make lint`; targeted tests; `make test_unit`.
 - [x] Commit: `feat(provider): list preservation and no-op guard helpers`
+
+> **Done** — commit `a96372b`. Shipped as designed.
 
 ---
 
@@ -519,6 +525,10 @@ live in ONE new file with a single comparison rule set.
 - [x] `make lint`; targeted tests; `make test_unit`; `make docs-check`.
 - [x] Commit: `feat(provider): in-place edits for mounts, port_forwards and additional_disks`
 
+> **Done** — commit `a456476`. Shipped as designed, plus a merge dedup fix:
+> `merge*ForEdit` skips preserved entries colliding with declared entries
+> (covered by `TestMergeDropsPreservedCollidingWithDeclared`).
+
 ---
 
 ## Task 5 — Read reconciliation (feature complete)
@@ -592,6 +602,13 @@ skips silently.
 - [x] `make lint`; targeted tests; `make test_unit` (100% on new code).
 - [x] Commit: `feat(provider): reconcile declared list entries against live config`
 
+> **Done** — commit `0cc6fb0`. Deviation: element-wise reconciliation instead
+> of rebuilding from the reconciled slice — unchanged entries keep their
+> ORIGINAL state object (byte-equivalent when nothing drifted), because
+> `FromList` collapses null→zero value and a naive rebuild would turn state
+> nulls into `""`/`false`, creating perpetual cosmetic diffs. Port-forward
+> rebuilds consult the original state element to keep declared nulls null.
+
 ---
 
 ## Task 6 — Acceptance tests + ROADMAP + final gates
@@ -654,15 +671,29 @@ provider-level TF acceptance harness). Tests live in
 
 ### Final gates (all must pass before the wrap-up commit)
 
-- [ ] `make lint` — 0 issues.
-- [ ] `make test_unit` — PASS, 100% coverage on all new code
+- [x] `make lint` — 0 issues.
+- [x] `make test_unit` — PASS, 100% coverage on all new code
       (`go tool cover -func=.coverage.out` spot-check the new files:
       `setexpr.go`, `listedit.go`, `instancereconcile.go`, the edited
-      resource functions).
-- [ ] `make test_acc` — PASS (real Lima 2.3.0; `make clean_lima` runs first
-      per the Makefile).
-- [ ] `make docs-check` — up to date (Task 4 description changes).
-- [ ] Commit: `test: acceptance coverage for in-place list edits; ROADMAP Next→Done`
+      resource functions). The only uncovered lines are the branches
+      documented with `// coverage:` comments (unreachable by construction).
+- [x] `make test_acc` — PASS (real Lima 2.3.1 — the plan text's 2.3.0 is
+      stale; `make clean_lima` runs first per the Makefile).
+- [x] `make docs-check` — up to date (Task 4 description changes).
+- [x] Commit: `test: acceptance coverage for in-place list edits; ROADMAP Next→Done`
+
+> **Done** — deviations: (1) a hermetic test home has no
+> `_config/default.yaml` layer, so Lima adds no default "~" mount of its own
+> and the planned create-time-merge assertion does not hold there; foreign
+> entries (what the default layer contributes on real hosts) are simulated
+> with an out-of-band `edit --set` in the new
+> `TestAccServiceEditPreservesForeignEntries`, whose merged edit list is
+> exactly what the provider's Update merge produces. (2) VERIFIED:
+> `limactl create` tolerates an `additionalDisks` entry for a disk that does
+> not exist yet (Lima 2.3.1); the create-disk-first fallback stays as a
+> safety net. (3) The raw-edit drift test builds its Controller through
+> `testControllerOptions()` + `TestLimactlBinary` (the empty `Path` the
+> helper leaves would fail `exec.LookPath`).
 
 ---
 

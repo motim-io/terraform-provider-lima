@@ -9,20 +9,14 @@ where it does, so the boundary is a decision rather than an omission.
 
 High/medium value, low effort — quick wins.
 
-_All Now items are done; the batch shipped 2026-12-07 (see Done). Next
-target: the first **Next** item — in-place edits for `mounts`,
-`port_forwards`, `additional_disks` (with drift reconciliation)._
+_All Now items are done (see Done). The first **Next** item — in-place edits
+for `mounts`, `port_forwards`, `additional_disks` with drift reconciliation —
+shipped 2026-12-08 (see Done)._
 
 ## Next
 
 Medium value, medium effort — substantive work.
 
-- **In-place edits for `mounts`, `port_forwards`, `additional_disks`** — the
-  marquee service gap. These are `RequiresReplace` today (any change destroys
-  the VM); the reference edits via `limactl edit --set` with merge semantics.
-  Includes **drift reconciliation** (Read reconciles externally-changed entries
-  back into state, turning drift into an ordinary plan diff) — the two ship
-  together. High value, high effort.
 - **Partial create recovery** — keep the instance in state when a post-create
   step (start, protect, autostart) fails, so destroy can clean it up
   (best-effort state + an explanatory error). Today a failed post-create step
@@ -124,6 +118,19 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **In-place edits for `mounts`, `port_forwards`, `additional_disks`** — the
+  marquee service gap, closed. These lists are no longer `RequiresReplace`:
+  edits flow through `limactl edit` override flags plus `--set` yq
+  expressions (`SetExpressions` on `ResolvedConfig`, built by
+  `buildSetExpressions`). Edit semantics match the reference: identity-based
+  matching (normalized mount location; guest socket/port/range for forwards;
+  disk name), template contributions preserved across `--set` (which
+  replaces whole lists), deduped merges, and a no-op guard. Includes **drift
+  reconciliation**: Read reconciles declared entries against the live config
+  (Running/Stopped only, silent-skip on every failure mode, template
+  expressions untouched), turning out-of-Terraform changes into ordinary
+  plan diffs. Fresh-create equivalence and the Lima-side mechanics are
+  covered by service-level acceptance tests.
 - **Examples validation in CI** — new `examples` job runs `tofu fmt -check`
   + `tofu validate` over every `examples/*/` dir on every push/PR, against
   the provider built in-job via `dev_overrides` (`motim/lima`). No `tofu
