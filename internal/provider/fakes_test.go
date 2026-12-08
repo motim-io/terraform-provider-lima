@@ -699,6 +699,17 @@ func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
 	}
 }
 
+// newInstanceClientWithRemote builds a client whose remote host name serves
+// instances from remoteSvc; the local host serves from localSvc.
+func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remoteName string) *limaProvider.Client {
+	return &limaProvider.Client{
+		Local: limaProvider.HostServices{Host: nil, Instance: localSvc, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{
+			remoteName: {Host: nil, Instance: remoteSvc, Disk: nil, Network: nil, Snapshot: nil},
+		},
+	}
+}
+
 func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
 	return &limaProvider.Client{
 		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil},

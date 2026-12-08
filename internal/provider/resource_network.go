@@ -43,7 +43,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
-				Description: "Host where the resource lives. Defaults to the implicit local host.",
+				Description: hostAttrDescription,
 			},
 			attrMode: schema.StringAttribute{
 				Optional:      true,

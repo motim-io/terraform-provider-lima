@@ -217,4 +217,8 @@ const (
 	// localHostName is the reserved host name of the implicit local host.
 	// Resources referencing it (or the empty name) run against the local host.
 	localHostName = "local"
+
+	// hostAttrDescription is the shared schema description of the host
+	// attribute on host-aware resources.
+	hostAttrDescription = "Host where the resource lives. Defaults to the implicit local host."
 )

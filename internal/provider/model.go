@@ -18,6 +18,7 @@ import (
 type InstanceModel struct {
 	ID                    types.String `tfsdk:"id"`
 	Name                  types.String `tfsdk:"name"`
+	Host                  types.String `tfsdk:"host"`
 	Template              types.String `tfsdk:"template"`
 	Config                types.String `tfsdk:"config"`
 	Images                types.List   `tfsdk:"images"`
@@ -121,7 +122,7 @@ func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 	}
 	// A raw configured message is kept as-is: Lima renders it into inst.Message.
 	model.Protected = types.BoolValue(inst.Protected)
-	model.ID = types.StringValue(inst.Name)
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), inst.Name))
 
 	if inst.SSHLocalPort != nil {
 		model.SSHLocalPort = types.Int64Value(int64(*inst.SSHLocalPort))

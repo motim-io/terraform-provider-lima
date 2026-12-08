@@ -45,7 +45,7 @@ func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
-				Description: "Host where the resource lives. Defaults to the implicit local host.",
+				Description: hostAttrDescription,
 			},
 			attrSize: schema.StringAttribute{
 				Required:    true,

@@ -185,7 +185,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		func() resource.Resource {
-			return &instanceResource{service: nil}
+			return &instanceResource{client: nil}
 		},
 		func() resource.Resource {
 			return &diskResource{client: nil}

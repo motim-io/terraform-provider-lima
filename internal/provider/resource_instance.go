@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	mapplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	objectplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	planmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -23,7 +23,7 @@ import (
 
 // instanceResource implements the lima_instance resource.
 type instanceResource struct {
-	service domain.InstanceService
+	client *Client
 }
 
 // Metadata returns the full resource type name.
@@ -57,6 +57,14 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 			Required:      true,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			Description:   "Lima instance name.",
+		},
+		attrHost: schema.StringAttribute{
+			Optional: true,
+			Default:  stringdefault.StaticString(localHostName),
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.RequiresReplace(),
+			},
+			Description: hostAttrDescription,
 		},
 		attrTemplate: schema.StringAttribute{
 			Optional:      true,
@@ -686,12 +694,12 @@ func (r *instanceResource) Configure(
 		return
 	}
 
-	r.service = client.Local.Instance
+	r.client = client
 }
 
 // Create creates the instance via the lima library.
 func (r *instanceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -706,8 +714,8 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	name, ok := validateInstanceName(model.Name)
-	if !ok {
+	name, nameOK := validateInstanceName(model.Name)
+	if !nameOK {
 		resp.Diagnostics.AddError("Missing Instance Name", errMissingResourceName.Error())
 
 		return
@@ -720,28 +728,35 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	err = r.createInstance(ctx, name, cfg)
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	svc := services.Instance
+
+	err = r.createInstance(ctx, svc, name, cfg)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Instance", err.Error())
 
 		return
 	}
 
-	err = r.startIfRunning(ctx, name, model.Running)
+	err = r.startIfRunning(ctx, svc, name, model.Running)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Start Instance", err.Error())
 
 		return
 	}
 
-	r.execLifecycleOnCreate(ctx, name, model.LifecycleCommand, resp)
-	r.refreshInstance(ctx, &model)
+	r.execLifecycleOnCreate(ctx, svc, name, model.LifecycleCommand, resp)
+	r.refreshInstance(ctx, svc, &model)
 	resp.State.Set(ctx, &model)
 }
 
 // Read refreshes the Terraform state from the live instance.
 func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -756,26 +771,23 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	inst, err := r.service.ListInstance(ctx, model.Name.ValueString())
-	if err != nil {
-		if errors.Is(err, domain.ErrInstanceNotFound) {
-			resp.State.RemoveResource(ctx)
-
-			return
-		}
-
-		resp.Diagnostics.AddError("Unable to Read Instance", err.Error())
-
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
 		return
 	}
 
-	model.ApplyInstance(inst)
-	resp.State.Set(ctx, &model)
+	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Instance.ListInstance,
+		domain.ErrInstanceNotFound, "Unable to Read Instance",
+		func(live domain.Instance) {
+			model.ApplyInstance(live)
+			resp.State.Set(ctx, &model)
+		},
+		&resp.Diagnostics)
 }
 
 // Update applies in-place changes supported by limactl.
 func (r *instanceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -797,44 +809,28 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
+	services, ok := resolveHostServices(r.client, plan.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	svc := services.Instance
+
 	name := plan.Name.ValueString()
 
-	err := r.applyProtected(ctx, name, plan.Protected, state.Protected)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Protection", err.Error())
+	r.applyUpdateChanges(ctx, svc, name, plan, state, resp)
 
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	err = r.applyAutostart(ctx, name, plan.Autostart, state.Autostart)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Autostart", err.Error())
-
-		return
-	}
-
-	if instanceEditChanged(&plan, &state) {
-		r.applyEdit(ctx, name, plan, state, resp)
-
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	} else {
-		err = r.applyRunning(ctx, name, plan.Running, state.Running)
-		if err != nil {
-			resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
-
-			return
-		}
-	}
-
-	r.refreshInstance(ctx, &plan)
+	r.refreshInstance(ctx, svc, &plan)
 	resp.State.Set(ctx, &plan)
 }
 
 // Delete removes the instance from Lima.
 func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -849,26 +845,67 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	err := r.service.DeleteInstance(ctx, model.Name.ValueString())
-	if err != nil {
-		if errors.Is(err, domain.ErrInstanceNotFound) {
-			// Already gone; remove from state.
-			return
-		}
-
-		resp.Diagnostics.AddError("Unable to Delete Instance", err.Error())
-
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
 		return
 	}
+
+	deleteHostResource(ctx, model.Name.ValueString(), services.Instance.DeleteInstance,
+		domain.ErrInstanceNotFound, "Unable to Delete Instance", &resp.Diagnostics)
 }
 
-// ImportState sets the ID (and name) attribute from the import ID.
+// ImportState sets the ID, host, and name attributes from the import ID.
 func (r *instanceResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
+	host, name, err := splitResourceID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+
+		return
+	}
+
 	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
-	diags := resp.State.SetAttribute(ctx, path.Root(attrName), req.ID)
+	diags := resp.State.SetAttribute(ctx, path.Root(attrHost), host)
 	resp.Diagnostics.Append(diags...)
+	diags = resp.State.SetAttribute(ctx, path.Root(attrName), name)
+	resp.Diagnostics.Append(diags...)
+}
+
+// applyUpdateChanges applies the protection, autostart, and edit-or-power
+// state changes to the instance. Failures are added to resp.Diagnostics;
+// callers must check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) applyUpdateChanges(
+	ctx context.Context,
+	svc domain.InstanceService,
+	name string,
+	plan, state InstanceModel,
+	resp *resource.UpdateResponse,
+) {
+	err := r.applyProtected(ctx, svc, name, plan.Protected, state.Protected)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Protection", err.Error())
+
+		return
+	}
+
+	err = r.applyAutostart(ctx, svc, name, plan.Autostart, state.Autostart)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Autostart", err.Error())
+
+		return
+	}
+
+	if instanceEditChanged(&plan, &state) {
+		r.applyEdit(ctx, svc, name, plan, state, resp)
+
+		return
+	}
+
+	err = r.applyRunning(ctx, svc, name, plan.Running, state.Running)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
+	}
 }
 
 // validateInstanceName checks that the name is valid and returns it trimmed.
@@ -886,13 +923,15 @@ func validateInstanceName(name types.String) (string, bool) {
 }
 
 // createInstance creates or clones the instance based on the config.
-func (r *instanceResource) createInstance(ctx context.Context, name string, cfg *domain.InstanceConfig) error {
+func (r *instanceResource) createInstance(
+	ctx context.Context, svc domain.InstanceService, name string, cfg *domain.InstanceConfig,
+) error {
 	var err error
 
 	if cfg.CloneFrom != "" {
-		err = r.service.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
+		err = svc.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
 	} else {
-		err = r.service.CreateInstance(ctx, name, cfg)
+		err = svc.CreateInstance(ctx, name, cfg)
 	}
 
 	if err != nil {
@@ -904,14 +943,14 @@ func (r *instanceResource) createInstance(ctx context.Context, name string, cfg 
 
 // execLifecycleOnCreate executes the on_create lifecycle command if set.
 func (r *instanceResource) execLifecycleOnCreate(
-	ctx context.Context, name string, lcObj types.Object, resp *resource.CreateResponse,
+	ctx context.Context, svc domain.InstanceService, name string, lcObj types.Object, resp *resource.CreateResponse,
 ) {
 	lc := LifecycleCommandFromObject(lcObj)
 	if lc == nil || lc.OnCreate == "" {
 		return
 	}
 
-	err := r.service.ExecInInstance(ctx, name, lc.OnCreate)
+	err := svc.ExecInInstance(ctx, name, lc.OnCreate)
 	if err != nil {
 		resp.Diagnostics.AddWarning(
 			"Lifecycle Command Failed",
@@ -922,14 +961,14 @@ func (r *instanceResource) execLifecycleOnCreate(
 
 // execLifecycleOnUpdate executes the on_update lifecycle command if set.
 func (r *instanceResource) execLifecycleOnUpdate(
-	ctx context.Context, name string, lcObj types.Object, resp *resource.UpdateResponse,
+	ctx context.Context, svc domain.InstanceService, name string, lcObj types.Object, resp *resource.UpdateResponse,
 ) {
 	lc := LifecycleCommandFromObject(lcObj)
 	if lc == nil || lc.OnUpdate == "" {
 		return
 	}
 
-	err := r.service.ExecInInstance(ctx, name, lc.OnUpdate)
+	err := svc.ExecInInstance(ctx, name, lc.OnUpdate)
 	if err != nil {
 		resp.Diagnostics.AddWarning(
 			"Lifecycle Command Failed",
@@ -946,44 +985,45 @@ func (r *instanceResource) execLifecycleOnUpdate(
 // continuing.
 func (r *instanceResource) applyEdit(
 	ctx context.Context,
+	svc domain.InstanceService,
 	name string,
 	plan, state InstanceModel,
 	resp *resource.UpdateResponse,
 ) {
-	err := r.stopForEdit(ctx, name)
+	err := r.stopForEdit(ctx, svc, name)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
 
 		return
 	}
 
-	err = r.service.EditInstance(ctx, name, editConfigFromPlan(&plan))
+	err = svc.EditInstance(ctx, name, editConfigFromPlan(&plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
 
 		return
 	}
 
-	err = r.restoreRunning(ctx, name, plan.Running, state.Running)
+	err = r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
 
 		return
 	}
 
-	r.execLifecycleOnUpdate(ctx, name, plan.LifecycleCommand, resp)
+	r.execLifecycleOnUpdate(ctx, svc, name, plan.LifecycleCommand, resp)
 }
 
 // refreshInstance re-reads live state and fills the model. Not fatal on failure:
 // the model already holds good config values, and the next refresh fills the rest.
-func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceModel) {
+func (r *instanceResource) refreshInstance(ctx context.Context, svc domain.InstanceService, model *InstanceModel) {
 	if model == nil {
 		// coverage: callers always pass a non-nil model; this guard is
 		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 
-	inst, err := r.service.ListInstance(ctx, model.Name.ValueString())
+	inst, err := svc.ListInstance(ctx, model.Name.ValueString())
 	if err != nil {
 		return
 	}
@@ -992,13 +1032,15 @@ func (r *instanceResource) refreshInstance(ctx context.Context, model *InstanceM
 }
 
 // applyProtected applies the protected state change when the plan differs.
-func (r *instanceResource) applyProtected(ctx context.Context, name string, plan, state types.Bool) error {
+func (r *instanceResource) applyProtected(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) error {
 	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
 		return nil
 	}
 
 	if plan.ValueBool() {
-		err := r.service.ProtectInstance(ctx, name)
+		err := svc.ProtectInstance(ctx, name)
 		if err != nil {
 			return fmt.Errorf("protect instance: %w", err)
 		}
@@ -1006,7 +1048,7 @@ func (r *instanceResource) applyProtected(ctx context.Context, name string, plan
 		return nil
 	}
 
-	err := r.service.UnprotectInstance(ctx, name)
+	err := svc.UnprotectInstance(ctx, name)
 	if err != nil {
 		return fmt.Errorf("unprotect instance: %w", err)
 	}
@@ -1015,13 +1057,15 @@ func (r *instanceResource) applyProtected(ctx context.Context, name string, plan
 }
 
 // applyAutostart applies the autostart state change when the plan differs.
-func (r *instanceResource) applyAutostart(ctx context.Context, name string, plan, state types.Bool) error {
+func (r *instanceResource) applyAutostart(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) error {
 	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
 		return nil
 	}
 
 	if plan.ValueBool() {
-		err := r.service.EnableAutostart(ctx, name)
+		err := svc.EnableAutostart(ctx, name)
 		if err != nil {
 			return fmt.Errorf("enable autostart: %w", err)
 		}
@@ -1029,7 +1073,7 @@ func (r *instanceResource) applyAutostart(ctx context.Context, name string, plan
 		return nil
 	}
 
-	err := r.service.DisableAutostart(ctx, name)
+	err := svc.DisableAutostart(ctx, name)
 	if err != nil {
 		return fmt.Errorf("disable autostart: %w", err)
 	}
@@ -1040,12 +1084,14 @@ func (r *instanceResource) applyAutostart(ctx context.Context, name string, plan
 // startIfRunning starts the VM when the desired running state is known and
 // true. Used on create (so lifecycle on_create runs against a booted guest)
 // and after in-place edits (to restore power state). Unset or false is a no-op.
-func (r *instanceResource) startIfRunning(ctx context.Context, name string, running types.Bool) error {
+func (r *instanceResource) startIfRunning(
+	ctx context.Context, svc domain.InstanceService, name string, running types.Bool,
+) error {
 	if !knownBool(running) || !running.ValueBool() {
 		return nil
 	}
 
-	err := r.service.StartInstance(ctx, name)
+	err := svc.StartInstance(ctx, name)
 	if err != nil {
 		return fmt.Errorf("start instance: %w", err)
 	}
@@ -1054,13 +1100,15 @@ func (r *instanceResource) startIfRunning(ctx context.Context, name string, runn
 }
 
 // applyRunning applies the running state change when the plan differs.
-func (r *instanceResource) applyRunning(ctx context.Context, name string, plan, state types.Bool) error {
+func (r *instanceResource) applyRunning(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) error {
 	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
 		return nil
 	}
 
 	if plan.ValueBool() {
-		err := r.service.StartInstance(ctx, name)
+		err := svc.StartInstance(ctx, name)
 		if err != nil {
 			return fmt.Errorf("start instance: %w", err)
 		}
@@ -1068,7 +1116,7 @@ func (r *instanceResource) applyRunning(ctx context.Context, name string, plan, 
 		return nil
 	}
 
-	err := r.service.StopInstance(ctx, name)
+	err := svc.StopInstance(ctx, name)
 	if err != nil {
 		return fmt.Errorf("stop instance: %w", err)
 	}
@@ -1079,8 +1127,8 @@ func (r *instanceResource) applyRunning(ctx context.Context, name string, plan, 
 // stopForEdit stops the VM when it is running. limactl edit refuses running
 // instances, and limactl stop refuses stopped ones, so the live status is
 // checked first.
-func (r *instanceResource) stopForEdit(ctx context.Context, name string) error {
-	inst, err := r.service.ListInstance(ctx, name)
+func (r *instanceResource) stopForEdit(ctx context.Context, svc domain.InstanceService, name string) error {
+	inst, err := svc.ListInstance(ctx, name)
 	if err != nil {
 		return fmt.Errorf("list instance: %w", err)
 	}
@@ -1089,7 +1137,7 @@ func (r *instanceResource) stopForEdit(ctx context.Context, name string) error {
 		return nil
 	}
 
-	err = r.service.StopInstance(ctx, name)
+	err = svc.StopInstance(ctx, name)
 	if err != nil {
 		return fmt.Errorf("stop instance: %w", err)
 	}
@@ -1100,13 +1148,15 @@ func (r *instanceResource) stopForEdit(ctx context.Context, name string) error {
 // restoreRunning starts the VM after an in-place edit when the desired power
 // state is true. The plan value wins; when it is not known, the previous state
 // value is used, so an edit does not silently leave a running VM stopped.
-func (r *instanceResource) restoreRunning(ctx context.Context, name string, plan, state types.Bool) error {
+func (r *instanceResource) restoreRunning(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) error {
 	desired := plan
 	if !knownBool(desired) {
 		desired = state
 	}
 
-	return r.startIfRunning(ctx, name, desired)
+	return r.startIfRunning(ctx, svc, name, desired)
 }
 
 // instanceEditChanged reports whether any in-place edit attribute changed.

@@ -52,7 +52,7 @@ func TestInstanceSchema(t *testing.T) {
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
 	for _, name := range []string{
-		attrName, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", imageAttrArch,
+		attrName, attrHost, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", imageAttrArch,
 		attrVMType, "mount_type", attrProtected, attrAutostart, attrRunning,
 		"plain", "status", "hostname", "dir", "ssh_address", "ssh_config_file", "ssh_local_port", "message",
 	} {
@@ -505,8 +505,8 @@ func TestInstanceRead(t *testing.T) {
 		t.Error("state running = false, want true (live status is Running)")
 	}
 
-	if model.ID.ValueString() != instanceName {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), instanceName)
+	if model.ID.ValueString() != hostNameLocal+"/"+instanceName {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+instanceName)
 	}
 }
 
@@ -720,7 +720,9 @@ func TestInstanceImportState(t *testing.T) {
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
-	assertImportedState(t, res, instanceImport, instanceImport,
+	importID := hostNameLocal + "/" + instanceImport
+
+	assertImportedState(t, res, importID, instanceImport,
 		func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
 			t.Helper()
 
@@ -1602,4 +1604,100 @@ func TestInstanceUpdateLifecycleEmptyOnUpdate(t *testing.T) {
 	}
 
 	assertLifecycleExec(t, svc, false)
+}
+
+func TestInstanceCreateWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	remoteSvc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithRemote(newFakeInstanceService(), remoteSvc, hostNameCI))
+
+	createModel(t, res, instanceAttrs(map[string]any{attrHost: hostNameCI}),
+		func(model limaProvider.InstanceModel) {
+			if remoteSvc.createCfg == nil {
+				t.Fatal("remote instance service did not receive CreateInstance")
+			}
+
+			if model.ID.ValueString() != hostNameCI+"/"+instanceName {
+				t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameCI+"/"+instanceName)
+			}
+		})
+}
+
+func TestInstanceCreateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	assertCreateUnknownHost(t, res, instanceAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestInstanceReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	assertReadUnknownHost(t, res, instanceAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestInstanceUpdateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	assertUpdateUnknownHost(t, res,
+		instanceAttrs(map[string]any{attrHost: unknownHost}), instanceAttrs(nil))
+}
+
+func TestInstanceDeleteUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	assertDeleteUnknownHost(t, res, instanceAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestInstanceImportRemote(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithRemote(svc, newFakeInstanceService(), hostNameCI))
+
+	importID := hostNameCI + "/" + instanceImport
+
+	importRemoteModel(t, res, importID, func(model limaProvider.InstanceModel) {
+		if model.ID.ValueString() != importID {
+			t.Errorf("state id = %q, want %q", model.ID.ValueString(), importID)
+		}
+
+		if model.Host.ValueString() != hostNameCI {
+			t.Errorf("state host = %q, want %q", model.Host.ValueString(), hostNameCI)
+		}
+
+		if model.Name.ValueString() != instanceImport {
+			t.Errorf("state name = %q, want %q", model.Name.ValueString(), instanceImport)
+		}
+	})
+}
+
+func TestInstanceImportInvalidID(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	assertImportInvalid(t, res, nosepID)
 }
