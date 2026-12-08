@@ -3,19 +3,7 @@
 Deliberately **out of scope for 0.1**. Each entry states why it was excluded,
 so the boundary is a decision rather than an omission.
 
-## Current priorities
-
-### 1. Remote Lima hosts over SSH (multi-host)
-
-Manage Lima on **N hosts** — the implicit `local` plus declared remotes — from a
-single provider config, and replicate one resource configuration across them (a
-fleet) via `for_each`. **Design complete:**
-`docs/superpowers/specs/2026-12-07-remote-ssh-hosts-design.md`. Per-resource
-`host` attribute; SSH transport beneath the Controller; `lima_hosts` data source;
-security delegated to the user's SSH config; host-qualified IDs; lazy per-host
-`limactl` resolution + version check (local and remote).
-
-## Next, after the above
+## Next
 
 ### 1. Template marketplace / catalog integration
 
@@ -26,6 +14,18 @@ of finding and selecting Lima templates.
 
 Newest first.
 
+- **Remote Lima hosts over SSH (multi-host)** — one provider config managing
+  N hosts: the implicit `local` plus declared remotes in the `hosts` provider
+  attribute (`host`, `user`, `port`, `identity_file`, `limactl_path`,
+  `lima_home`), with `ssh_path` for the SSH binary. Per-resource and
+  per-data-source `host` attribute (defaults to `local`; changing it replaces
+  the resource); SSH transport beneath the Controller (`LocalTransport` /
+  `SSHTransport` with `BatchMode=yes` and a discovery probe chain); lazy
+  per-host `limactl` resolution + version check for local and remote;
+  `lima_hosts` data source (`.names`, `.remote_names`) driving `for_each`
+  fleets without hardcoded names; host-qualified IDs (`<host>/<name>`;
+  snapshot import `<host>/<instance>/<tag>`); `ErrSSHTransport` error class.
+  Security delegates entirely to the user's SSH config.
 - **`lima_snapshot` resource** — declarative snapshots via `limactl snapshot
   create` / `delete`; plan-time warning when the target instance runs on the
   `vz` backend (no snapshot support); tag→ID resolution that picks the newest
