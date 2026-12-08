@@ -17,10 +17,6 @@ shipped 2026-12-08 (see Done)._
 
 Medium value, medium effort — substantive work.
 
-- **Partial create recovery** — keep the instance in state when a post-create
-  step (start, protect, autostart) fails, so destroy can clean it up
-  (best-effort state + an explanatory error). Today a failed post-create step
-  leaves the VM orphaned outside state. High value, medium-high effort.
 - **`RestartAfterEditError`** — dedicated error when config was applied but
   restart failed, with state preserved truthful (`running=false`) and an
   informative message. Medium-high value, medium effort.
@@ -118,6 +114,16 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Partial create recovery** — a post-create failure no longer orphans the
+  VM: `ErrPostCreateFailure` (domain sentinel, dual-`%w` wrapped by the
+  service around protect/autostart) marks the failure, and the resource
+  records the instance in state with `running=false` plus a best-effort
+  refresh, alongside an explanatory error ("Instance Created but Post-Create
+  Step Failed") naming both remedies — `tofu destroy` cleans it up and the
+  next apply converges via the normal Update path. A failed start after a
+  successful create recovers the same way. Plain create failures (including
+  already-exists) stay stateless: an externally-created instance never
+  enters state, so a future destroy cannot delete someone else's VM.
 - **In-place edits for `mounts`, `port_forwards`, `additional_disks`** — the
   marquee service gap, closed. These lists are no longer `RequiresReplace`:
   edits flow through `limactl edit` override flags plus `--set` yq
