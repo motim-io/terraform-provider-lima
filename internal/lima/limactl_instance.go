@@ -79,14 +79,20 @@ func (l Controller) StopInstance(ctx context.Context, name string) error {
 }
 
 // EditInstance runs `Limactl edit` with the given resolved config. The override
-// flags (e.g. --cpus, --memory) carry the in-place changes; protected/autostart
-// are handled via explicit protect/unprotect and autostart enable/disable calls
-// because limactl edit does not accept those flags.
+// flags (e.g. --cpus, --memory) carry the in-place changes; list values that
+// have no dedicated edit flags (mounts, portForwards, additionalDisks) ride
+// along as `--set` yq expressions; protected/autostart are handled via
+// explicit protect/unprotect and autostart enable/disable calls because
+// limactl edit does not accept those flags.
 func (l Controller) EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	cmdArgs := []string{"edit", defaultTtyFalseFlag}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.OverrideFlags...)
+
+		for _, expr := range resolved.SetExpressions {
+			cmdArgs = append(cmdArgs, "--set", expr)
+		}
 	}
 
 	cmdArgs = append(cmdArgs, name)

@@ -32,6 +32,10 @@ func BuildOverrideFlagsFunc(cfg InstanceConfig) []string {
 	return buildOverrideFlags(cfg)
 }
 
+func SetListExpressionFunc(field string, entries any) (string, error) {
+	return setListExpression(field, entries)
+}
+
 func BuildSrcByNameFunc(src []any) (map[string]any, []string) {
 	return buildSrcByName(src)
 }

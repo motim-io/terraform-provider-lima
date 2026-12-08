@@ -46,6 +46,18 @@ const (
 	// testSubCommandCreate is the limactl create subcommand.
 	testSubCommandCreate = "create"
 
+	// testSubCommandEdit is the limactl edit subcommand.
+	testSubCommandEdit = "edit"
+
+	// testCpus4Flag is the --cpus override flag value used in edit tests.
+	testCpus4Flag = "--cpus=4"
+
+	// testEditTargetName is the instance name used in edit controller tests.
+	testEditTargetName = "test-instance"
+
+	// testConfigCPUs2 is a minimal YAML config string used in config tests.
+	testConfigCPUs2 = "cpus: 2"
+
 	// testLimactlBinary is the limactl binary name.
 	testLimactlBinary = "limactl"
 
