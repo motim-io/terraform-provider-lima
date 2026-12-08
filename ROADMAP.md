@@ -13,6 +13,14 @@ _All Now items are done (see Done). The first **Next** item — in-place edits
 for `mounts`, `port_forwards`, `additional_disks` with drift reconciliation —
 shipped 2026-12-08 (see Done)._
 
+- **Audit remediation 2026-12-08** — 42 validated findings (2 critical, 16
+  medium, 24 low) from the daily repository audit: env precedence fix in
+  `LocalTransport.Run`, `minLimactlVersion` raised to 2.3.0 (snapshot flags),
+  stop timeout, docs/AGENTS.md sync, dead-code cleanup, disk `actual_format`,
+  and SRP/DRY refactors. This plan is the first activity agents implement
+  daily: `docs/superpowers/plans/2026-12-08-audit.md` (spec:
+  `docs/superpowers/specs/2026-12-08-audit-design.md`).
+
 ## Next
 
 Medium value, medium effort — substantive work.
