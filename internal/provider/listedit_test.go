@@ -1095,3 +1095,51 @@ func TestMergeDisksForEdit(t *testing.T) {
 		t.Errorf("MergeDisksForEdit() = %+v, want data then template-disk", got)
 	}
 }
+
+func TestMergeDropsPreservedCollidingWithDeclared(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// An identity the user now declares must not also survive as an
+	// inherited entry, or it would be mounted/forwarded twice.
+	writable := true
+
+	declaredMount := newMountShape(listMountSrc)
+	declaredMount.Writable = &writable
+
+	preservedMount := newMountView(listMountSrc)
+	preservedMount.Writable = nil
+
+	mounts := provider.MergeMountsForEdit([]domain.MountShape{declaredMount},
+		[]domain.MountView{preservedMount})
+
+	if len(mounts) != 1 || mounts[0].Writable != &writable {
+		t.Errorf("MergeMountsForEdit() = %+v, want only the declared entry", mounts)
+	}
+
+	guestPort := 9090
+
+	declaredForward := newPortForwardShape()
+	declaredForward.GuestPort = &guestPort
+
+	preservedForward := newPortForwardView()
+	preservedForward.GuestPort = &guestPort
+
+	forwards := provider.MergePortForwardsForEdit(
+		[]domain.PortForwardShape{declaredForward},
+		[]domain.PortForwardView{preservedForward},
+	)
+
+	if len(forwards) != 1 {
+		t.Errorf("MergePortForwardsForEdit() = %+v, want only the declared entry", forwards)
+	}
+
+	disks := provider.MergeDisksForEdit(
+		[]domain.AdditionalDisk{newAdditionalDisk(listDiskData)},
+		[]domain.AdditionalDisk{newAdditionalDisk(listDiskData)},
+	)
+
+	if len(disks) != 1 || disks[0].Name != listDiskData {
+		t.Errorf("MergeDisksForEdit() = %+v, want only the declared entry", disks)
+	}
+}

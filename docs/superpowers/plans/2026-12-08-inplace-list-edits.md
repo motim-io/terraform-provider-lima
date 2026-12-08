@@ -516,8 +516,8 @@ live in ONE new file with a single comparison rule set.
 
 ### Gates / commit
 
-- [ ] `make lint`; targeted tests; `make test_unit`; `make docs-check`.
-- [ ] Commit: `feat(provider): in-place edits for mounts, port_forwards and additional_disks`
+- [x] `make lint`; targeted tests; `make test_unit`; `make docs-check`.
+- [x] Commit: `feat(provider): in-place edits for mounts, port_forwards and additional_disks`
 
 ---
 

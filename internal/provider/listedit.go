@@ -145,12 +145,24 @@ func preservedDisks(live []domain.AdditionalDisk, previous []domain.AdditionalDi
 // mergeMountsForEdit builds the full list to --set: newly declared entries
 // first (matching `limactl create` order), then the preserved template
 // contributions converted back to declared shapes. Lima re-defaults the
-// carried entries on load, so copying the live values as-is is safe.
+// carried entries on load, so copying the live values as-is is safe. An
+// identity the user now declares must not also survive as an inherited entry,
+// or it would be mounted twice.
 func mergeMountsForEdit(declared []domain.MountShape, preserved []domain.MountView) []domain.MountShape {
+	known := make(map[string]struct{}, len(declared))
+
+	for _, mount := range declared {
+		known[mountIdentity(mount)] = struct{}{}
+	}
+
 	out := make([]domain.MountShape, 0, len(declared)+len(preserved))
 	out = append(out, declared...)
 
 	for _, view := range preserved {
+		if _, declared := known[mountViewIdentity(view)]; declared {
+			continue
+		}
+
 		// MountView and MountShape have identical fields (different tags);
 		// the conversion copies every field across.
 		out = append(out, domain.MountShape(view))
@@ -162,10 +174,20 @@ func mergeMountsForEdit(declared []domain.MountShape, preserved []domain.MountVi
 func mergePortForwardsForEdit(declared []domain.PortForwardShape,
 	preserved []domain.PortForwardView,
 ) []domain.PortForwardShape {
+	known := make(map[string]struct{}, len(declared))
+
+	for _, forward := range declared {
+		known[portForwardIdentity(forward)] = struct{}{}
+	}
+
 	out := make([]domain.PortForwardShape, 0, len(declared)+len(preserved))
 	out = append(out, declared...)
 
 	for _, view := range preserved {
+		if _, declared := known[portForwardViewIdentity(view)]; declared {
+			continue
+		}
+
 		// PortForwardView and PortForwardShape have identical fields
 		// (different tags); the conversion copies every field across.
 		out = append(out, domain.PortForwardShape(view))
@@ -175,9 +197,22 @@ func mergePortForwardsForEdit(declared []domain.PortForwardShape,
 }
 
 func mergeDisksForEdit(declared []domain.AdditionalDisk, preserved []domain.AdditionalDisk) []domain.AdditionalDisk {
+	known := make(map[string]struct{}, len(declared))
+
+	for _, disk := range declared {
+		known[diskIdentity(disk)] = struct{}{}
+	}
+
 	out := make([]domain.AdditionalDisk, 0, len(declared)+len(preserved))
 	out = append(out, declared...)
-	out = append(out, preserved...)
+
+	for _, disk := range preserved {
+		if _, declared := known[diskIdentity(disk)]; declared {
+			continue
+		}
+
+		out = append(out, disk)
+	}
 
 	return out
 }

@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -43,6 +44,15 @@ func baseInstance() domain.Instance {
 		Networks:              nil,
 		Config:                nil,
 	}
+}
+
+// baseInstanceWithConfig returns the base instance carrying the given live
+// Lima config JSON (the defaulted config `limactl list --json` reports).
+func baseInstanceWithConfig(cfgJSON string) domain.Instance {
+	inst := baseInstance()
+	inst.Config = json.RawMessage(cfgJSON)
+
+	return inst
 }
 
 func baseDisk() domain.Disk {

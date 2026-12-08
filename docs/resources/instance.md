@@ -21,7 +21,7 @@ Manages a Lima VM instance.
 
 ### Optional
 
-- `additional_disks` (Attributes List) Additional disks attached to the instance. (see [below for nested schema](#nestedatt--additional_disks))
+- `additional_disks` (Attributes List) Additional disks attached to the instance. Editable in place; disks contributed by Lima templates are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--additional_disks))
 - `arch` (String) Machine architecture (e.g. `x86_64`, `aarch64`).
 - `audio` (Attributes) Audio configuration. (see [below for nested schema](#nestedatt--audio))
 - `autostart` (Boolean) Start the instance at boot.
@@ -47,7 +47,7 @@ Manages a Lima VM instance.
 - `mount_inotify` (Boolean) Enable inotify for host-guest mounts.
 - `mount_type` (String) Host-guest mount mechanism (`reverse-sshfs`, `9p`, `virtiofs`, `wsl2`).
 - `mount_types_unsupported` (List of String) Unsupported mount types.
-- `mounts` (Attributes List) Host-guest mounts. (see [below for nested schema](#nestedatt--mounts))
+- `mounts` (Attributes List) Host-guest mounts. Editable in place; `null`/`[]` mean no declared mounts; entries contributed by Lima's base template (e.g. `~`) are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--mounts))
 - `nested_virtualization` (Boolean) Enable nested virtualization.
 - `network_opts` (Attributes) Network options. (see [below for nested schema](#nestedatt--network_opts))
 - `networks` (Attributes List) Named networks for the instance. `name` refers to a managed lima_network resource or a Lima-known network. (see [below for nested schema](#nestedatt--networks))
@@ -55,7 +55,7 @@ Manages a Lima VM instance.
 - `os_opts` (Attributes) OS-specific options (macOS/Windows). (see [below for nested schema](#nestedatt--os_opts))
 - `param` (Map of String) Guest-side parameters.
 - `plain` (Boolean) Disable Lima extra features (containerd, DNS, etc.).
-- `port_forwards` (Attributes List) Host-guest port forwards. (see [below for nested schema](#nestedatt--port_forwards))
+- `port_forwards` (Attributes List) Host-guest port forwards. Editable in place; entries contributed by Lima templates are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--port_forwards))
 - `probes` (Attributes List) Guest readiness probes. (see [below for nested schema](#nestedatt--probes))
 - `propagate_proxy_env` (Boolean) Propagate proxy environment variables into the guest.
 - `protected` (Boolean) Enable Lima deletion protection.

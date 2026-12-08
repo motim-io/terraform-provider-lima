@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -261,20 +263,36 @@ func instanceListMapAttributes() map[string]schema.Attribute {
 	}
 }
 
-// instanceNestedAttributes returns the nested/list-of-object attributes that
-// require replacement when they change.
+// instanceNestedAttributes returns the nested/list-of-object attributes. Most
+// require replacement when they change; mounts, port_forwards and
+// additional_disks are editable in place (see applyEdit).
 func instanceNestedAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrAdditionalDisks: nestedListReplaceAttr("Additional disks attached to the instance.", additionalDiskAttributes()),
-		attrMounts:          nestedListReplaceAttr("Host-guest mounts.", mountAttributes()),
-		attrFirmware:        nestedObjectReplaceAttr("UEFI firmware configuration.", firmwareAttributes()),
-		attrAudio:           nestedObjectReplaceAttr("Audio configuration.", audioAttributes()),
-		attrVideo:           nestedObjectReplaceAttr("Video configuration.", videoAttributes()),
-		attrProvision:       nestedListReplaceAttr("Provisioning steps.", provisionAttributes()),
-		attrContainerd:      nestedObjectReplaceAttr("Built-in containerd installer configuration.", containerdAttributes()),
-		attrProbes:          nestedListReplaceAttr("Guest readiness probes.", probeAttributes()),
-		attrPortForwards:    nestedListReplaceAttr("Host-guest port forwards.", portForwardAttributes()),
-		attrCopyToHost:      nestedListReplaceAttr("Copy-to-host entries.", copyToHostAttributes()),
+		attrAdditionalDisks: nestedListAttr(
+			"Additional disks attached to the instance. Editable in place; disks contributed by "+
+				"Lima templates are preserved across edits; changes made outside Terraform are "+
+				"reconciled into state on refresh.",
+			additionalDiskAttributes(),
+		),
+		attrMounts: nestedListAttr(
+			"Host-guest mounts. Editable in place; `null`/`[]` mean no declared mounts; entries "+
+				"contributed by Lima's base template (e.g. `~`) are preserved across edits; changes "+
+				"made outside Terraform are reconciled into state on refresh.",
+			mountAttributes(),
+		),
+		attrFirmware:   nestedObjectReplaceAttr("UEFI firmware configuration.", firmwareAttributes()),
+		attrAudio:      nestedObjectReplaceAttr("Audio configuration.", audioAttributes()),
+		attrVideo:      nestedObjectReplaceAttr("Video configuration.", videoAttributes()),
+		attrProvision:  nestedListReplaceAttr("Provisioning steps.", provisionAttributes()),
+		attrContainerd: nestedObjectReplaceAttr("Built-in containerd installer configuration.", containerdAttributes()),
+		attrProbes:     nestedListReplaceAttr("Guest readiness probes.", probeAttributes()),
+		attrPortForwards: nestedListAttr(
+			"Host-guest port forwards. Editable in place; entries contributed by Lima templates "+
+				"are preserved across edits; changes made outside Terraform are reconciled into "+
+				"state on refresh.",
+			portForwardAttributes(),
+		),
+		attrCopyToHost: nestedListReplaceAttr("Copy-to-host entries.", copyToHostAttributes()),
 		attrNetworks: nestedListReplaceAttr(
 			"Named networks for the instance. `name` refers to a managed lima_network resource or a Lima-known network.",
 			networkAttributes(),
@@ -999,10 +1017,11 @@ func (r *instanceResource) execLifecycleOnUpdate(
 
 // applyEdit applies in-place edits with the power-state orchestration Lima
 // requires: limactl edit refuses running instances, so the VM is stopped first
-// when running, edited, the desired power state restored, and finally the
-// on_update lifecycle command runs against the final power state. Diagnostics
-// are appended to resp; callers must check resp.Diagnostics.HasError() before
-// continuing.
+// when running, edited, and the desired power state restored. The live
+// instance is inspected once, up front; list edits go through editListEntries
+// (template preservation + no-op guards) and the whole stop/edit/restore cycle
+// is skipped when nothing would actually change. Diagnostics are appended to
+// resp; callers must check resp.Diagnostics.HasError() before continuing.
 func (r *instanceResource) applyEdit(
 	ctx context.Context,
 	svc domain.InstanceService,
@@ -1010,7 +1029,7 @@ func (r *instanceResource) applyEdit(
 	plan, state InstanceModel,
 	resp *resource.UpdateResponse,
 ) {
-	err := r.stopForEdit(ctx, svc, name)
+	inst, err := svc.ListInstance(ctx, name)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Edit Instance")
 		resp.Diagnostics.AddError(sum, detail)
@@ -1018,7 +1037,29 @@ func (r *instanceResource) applyEdit(
 		return
 	}
 
-	err = svc.EditInstance(ctx, name, editConfigFromPlan(&plan))
+	editCfg, cfgErr := editConfigFromPlan(&plan)
+	if cfgErr != nil {
+		sum, detail := serviceError(cfgErr, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	editListEntries(inst, &state, editCfg)
+
+	if !editNeeded(&plan, &state, editCfg) {
+		return
+	}
+
+	err = r.stopForEdit(ctx, svc, inst)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	err = svc.EditInstance(ctx, name, editCfg)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Edit Instance")
 		resp.Diagnostics.AddError(sum, detail)
@@ -1176,18 +1217,15 @@ func (r *instanceResource) applyRunning(
 
 // stopForEdit stops the VM when it is running. limactl edit refuses running
 // instances, and limactl stop refuses stopped ones, so the live status is
-// checked first.
-func (r *instanceResource) stopForEdit(ctx context.Context, svc domain.InstanceService, name string) error {
-	inst, err := svc.ListInstance(ctx, name)
-	if err != nil {
-		return fmt.Errorf("list instance: %w", err)
-	}
-
+// checked first. The caller pre-fetches the instance (one inspect per edit).
+func (r *instanceResource) stopForEdit(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance,
+) error {
 	if !strings.EqualFold(inst.Status, statusRunning) {
 		return nil
 	}
 
-	err = svc.StopInstance(ctx, name)
+	err := svc.StopInstance(ctx, inst.Name)
 	if err != nil {
 		return fmt.Errorf("stop instance: %w", err)
 	}
@@ -1214,8 +1252,17 @@ func (r *instanceResource) restoreRunning(
 	return startInstanceWithTolerance(ctx, svc, name)
 }
 
-// instanceEditChanged reports whether any in-place edit attribute changed.
+// instanceEditChanged reports whether any in-place edit attribute changed:
+// scalar attributes or any of the three declared lists.
 func instanceEditChanged(plan, state *InstanceModel) bool {
+	return scalarEditChanged(plan, state) ||
+		listAttrChanged(plan.Mounts, state.Mounts, MountsFromList) ||
+		listAttrChanged(plan.PortForwards, state.PortForwards, PortForwardsFromList) ||
+		listAttrChanged(plan.AdditionalDisks, state.AdditionalDisks, AdditionalDisksFromList)
+}
+
+// scalarEditChanged reports whether any scalar in-place edit attribute changed.
+func scalarEditChanged(plan, state *InstanceModel) bool {
 	return plan.CPUs.ValueInt64() != state.CPUs.ValueInt64() ||
 		plan.Memory.ValueString() != state.Memory.ValueString() ||
 		plan.Disk.ValueString() != state.Disk.ValueString() ||
@@ -1223,10 +1270,44 @@ func instanceEditChanged(plan, state *InstanceModel) bool {
 		plan.MountType.ValueString() != state.MountType.ValueString()
 }
 
+// listAttrChanged compares two list attributes as declared entries: null and
+// [] are equivalent; unpack errors count as changed (the edit will surface the
+// real error).
+func listAttrChanged[T any](plan, state types.List, unpack func(types.List) ([]T, error)) bool {
+	planVal, planErr := unpack(plan)
+	stateVal, stateErr := unpack(state)
+
+	if planErr != nil || stateErr != nil {
+		return true
+	}
+
+	return listsDiffer(planVal, stateVal)
+}
+
+// listsDiffer compares two unpacked list values: nil and empty slices are
+// equivalent; anything else is compared deeply (pointers are followed).
+func listsDiffer(a, b any) bool {
+	if sliceEmpty(a) && sliceEmpty(b) {
+		return false
+	}
+
+	return !reflect.DeepEqual(a, b)
+}
+
+// sliceEmpty reports whether v is not a slice or is an empty slice (nil
+// included): the declared-entry view of null and [].
+func sliceEmpty(v any) bool {
+	rv := reflect.ValueOf(v)
+
+	return rv.Kind() != reflect.Slice || rv.Len() == 0
+}
+
 // editConfigFromPlan builds a minimal config for an in-place edit. Only
 // attributes limactl edit can change are carried (cpus/memory/disk/vm_type/
-// mount_type); everything else is re-rendered from the live instance.
-func editConfigFromPlan(plan *InstanceModel) *domain.InstanceConfig {
+// mount_type plus the declared list entries); everything else is re-rendered
+// from the live instance. Null and [] lists both carry nil: no declared
+// entries.
+func editConfigFromPlan(plan *InstanceModel) (*domain.InstanceConfig, error) {
 	cfg := new(domain.InstanceConfig)
 	cfg.CPUs = int(plan.CPUs.ValueInt64())
 	cfg.Memory = plan.Memory.ValueString()
@@ -1234,7 +1315,202 @@ func editConfigFromPlan(plan *InstanceModel) *domain.InstanceConfig {
 	cfg.VMType = domain.InstanceType(plan.VMType.ValueString())
 	cfg.MountType = domain.MountType(plan.MountType.ValueString())
 
-	return cfg
+	var err error
+
+	cfg.Mounts, err = MountsFromList(plan.Mounts)
+	if err != nil {
+		return nil, fmt.Errorf("mounts: %w", err)
+	}
+
+	cfg.PortForwards, err = PortForwardsFromList(plan.PortForwards)
+	if err != nil {
+		return nil, fmt.Errorf("port_forwards: %w", err)
+	}
+
+	cfg.AdditionalDisks, err = AdditionalDisksFromList(plan.AdditionalDisks)
+	if err != nil {
+		return nil, fmt.Errorf("additional_disks: %w", err)
+	}
+
+	if len(cfg.Mounts) == 0 {
+		cfg.Mounts = nil
+	}
+
+	if len(cfg.PortForwards) == 0 {
+		cfg.PortForwards = nil
+	}
+
+	if len(cfg.AdditionalDisks) == 0 {
+		cfg.AdditionalDisks = nil
+	}
+
+	return cfg, nil
+}
+
+// editNeeded reports whether the edit config carries anything to change: a
+// scalar attribute, or a list that survived preservation and the no-op guards
+// in editListEntries.
+func editNeeded(plan, state *InstanceModel, cfg *domain.InstanceConfig) bool {
+	return scalarEditChanged(plan, state) ||
+		cfg.Mounts != nil || cfg.PortForwards != nil || cfg.AdditionalDisks != nil
+}
+
+// parseConfigView parses the live instance's defaulted Lima config. ok is
+// false when the config is absent or cannot be parsed; callers then skip list
+// edits silently (scalars still edit).
+func parseConfigView(inst domain.Instance) (domain.InstanceConfigView, bool) {
+	var view domain.InstanceConfigView
+
+	if len(inst.Config) == 0 {
+		return view, false
+	}
+
+	var parsed domain.InstanceConfigView
+
+	err := json.Unmarshal(inst.Config, &parsed)
+	if err != nil {
+		return view, false
+	}
+
+	return parsed, true
+}
+
+// editListEntries rewrites the three list fields of cfg for in-place edit.
+// Unchanged lists (plan ≡ state) are dropped so they never reach --set.
+// Changed lists are merged with the live template contributions and guarded
+// against no-op edits. An unparseable live config drops all three lists
+// silently; plain-mode instances drop mounts and port forwards (Lima nils
+// them there) but still edit additional disks.
+func editListEntries(inst domain.Instance, state *InstanceModel, cfg *domain.InstanceConfig) {
+	view, ok := parseConfigView(inst)
+	if !ok {
+		cfg.Mounts = nil
+		cfg.PortForwards = nil
+		cfg.AdditionalDisks = nil
+
+		return
+	}
+
+	applyMountListEdit(cfg, view, state.Mounts)
+	applyPortForwardListEdit(cfg, view, state.PortForwards)
+	applyDiskListEdit(cfg, view, state.AdditionalDisks)
+}
+
+// applyMountListEdit finalizes cfg.Mounts: unchanged → nil; plain mode → nil;
+// otherwise declared entries plus preserved template entries, dropped when the
+// merged list already matches the live config.
+func applyMountListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
+	if cfg.Mounts == nil {
+		return
+	}
+
+	previous, previousOK := declaredMounts(stateList)
+
+	if previousOK && !listsDiffer(cfg.Mounts, previous) {
+		cfg.Mounts = nil
+
+		return
+	}
+
+	if view.Plain != nil && *view.Plain {
+		cfg.Mounts = nil
+
+		return
+	}
+
+	final := mergeMountsForEdit(cfg.Mounts, preservedMounts(view.Mounts, previous))
+
+	if mountsEditIsNoOp(final, view.Mounts) {
+		cfg.Mounts = nil
+
+		return
+	}
+
+	cfg.Mounts = final
+}
+
+func applyPortForwardListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
+	if cfg.PortForwards == nil {
+		return
+	}
+
+	previous, previousOK := declaredPortForwards(stateList)
+
+	if previousOK && !listsDiffer(cfg.PortForwards, previous) {
+		cfg.PortForwards = nil
+
+		return
+	}
+
+	if view.Plain != nil && *view.Plain {
+		cfg.PortForwards = nil
+
+		return
+	}
+
+	final := mergePortForwardsForEdit(cfg.PortForwards, preservedPortForwards(view.PortForwards, previous))
+
+	if portForwardsEditIsNoOp(final, view.PortForwards) {
+		cfg.PortForwards = nil
+
+		return
+	}
+
+	cfg.PortForwards = final
+}
+
+func applyDiskListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
+	if cfg.AdditionalDisks == nil {
+		return
+	}
+
+	previous, previousOK := declaredDisks(stateList)
+
+	if previousOK && !listsDiffer(cfg.AdditionalDisks, previous) {
+		cfg.AdditionalDisks = nil
+
+		return
+	}
+
+	final := mergeDisksForEdit(cfg.AdditionalDisks, preservedDisks(view.AdditionalDisks, previous))
+
+	if disksEditIsNoOp(final, view.AdditionalDisks) {
+		cfg.AdditionalDisks = nil
+
+		return
+	}
+
+	cfg.AdditionalDisks = final
+}
+
+// declaredMounts unpacks the state's declared mounts. A malformed state list
+// yields nil entries (preserve everything live) and previousOK=false (the
+// list counts as changed).
+func declaredMounts(stateList types.List) ([]domain.MountShape, bool) {
+	declared, err := MountsFromList(stateList)
+	if err != nil {
+		return nil, false
+	}
+
+	return declared, true
+}
+
+func declaredPortForwards(stateList types.List) ([]domain.PortForwardShape, bool) {
+	declared, err := PortForwardsFromList(stateList)
+	if err != nil {
+		return nil, false
+	}
+
+	return declared, true
+}
+
+func declaredDisks(stateList types.List) ([]domain.AdditionalDisk, bool) {
+	declared, err := AdditionalDisksFromList(stateList)
+	if err != nil {
+		return nil, false
+	}
+
+	return declared, true
 }
 
 // knownBool reports whether the value is neither null nor unknown.

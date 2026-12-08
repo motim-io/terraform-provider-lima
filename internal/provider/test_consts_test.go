@@ -116,6 +116,7 @@ const (
 	attrShell                   = "shell"
 	attrSystem                  = "system"
 	attrArchives                = "archives"
+	attrGuestPort               = "guest_port"
 	attrGuestPortRange          = "guest_port_range"
 	attrHostPortRange           = "host_port_range"
 	attrProto                   = "proto"
@@ -163,4 +164,10 @@ const (
 	listDiskData     = "data"
 	listDiskLogs     = "logs"
 	listFSArgs       = "-o roi=ext4"
+
+	// Instance resource schema attribute names (resource_instance_listedit_test.go).
+	attrMounts          = "mounts"
+	attrPortForwards    = "port_forwards"
+	attrAdditionalDisks = "additional_disks"
+	attrProvision       = "provision"
 )

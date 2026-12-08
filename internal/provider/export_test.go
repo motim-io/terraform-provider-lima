@@ -98,6 +98,40 @@ func DisksEditIsNoOp(final []domain.AdditionalDisk, live []domain.AdditionalDisk
 	return disksEditIsNoOp(final, live)
 }
 
+// ── Update-path list-edit symbols (resource_instance.go) exported for testing
+
+func InstanceEditChanged(plan, state *InstanceModel) bool {
+	return instanceEditChanged(plan, state)
+}
+
+func ScalarEditChanged(plan, state *InstanceModel) bool {
+	return scalarEditChanged(plan, state)
+}
+
+func ListAttrChanged[T any](plan, state types.List, unpack func(types.List) ([]T, error)) bool {
+	return listAttrChanged(plan, state, unpack)
+}
+
+func ListsDiffer(a, b any) bool {
+	return listsDiffer(a, b)
+}
+
+func EditConfigFromPlan(plan *InstanceModel) (*domain.InstanceConfig, error) {
+	return editConfigFromPlan(plan)
+}
+
+func EditNeeded(plan, state *InstanceModel, cfg *domain.InstanceConfig) bool {
+	return editNeeded(plan, state, cfg)
+}
+
+func EditListEntries(inst domain.Instance, state *InstanceModel, cfg *domain.InstanceConfig) {
+	editListEntries(inst, state, cfg)
+}
+
+func ParseConfigView(inst domain.Instance) (domain.InstanceConfigView, bool) {
+	return parseConfigView(inst)
+}
+
 // ── Sentinels exported for testing ──────────────────────────────────────────
 
 var (
