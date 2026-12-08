@@ -69,13 +69,10 @@ func TestLocalTransportRun(t *testing.T) {
 	})
 
 	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
-		Path:          fake,
-		Home:          t.TempDir(),
-		Environment:   nil,
-		WaitDelay:     30 * time.Second,
-		VersionParser: testVersionFactory(),
-		MinVersion:    nil,
-		MaxVersion:    nil,
+		Path:        fake,
+		Home:        t.TempDir(),
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
 	})
 
 	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
@@ -96,13 +93,10 @@ func TestLocalTransportRunFailure(t *testing.T) {
 	fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
 	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
-		Path:          fake,
-		Home:          "",
-		Environment:   nil,
-		WaitDelay:     30 * time.Second,
-		VersionParser: testVersionFactory(),
-		MinVersion:    nil,
-		MaxVersion:    nil,
+		Path:        fake,
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
 	})
 
 	_, err := transport.Run(t.Context(), []string{testListCommand}, nil)
@@ -120,13 +114,10 @@ func TestLocalTransportBinaryNotFound(t *testing.T) {
 	t.Parallel()
 
 	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
-		Path:          "definitely-not-a-real-binary-xyz",
-		Home:          "",
-		Environment:   nil,
-		WaitDelay:     30 * time.Second,
-		VersionParser: testVersionFactory(),
-		MinVersion:    nil,
-		MaxVersion:    nil,
+		Path:        "definitely-not-a-real-binary-xyz",
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
 	})
 
 	_, err := transport.Run(t.Context(), []string{testListCommand}, nil)
@@ -154,13 +145,10 @@ func TestLocalTransportWorldWritable(t *testing.T) {
 	}
 
 	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
-		Path:          fake,
-		Home:          "",
-		Environment:   nil,
-		WaitDelay:     30 * time.Second,
-		VersionParser: testVersionFactory(),
-		MinVersion:    nil,
-		MaxVersion:    nil,
+		Path:        fake,
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
 	})
 
 	_, err := transport.Run(t.Context(), []string{testListCommand}, nil)

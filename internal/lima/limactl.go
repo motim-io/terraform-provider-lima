@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -36,6 +37,15 @@ type Controller struct {
 	MinVersion    interfaces.Version
 	MaxVersion    interfaces.Version
 	Transport     Transport
+	ready         *readyState
+}
+
+// readyState guards the lazy one-time limactl version check. Held by pointer
+// so value copies of Controller share it; the Controller struct itself stays
+// lock-free.
+type readyState struct {
+	mu      sync.Mutex
+	checked bool
 }
 
 // ControllerOptions holds configuration for the Controller CLI wrapper.
@@ -73,17 +83,15 @@ func NewController(opts ControllerOptions) *Controller {
 		MinVersion:    opts.MinVersion,
 		MaxVersion:    opts.MaxVersion,
 		Transport:     opts.Transport,
+		ready:         &readyState{mu: sync.Mutex{}, checked: false},
 	}
 
 	if controller.Transport == nil {
 		controller.Transport = NewLocalTransport(LocalTransportOptions{
-			Path:          opts.Path,
-			Home:          opts.Home,
-			Environment:   opts.Environment,
-			WaitDelay:     opts.WaitDelay,
-			VersionParser: opts.VersionParser,
-			MinVersion:    opts.MinVersion,
-			MaxVersion:    opts.MaxVersion,
+			Path:        opts.Path,
+			Home:        opts.Home,
+			Environment: opts.Environment,
+			WaitDelay:   opts.WaitDelay,
 		})
 	}
 
@@ -162,19 +170,19 @@ func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (st
 	if transport == nil {
 		// Zero-value Controllers (built by struct literal, as unit tests do)
 		// have no Transport: build one from Controller config on every call.
-		// Without version bounds configured, no version check runs — exactly
+		// They also have ready == nil, so no version check runs — exactly
 		// the historical behavior.
-		// No version bounds: the lazy version check stays off, matching the
-		// historical zero-value Controller behavior.
 		transport = NewLocalTransport(LocalTransportOptions{
-			Path:          l.Path,
-			Home:          l.Home,
-			Environment:   l.Environment,
-			WaitDelay:     l.WaitDelay,
-			VersionParser: abi.VersionFactory{GoVersion: abi.GoVersion{}},
-			MinVersion:    nil,
-			MaxVersion:    nil,
+			Path:        l.Path,
+			Home:        l.Home,
+			Environment: l.Environment,
+			WaitDelay:   l.WaitDelay,
 		})
+	}
+
+	checkErr := l.checkVersionOnce(ctx, transport)
+	if checkErr != nil {
+		return "", checkErr
 	}
 
 	out, runErr := transport.Run(ctx, args, stdin)
@@ -183,6 +191,44 @@ func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (st
 	}
 
 	return out, nil
+}
+
+// checkVersionOnce runs the limactl version check on first contact, once per
+// Controller, caching success. Failures are not cached: a temporarily
+// unreachable limactl is retried on the next operation. This is the version
+// check's first production caller (operator decision: local AND remote hosts).
+// Re-entrancy is impossible: it calls transport.Run (the transport method),
+// never Controller.run.
+func (l Controller) checkVersionOnce(ctx context.Context, transport Transport) error {
+	if l.ready == nil || l.MinVersion == nil || l.MaxVersion == nil {
+		return nil
+	}
+
+	l.ready.mu.Lock()
+	defer l.ready.mu.Unlock()
+
+	if l.ready.checked {
+		return nil
+	}
+
+	out, err := transport.Run(ctx, []string{"--version"}, nil)
+	if err != nil {
+		return fmt.Errorf("determine Limactl version: %w", err)
+	}
+
+	installed, err := parseVersionOutput(l.VersionParser, out)
+	if err != nil {
+		return err
+	}
+
+	_, err = validateLimactlVersion(installed, l.MinVersion, l.MaxVersion)
+	if err != nil {
+		return err
+	}
+
+	l.ready.checked = true
+
+	return nil
 }
 
 // parseVersionOutput parses `Limactl --version` output of the form "Limactl version 2.2.1".
