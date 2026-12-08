@@ -577,6 +577,75 @@ func TestServiceCreateInstanceError(t *testing.T) {
 	}
 }
 
+// newExitCodeConfigRouterService builds a Service with a ConfigRouter (so a
+// non-nil cfg resolves to a ResolvedConfig) over a fake limactl with
+// per-command exit codes.
+func newExitCodeConfigRouterService(t *testing.T, tmpDir string, cmds map[string]helpers.ExitCommand) *lima.Service {
+	t.Helper()
+
+	ctrl := newFakeLimactlWithExit(t, tmpDir, cmds)
+
+	configRouter, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{
+		Controller: &mockTemplateClient{},
+		YAML:       abi.GoYAML{},
+		Indent:     0,
+	})
+
+	return lima.NewService(ctrl, configRouter, nil, nil,
+		30*time.Second, 60*time.Second, testServiceOptions())
+}
+
+// TestServiceCreateInstancePostCreateFailure verifies that a protect failure
+// AFTER a successful create is wrapped with ErrPostCreateFailure while the
+// underlying cause stays inspectable.
+func TestServiceCreateInstancePostCreateFailure(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	svc := newExitCodeConfigRouterService(t, tmpDir, map[string]helpers.ExitCommand{
+		testCmdCreateConfig: {Output: testOutputCreated, ExitCode: 0},
+		testProtectCmdKey:   {Output: "", ExitCode: 1},
+	})
+
+	cfg := newTestInstanceConfigWithImages()
+	cfg.Protected = true
+
+	err := svc.CreateInstance(t.Context(), testVMName, cfg)
+	if !errors.Is(err, lima.ErrPostCreateFailure) {
+		t.Errorf("CreateInstance() error = %v, want ErrPostCreateFailure", err)
+	}
+
+	if !strings.Contains(err.Error(), "enable protection") {
+		t.Errorf("CreateInstance() error = %v, want the underlying cause preserved", err)
+	}
+}
+
+// TestServiceCreateInstancePostCreateFailureAutostart verifies the autostart
+// side effect failure is also wrapped with ErrPostCreateFailure.
+func TestServiceCreateInstancePostCreateFailureAutostart(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	svc := newExitCodeConfigRouterService(t, tmpDir, map[string]helpers.ExitCommand{
+		testCmdCreateConfig: {Output: testOutputCreated, ExitCode: 0},
+		testAutostartCmdKey: {Output: "", ExitCode: 1},
+	})
+
+	cfg := newTestInstanceConfigWithImages()
+	cfg.Autostart = true
+
+	err := svc.CreateInstance(t.Context(), testVMName, cfg)
+	if !errors.Is(err, lima.ErrPostCreateFailure) {
+		t.Errorf("CreateInstance() error = %v, want ErrPostCreateFailure", err)
+	}
+
+	if !strings.Contains(err.Error(), "enable autostart") {
+		t.Errorf("CreateInstance() error = %v, want the underlying cause preserved", err)
+	}
+}
+
 // TestServiceRenameInstance verifies RenameInstance with fake limactl.
 func TestServiceRenameInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)

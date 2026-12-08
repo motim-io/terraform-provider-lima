@@ -321,7 +321,12 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 		return err
 	}
 
-	return s.applyCreateControls(ctx, name, cfg)
+	err = s.applyCreateControls(ctx, name, cfg)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrPostCreateFailure, err)
+	}
+
+	return nil
 }
 
 // CloneInstance clones an existing instance with concurrency, timeout, and config resolution.

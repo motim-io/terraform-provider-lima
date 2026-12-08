@@ -9,6 +9,11 @@ var (
 	ErrInstanceNotFound = errors.New("lima instance not found")
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = errors.New("instance is protected")
+	// ErrPostCreateFailure is returned when an instance was created but a
+	// post-create step (protection or autostart) failed. Consumers match it
+	// with errors.Is to recover partial state; the underlying cause stays
+	// inspectable through dual-%w wrapping.
+	ErrPostCreateFailure = errors.New("lima instance created but a post-create step failed")
 
 	// ErrDiskNotFound is returned when a disk is not found.
 	ErrDiskNotFound = errors.New("lima disk not found")

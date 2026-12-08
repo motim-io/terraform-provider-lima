@@ -173,6 +173,9 @@ var (
 	ErrInstanceNotFound = domain.ErrInstanceNotFound
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = domain.ErrInstanceProtected
+	// ErrPostCreateFailure is returned when an instance was created but a
+	// post-create step failed.
+	ErrPostCreateFailure = domain.ErrPostCreateFailure
 	// ErrDiskNotFound is returned when a disk is not found.
 	ErrDiskNotFound = domain.ErrDiskNotFound
 	// ErrDiskExists is returned when a disk with the given name already exists.
