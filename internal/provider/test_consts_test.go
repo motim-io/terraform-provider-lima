@@ -170,4 +170,11 @@ const (
 	attrPortForwards    = "port_forwards"
 	attrAdditionalDisks = "additional_disks"
 	attrProvision       = "provision"
+
+	// Remaining list attribute keys used by the reconciliation tests.
+	attrSecurityModel = "security_model"
+	attrHostPort      = "host_port"
+	attrGuestSocket   = "guest_socket"
+	attrReverse       = "reverse"
+	attrFSArgs        = "fs_args"
 )

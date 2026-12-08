@@ -503,20 +503,32 @@ func mountAttributes() map[string]schema.Attribute {
 		attrLocation:   requiredString("Host path to mount into the guest."),
 		attrMountPoint: optionalString("Mount point inside the guest."),
 		attrWritable:   optionalBool("Mount the path writable."),
-		attrSSHFS: nestedSingleAttr("Reverse-sshfs options.", map[string]schema.Attribute{
-			attrCache:          optionalBool("Cache sshfs mount metadata."),
-			attrFollowSymlinks: optionalBool("Follow symlinks."),
-			attrSFTPDriver:     optionalString("SFTP driver (`builtin` or `openssh-sftp-server`)."),
-		}),
-		attrNineP: nestedSingleAttr("9P options.", map[string]schema.Attribute{
-			attrSecurityModel:   optionalString("9P security model."),
-			attrProtocolVersion: optionalString("9P protocol version."),
-			attrMsize:           optionalString("Maximum message size."),
-			attrCache:           optionalString("9P cache type."),
-		}),
-		attrVirtiofs: nestedSingleAttr("virtiofs options.", map[string]schema.Attribute{
-			attrQueueSize: optionalInt("Queue size."),
-		}),
+		attrSSHFS:      nestedSingleAttr("Reverse-sshfs options.", sshfsAttributes()),
+		attrNineP:      nestedSingleAttr("9P options.", ninePAttributes()),
+		attrVirtiofs:   nestedSingleAttr("virtiofs options.", virtiofsAttributes()),
+	}
+}
+
+func sshfsAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrCache:          optionalBool("Cache sshfs mount metadata."),
+		attrFollowSymlinks: optionalBool("Follow symlinks."),
+		attrSFTPDriver:     optionalString("SFTP driver (`builtin` or `openssh-sftp-server`)."),
+	}
+}
+
+func ninePAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrSecurityModel:   optionalString("9P security model."),
+		attrProtocolVersion: optionalString("9P protocol version."),
+		attrMsize:           optionalString("Maximum message size."),
+		attrCache:           optionalString("9P cache type."),
+	}
+}
+
+func virtiofsAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		attrQueueSize: optionalInt("Queue size."),
 	}
 }
 
@@ -809,6 +821,7 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		domain.ErrInstanceNotFound, "Unable to Read Instance",
 		func(live domain.Instance) {
 			model.ApplyInstance(live)
+			reconcileInstanceLists(ctx, &model, live)
 			resp.State.Set(ctx, &model)
 		},
 		&resp.Diagnostics)

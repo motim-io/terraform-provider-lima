@@ -208,6 +208,16 @@ const (
 // statusRunning is the Lima instance status value reported while the VM is up.
 const statusRunning = "Running"
 
+// statusStopped is the Lima instance status value reported while the VM is
+// down. Both settled statuses allow list reconciliation.
+const statusStopped = "Stopped"
+
+// templateExprMarker marks Go template expressions in declared string fields
+// (e.g. mount locations). Lima executes them at load, so comparing the
+// rendered value against the declared expression is unreliable: entries
+// containing the marker are never reconciled.
+const templateExprMarker = "{{"
+
 // summaryInvalidProviderConfig is the diagnostic summary for invalid
 // provider configuration (bad hosts, malformed env values).
 const summaryInvalidProviderConfig = "Invalid Lima Provider Configuration"

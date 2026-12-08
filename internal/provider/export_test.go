@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"context"
+
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -130,6 +132,14 @@ func EditListEntries(inst domain.Instance, state *InstanceModel, cfg *domain.Ins
 
 func ParseConfigView(inst domain.Instance) (domain.InstanceConfigView, bool) {
 	return parseConfigView(inst)
+}
+
+func ReconcileInstanceLists(ctx context.Context, model *InstanceModel, inst domain.Instance) {
+	reconcileInstanceLists(ctx, model, inst)
+}
+
+func ReconcilableStatus(status string) bool {
+	return reconcilableStatus(status)
 }
 
 // ── Sentinels exported for testing ──────────────────────────────────────────

@@ -589,8 +589,8 @@ skips silently.
 
 ### Gates / commit
 
-- [ ] `make lint`; targeted tests; `make test_unit` (100% on new code).
-- [ ] Commit: `feat(provider): reconcile declared list entries against live config`
+- [x] `make lint`; targeted tests; `make test_unit` (100% on new code).
+- [x] Commit: `feat(provider): reconcile declared list entries against live config`
 
 ---
 
