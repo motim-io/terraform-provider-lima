@@ -67,18 +67,24 @@ docs-check: ## Fail if docs/ is not what templates/ and the schema produce
 	echo "docs/ is up to date"; \
 	rm -f /tmp/docs-drift.diff
 
-.PHONY: update
-update:
-	mise trust
+.PHONY: update-go
+update-go:
 	go get -u ./...
+
+.PHONY: update-mise
+update-mise:
+	mise trust ./mise.toml
 	mise upgrade
 
 .PHONY: update-brew
 update-brew:
-	brew bundle
+	brew bundle install
 
-.PHONY: sync-go
-sync-go:
+.PHONY: update
+update: update-brew update-mise update-go
+
+.PHONY: version-sync-go
+version-sync-go:
 	@V=$$(mise current go 2>/dev/null || go env GOVERSION | sed 's/^go//'); \
 	if [ -n "$$V" ]; then \
 		sed -i '' "s/^go .*/go $$V/" go.mod; \
@@ -88,8 +94,8 @@ sync-go:
 		echo "sync-go: could not determine Go version"; exit 1; \
 	fi
 
-.PHONY: lima-version
-lima-version:
+.PHONY: version-sync-lima
+version-sync-lima:
 	@V=$$(limactl --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); \
 	if [ -n "$$V" ]; then \
 		sed -i '' "s/maxTestedLimactlVersion = \".*\"/maxTestedLimactlVersion = \"$$V\"/" internal/lima/consts.go; \
@@ -98,8 +104,8 @@ lima-version:
 		echo "lima-version: could not determine Lima version"; exit 1; \
 	fi
 
-.PHONY: sync-submodules
-sync-submodules:
+.PHONY: version-sync-submodules
+version-sync-submodules:
 	git submodule update --init external/lima-source external/reference-provider
 	@cd external/lima-source && git fetch --tags 2>/dev/null || true; \
 	V=$$(limactl --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); \
@@ -108,6 +114,9 @@ sync-submodules:
 	T=$$(git tag -l | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | sort -V | tail -1); \
 	if [ -n "$$T" ]; then git checkout "$$T"; fi
 	git add external/lima-source external/reference-provider
+
+.PHONY: version-sync
+version-sync: version-sync-go version-sync-lima version-sync-submodules
 
 .PHONY: test_unit
 test_unit: clean_coverage
