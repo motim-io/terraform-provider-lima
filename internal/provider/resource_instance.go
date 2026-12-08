@@ -1073,8 +1073,7 @@ func (r *instanceResource) applyEdit(
 
 	err = svc.EditInstance(ctx, name, editCfg)
 	if err != nil {
-		sum, detail := serviceError(err, "Unable to Edit Instance")
-		resp.Diagnostics.AddError(sum, detail)
+		r.reportEditFailure(ctx, svc, inst, name, err, resp)
 
 		return
 	}
@@ -1149,6 +1148,46 @@ func (r *instanceResource) recoverPartialCreate(
 			"The instance is recorded in state so 'tofu destroy' removes it; "+
 			"the next apply retries the failed step.", name, cause),
 	)
+}
+
+// reportEditFailure turns an EditInstance failure into a diagnostic: when the
+// VM was stopped for the edit, its original power state is best-effort
+// restored first and the detail says what happened. Prior state is preserved
+// (the config was not applied).
+func (r *instanceResource) reportEditFailure(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name string,
+	cause error, resp *resource.UpdateResponse,
+) {
+	sum, detail := serviceError(cause, "Unable to Edit Instance")
+	detail, degraded := r.restorePowerAfterEditFailure(ctx, svc, inst, name, detail)
+	resp.Diagnostics.AddError(sum, detail)
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
+	}
+}
+
+// restorePowerAfterEditFailure best-effort returns the VM to its original
+// power state after a failed edit: the VM was stopped for the edit, so when
+// the pre-fetch showed it running, start it again. Returns the detail extended
+// with what happened to power, and degraded when the start was degraded.
+func (r *instanceResource) restorePowerAfterEditFailure(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name, detail string,
+) (string, bool) {
+	if !strings.EqualFold(inst.Status, statusRunning) {
+		return detail, false
+	}
+
+	degraded, startErr := startInstanceWithTolerance(ctx, svc, name)
+
+	switch {
+	case startErr != nil:
+		return detail + ". Power state could not be restored: the instance is stopped", false
+	case degraded:
+		return detail + ". Power state was restored in a degraded state", true
+	default:
+		return detail + ". Power state was restored", false
+	}
 }
 
 // recoverAfterFailedRestore records truthful state after the edit was applied

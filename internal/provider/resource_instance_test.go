@@ -1846,6 +1846,123 @@ func TestInstanceUpdateEditError(t *testing.T) {
 	if !resp.Diagnostics.HasError() {
 		t.Error("Update() expected edit error diagnostic, got none")
 	}
+
+	// The VM was stopped for the edit, so the failed edit best-effort
+	// restores its original power state.
+	if !slices.Contains(svc.calls, "StartInstance") {
+		t.Errorf("calls = %v, want a best-effort StartInstance after the failed edit", svc.calls)
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			strings.Contains(d.Detail(), "Power state was restored")
+	}) {
+		t.Errorf("diagnostics = %v, want the edit error detail to say power was restored",
+			resp.Diagnostics)
+	}
+}
+
+func TestInstanceUpdateEditErrorRestoreDegraded(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.editErr = errFakeOp
+	svc.startErr = errFakeOp
+	svc.startDegraded = true
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(map[string]any{})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			strings.Contains(d.Detail(), "degraded")
+	}) {
+		t.Errorf("diagnostics = %v, want the edit error detail to say power was restored degraded",
+			resp.Diagnostics)
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityWarning &&
+			strings.Contains(d.Summary(), "Degraded")
+	}) {
+		t.Errorf("diagnostics = %v, want a degraded-start warning", resp.Diagnostics)
+	}
+}
+
+func TestInstanceUpdateEditErrorRestoreFails(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.editErr = errFakeOp
+	svc.startErr = errFakeOp
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(map[string]any{})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			strings.Contains(d.Detail(), "could not be restored")
+	}) {
+		t.Errorf("diagnostics = %v, want the edit error detail to say power could not be restored",
+			resp.Diagnostics)
+	}
+
+	if slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityWarning
+	}) {
+		t.Errorf("diagnostics = %v, want no warning when the power restore hard-fails",
+			resp.Diagnostics)
+	}
+}
+
+func TestInstanceUpdateEditErrorStoppedInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.editErr = errFakeOp
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(map[string]any{})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Update() expected edit error diagnostic, got none")
+	}
+
+	// The VM was never running: there is no power state to restore.
+	if slices.Contains(svc.calls, "StartInstance") {
+		t.Errorf("calls = %v, want no StartInstance for an instance that was never running",
+			svc.calls)
+	}
+
+	if slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return strings.Contains(d.Detail(), "Power state")
+	}) {
+		t.Errorf("diagnostics = %v, want no power-state remark for a stopped instance",
+			resp.Diagnostics)
+	}
 }
 
 func TestInstanceUpdateNoService(t *testing.T) {
