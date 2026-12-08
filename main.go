@@ -85,6 +85,7 @@ func limaFactory(limactlPath, limaHome string, timeout, startTimeout time.Durati
 		Home:         limaHome,
 		Timeout:      timeout,
 		StartTimeout: startTimeout,
+		Transport:    nil,
 	})
 
 	return &limaProvider.Client{

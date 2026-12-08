@@ -177,6 +177,10 @@ type NewDefaultServiceOptions struct {
 	Timeout time.Duration
 	// StartTimeout is the StartInstance timeout. Defaults to defaultStartInstanceTimeout.
 	StartTimeout time.Duration
+	// Transport, when non-nil, executes limactl through it (e.g. an
+	// SSHTransport for a remote host) instead of the default local exec.
+	// Path/Home still configure the Controller; the transport owns exec.
+	Transport Transport
 }
 
 // NewDefaultService creates a Service with default Lima configuration.
@@ -188,6 +192,7 @@ func NewDefaultService() *Service {
 		Home:         "",
 		Timeout:      0,
 		StartTimeout: 0,
+		Transport:    nil,
 	})
 }
 
@@ -227,7 +232,7 @@ func newDefaultController(opts NewDefaultServiceOptions) (*Controller, Controlle
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,
 		VersionParser: versionFactory,
-		Transport:     nil,
+		Transport:     opts.Transport,
 	}
 
 	return NewController(optsController), optsController

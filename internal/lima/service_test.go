@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -2738,5 +2739,102 @@ func TestApplyCreateControls_AutostartError(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "enable autostart") {
 		t.Errorf("applyCreateControls() error = %v, want 'enable autostart'", err)
+	}
+}
+
+// ── Default service factory with a custom Transport ─────────────────────────
+
+func TestServiceViaSSHTransport(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// No LimactlPath override: the probe chain discovers limactl during the
+	// version check; the cached result serves the list command.
+	fakeSSH, record := createFakeSSH(t, tmpDir,
+		"case \"$REMOTE\" in\n"+
+			"  *\"command -v limactl\"*) echo \""+testRemoteLimactlPath+"\" ;;\n"+
+			"  *\"--version\"*) echo \""+testVersionOutput+"\" ;;\n"+
+			"  *) echo '{\"name\":\"inst1\",\"status\":\"running\"}' ;;\n"+
+			"esac\n")
+
+	sshOpts := testSSHTransportOptions()
+	sshOpts.SSHPath = fakeSSH
+	sshOpts.Target = testSSHTarget
+	sshOpts.Home = testRemoteHome
+	sshOpts.WaitDelay = time.Second
+
+	sshTransport, err := lima.NewSSHTransport(sshOpts)
+	if err != nil {
+		t.Fatalf("NewSSHTransport() error = %v", err)
+	}
+
+	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
+		Path:         "",
+		Home:         "",
+		Timeout:      5 * time.Second,
+		StartTimeout: 5 * time.Second,
+		Transport:    sshTransport,
+	})
+
+	insts, err := svc.ListAllInstances(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllInstances() error = %v", err)
+	}
+
+	if len(insts) != 1 {
+		t.Fatalf("ListAllInstances() returned %d, want 1", len(insts))
+	}
+
+	if insts[0].Name != "inst1" {
+		t.Errorf("ListAllInstances() name = %q, want %q", insts[0].Name, "inst1")
+	}
+
+	// Exactly three ssh invocations: discovery probe, version check, list.
+	// Discovery and the version check each ran once (cached).
+	probe := lima.RemoteLimactlProbesFunc()[0]
+	wantVersionCmd := "env 'LIMA_HOME=" + testRemoteHome + "' '" + testRemoteLimactlPath + "' '--version'"
+	wantListCmd := "env 'LIMA_HOME=" + testRemoteHome + "' '" + testRemoteLimactlPath + "' 'list' '--json'"
+	want := []string{
+		"-o", testSSHBatchMode, testSSHTarget, probe,
+		"-o", testSSHBatchMode, testSSHTarget, wantVersionCmd,
+		"-o", testSSHBatchMode, testSSHTarget, wantListCmd,
+	}
+
+	got := sshCallLines(t, record)
+	if !slices.Equal(got, want) {
+		t.Errorf("recorded argv = %q, want %q", got, want)
+	}
+}
+
+func TestServiceLocalDefaultUnchanged(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		testVersionFlag: testVersionOutput,
+		testListJSONKey: `{"name":"inst1","status":"running"}`,
+	})
+
+	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
+		Path:         fakeLimactl,
+		Home:         "",
+		Timeout:      5 * time.Second,
+		StartTimeout: 5 * time.Second,
+		Transport:    nil,
+	})
+
+	insts, err := svc.ListAllInstances(t.Context())
+	if err != nil {
+		t.Fatalf("ListAllInstances() error = %v", err)
+	}
+
+	if len(insts) != 1 {
+		t.Fatalf("ListAllInstances() returned %d, want 1", len(insts))
+	}
+
+	if insts[0].Name != "inst1" {
+		t.Errorf("ListAllInstances() name = %q, want %q", insts[0].Name, "inst1")
 	}
 }
