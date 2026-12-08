@@ -1,0 +1,81 @@
+package provider
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// Environment variable fallbacks for provider attributes. Attributes always
+// win; an empty env value counts as unset. TF_LIMA_* covers the provider's
+// own attributes; LIMA_HOME is Lima's own variable and is honored as-is for
+// the local host default. The hosts map has no env support: local env values
+// must not leak into remote host resolution.
+const (
+	envLimactlPath         = "TF_LIMA_LIMACTL_PATH"
+	envSSHPath             = "TF_LIMA_SSH_PATH"
+	envTimeoutSeconds      = "TF_LIMA_TIMEOUT_SECONDS"
+	envStartTimeoutSeconds = "TF_LIMA_START_TIMEOUT_SECONDS"
+	envLimaHome            = "LIMA_HOME"
+)
+
+// stringOrEnv returns the attribute value when set (non-null, non-unknown,
+// non-empty), otherwise the environment value ("" when unset or empty).
+func stringOrEnv(attr types.String, envKey string) string {
+	if !attr.IsNull() && !attr.IsUnknown() && attr.ValueString() != "" {
+		return attr.ValueString()
+	}
+
+	return os.Getenv(envKey)
+}
+
+// int64OrEnv returns the attribute value when positive, otherwise the parsed
+// environment value. A malformed or negative env value is an error naming the
+// variable; 0 (from attribute, env, or unset) means "no preference".
+func int64OrEnv(attr types.Int64, envKey string) (int64, error) {
+	if attr.ValueInt64() > 0 {
+		return attr.ValueInt64(), nil
+	}
+
+	raw := os.Getenv(envKey)
+	if raw == "" {
+		return 0, nil
+	}
+
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s=%q: %w", envKey, raw, err)
+	}
+
+	if value < 0 {
+		return 0, fmt.Errorf("invalid %s=%d: %w", envKey, value, errNegativeEnvValue)
+	}
+
+	return value, nil
+}
+
+// resolveTimeout returns the effective timeout: positive attribute, else
+// positive env value, else the fallback default.
+func resolveTimeout(attr types.Int64, envKey string, fallback time.Duration) (time.Duration, error) {
+	secs, err := int64OrEnv(attr, envKey)
+	if err != nil {
+		return 0, err
+	}
+
+	if secs <= 0 {
+		return fallback, nil
+	}
+
+	return time.Duration(secs) * time.Second, nil
+}
+
+// resolveProviderStrings applies the env fallbacks to the string provider
+// attributes, returning (limactlPath, limaHome, sshPath) in that order.
+func resolveProviderStrings(model providerModel) (string, string, string) {
+	return stringOrEnv(model.LimactlPath, envLimactlPath),
+		stringOrEnv(model.LimaHome, envLimaHome),
+		stringOrEnv(model.SSHPath, envSSHPath)
+}

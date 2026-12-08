@@ -114,7 +114,11 @@ func TestProviderConfigureDecodeError(t *testing.T) {
 
 func TestProviderConfigureSuccess(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	t.Parallel()
+	// Not parallel: clears the env fallbacks this test asserts defaults for,
+	// shielding it from ambient TF_LIMA_* values.
+	t.Setenv(envSSHPath, "")
+	t.Setenv(envTimeoutSeconds, "")
+	t.Setenv(envStartTimeoutSeconds, "")
 
 	fakeClient := emptyClient()
 
@@ -202,7 +206,10 @@ func TestProviderConfigureTimeoutOverrides(t *testing.T) {
 
 func TestProviderConfigureFactoryError(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	t.Parallel()
+	// Not parallel: clears the timeout env fallbacks so an ambient invalid
+	// value cannot error before the factory.
+	t.Setenv(envTimeoutSeconds, "")
+	t.Setenv(envStartTimeoutSeconds, "")
 
 	prov := limaProvider.New(func(_ limaProvider.FactoryInput) (*limaProvider.Client, error) {
 		return nil, errConfigureBoom
@@ -436,7 +443,7 @@ func TestProviderConfigureHostsValidation(t *testing.T) {
 			}
 
 			if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
-				return d.Summary() == "Invalid Lima Provider Configuration" &&
+				return d.Summary() == testSummaryInvalidConfig &&
 					strings.Contains(d.Detail(), hostCase.sentinel.Error()) &&
 					strings.Contains(d.Detail(), hostCase.fragment)
 			}) {
@@ -449,7 +456,10 @@ func TestProviderConfigureHostsValidation(t *testing.T) {
 
 func TestProviderConfigureHostsParsed(t *testing.T) {
 	helpers.SkipTestUnit(t)
-	t.Parallel()
+	// Not parallel: clears the timeout env fallbacks so an ambient invalid
+	// value cannot error before the factory.
+	t.Setenv(envTimeoutSeconds, "")
+	t.Setenv(envStartTimeoutSeconds, "")
 
 	var gotInput limaProvider.FactoryInput
 
@@ -499,5 +509,176 @@ func TestProviderConfigureHostsParsed(t *testing.T) {
 
 	if !slices.Equal(gotInput.Hosts, want) {
 		t.Errorf("factory Hosts = %+v, want %+v", gotInput.Hosts, want)
+	}
+}
+
+// testSummaryInvalidConfig mirrors the provider's diagnostic summary for
+// invalid configuration (the private constant is not visible to this package).
+const testSummaryInvalidConfig = "Invalid Lima Provider Configuration"
+
+func TestProviderConfigureEnvFallbacks(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+	for _, key := range providerEnvKeys() {
+		t.Setenv(key, "")
+	}
+
+	t.Setenv(envLimactlPath, "/env/limactl")
+	t.Setenv(envLimaHome, "/env/home")
+	t.Setenv(envSSHPath, "/env/ssh")
+	t.Setenv(envTimeoutSeconds, "60")
+	t.Setenv(envStartTimeoutSeconds, "30")
+
+	var gotInput limaProvider.FactoryInput
+
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{}), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if gotInput.LimactlPath != "/env/limactl" {
+		t.Errorf("factory limactlPath = %q, want %q", gotInput.LimactlPath, "/env/limactl")
+	}
+
+	if gotInput.LimaHome != "/env/home" {
+		t.Errorf("factory limaHome = %q, want %q", gotInput.LimaHome, "/env/home")
+	}
+
+	if gotInput.SSHPath != "/env/ssh" {
+		t.Errorf("factory SSHPath = %q, want %q", gotInput.SSHPath, "/env/ssh")
+	}
+
+	if gotInput.Timeout != 60*time.Second {
+		t.Errorf("factory timeout = %v, want %v", gotInput.Timeout, 60*time.Second)
+	}
+
+	if gotInput.StartTimeout != 30*time.Second {
+		t.Errorf("factory startTimeout = %v, want %v", gotInput.StartTimeout, 30*time.Second)
+	}
+}
+
+func TestProviderConfigureAttributeBeatsEnv(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+	for _, key := range providerEnvKeys() {
+		t.Setenv(key, "")
+	}
+
+	t.Setenv(envLimactlPath, "/env/limactl")
+	t.Setenv(envLimaHome, "/env/home")
+	t.Setenv(envSSHPath, "/env/ssh")
+	t.Setenv(envTimeoutSeconds, "60")
+	t.Setenv(envStartTimeoutSeconds, "30")
+
+	var gotInput limaProvider.FactoryInput
+
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
+		attrLimactlPath:      testAttrLimactlPath,
+		attrLimaHome:         "/attr/home",
+		attrSSHPath:          "/attr/ssh",
+		attrTimeoutSecs:      100,
+		attrStartTimeoutSecs: 90,
+	}), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if gotInput.LimactlPath != testAttrLimactlPath {
+		t.Errorf("factory limactlPath = %q, want %q", gotInput.LimactlPath, testAttrLimactlPath)
+	}
+
+	if gotInput.LimaHome != "/attr/home" {
+		t.Errorf("factory limaHome = %q, want %q", gotInput.LimaHome, "/attr/home")
+	}
+
+	if gotInput.SSHPath != "/attr/ssh" {
+		t.Errorf("factory SSHPath = %q, want %q", gotInput.SSHPath, "/attr/ssh")
+	}
+
+	if gotInput.Timeout != 100*time.Second {
+		t.Errorf("factory timeout = %v, want %v", gotInput.Timeout, 100*time.Second)
+	}
+
+	if gotInput.StartTimeout != 90*time.Second {
+		t.Errorf("factory startTimeout = %v, want %v", gotInput.StartTimeout, 90*time.Second)
+	}
+}
+
+func TestProviderConfigureInvalidEnvTimeout(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+	for _, key := range providerEnvKeys() {
+		t.Setenv(key, "")
+	}
+
+	t.Setenv(envTimeoutSeconds, "abc")
+
+	called := false
+	prov := limaProvider.New(func(_ limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		called = true
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{}), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("Configure() expected error diagnostic for malformed env timeout, got none")
+	}
+
+	if called {
+		t.Error("factory must not be called for invalid env values")
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Summary() == testSummaryInvalidConfig &&
+			strings.Contains(d.Detail(), envTimeoutSeconds)
+	}) {
+		t.Errorf("diagnostics = %v, want one naming %q", resp.Diagnostics, envTimeoutSeconds)
+	}
+}
+
+func TestProviderConfigureNegativeEnvStartTimeout(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+	for _, key := range providerEnvKeys() {
+		t.Setenv(key, "")
+	}
+
+	t.Setenv(envStartTimeoutSeconds, "-5")
+
+	prov := limaProvider.New(func(_ limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{}), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("Configure() expected error diagnostic for negative env timeout, got none")
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Summary() == testSummaryInvalidConfig &&
+			strings.Contains(d.Detail(), envStartTimeoutSeconds)
+	}) {
+		t.Errorf("diagnostics = %v, want one naming %q", resp.Diagnostics, envStartTimeoutSeconds)
 	}
 }

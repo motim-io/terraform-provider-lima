@@ -98,11 +98,19 @@ touched automatically.
 | Attribute | Type | Description | Default |
 |-----------|------|-------------|---------|
 | `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
-| `lima_home` | `string` | Lima home directory | `~/.lima` |
+| `lima_home` | `string` | Lima home directory | `$LIMA_HOME`, else `~/.lima` |
 | `ssh_path` | `string` | Path to the `ssh` binary used for remote hosts | `ssh` on `PATH` |
 | `hosts` | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only) |
 | `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
 | `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
+
+Each scalar attribute falls back to an environment variable when unset:
+`TF_LIMA_LIMACTL_PATH`, `TF_LIMA_SSH_PATH`, `TF_LIMA_TIMEOUT_SECONDS`,
+`TF_LIMA_START_TIMEOUT_SECONDS`, and Lima's own `LIMA_HOME` (for the local
+host default only). Precedence: attribute > environment > default. An empty
+environment value counts as unset; a malformed numeric value fails
+configuration with a diagnostic. The `hosts` map has no environment
+fallbacks — local environment values never leak into remote host resolution.
 
 ## Requirements
 

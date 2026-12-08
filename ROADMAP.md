@@ -9,11 +9,6 @@ where it does, so the boundary is a decision rather than an omission.
 
 High/medium value, low effort — quick wins.
 
-- **Environment-driven provider configuration** — honor Lima's own `LIMA_HOME`
-  env var when `lima_home` is unset (correctness: today the provider forces
-  `~/.lima` and overrides a user-configured home), plus optional `TF_LIMA_*`
-  env fallbacks for the provider attributes (prefix TBD; the reference uses
-  `LIMA_PROVIDER_*`). Low effort, medium-high value.
 - **Examples validation in CI** — `fmt -check` + `tofu validate` /
   `terraform validate` for every example dir on push; today this is manual.
   Low effort, medium-high value.
@@ -139,6 +134,14 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Environment-driven provider configuration** — provider attributes fall
+  back to `TF_LIMA_LIMACTL_PATH`, `TF_LIMA_SSH_PATH`,
+  `TF_LIMA_TIMEOUT_SECONDS`, `TF_LIMA_START_TIMEOUT_SECONDS`, and Lima's own
+  `LIMA_HOME` (local host default only; remote hosts keep their remote-side
+  default). Precedence: attribute > env > default; empty env counts as unset;
+  malformed numeric env values fail Configure with a diagnostic naming the
+  variable. Behavior change: a user-configured `LIMA_HOME` is now honored
+  instead of being silently overridden by `~/.lima`.
 - **Remote Lima hosts over SSH (multi-host)** — one provider config managing
   N hosts: the implicit `local` plus declared remotes in the `hosts` provider
   attribute (`host`, `user`, `port`, `identity_file`, `limactl_path`,

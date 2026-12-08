@@ -4,7 +4,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -72,7 +71,7 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 			},
 			attrLimaHome: schema.StringAttribute{
 				Optional:    true,
-				Description: "Lima home directory. Defaults to `~/.lima`.",
+				Description: "Lima home directory. Defaults to `$LIMA_HOME`, else `~/.lima`.",
 			},
 			attrTimeoutSecs: schema.Int64Attribute{
 				Optional:    true,
@@ -144,29 +143,37 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		return
 	}
 
-	timeout := defaultTimeout
-	if model.TimeoutSeconds.ValueInt64() > 0 {
-		timeout = time.Duration(model.TimeoutSeconds.ValueInt64()) * time.Second
-	}
-
-	startTimeout := defaultStartTimeout
-	if model.StartTimeoutSec.ValueInt64() > 0 {
-		startTimeout = time.Duration(model.StartTimeoutSec.ValueInt64()) * time.Second
-	}
-
 	hosts, err := validateHosts(&model)
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid Lima Provider Configuration", err.Error())
+		resp.Diagnostics.AddError(summaryInvalidProviderConfig, err.Error())
+
+		return
+	}
+
+	// Attributes win over environment fallbacks; empty env values count as
+	// unset (see envconfig.go).
+	limactlPath, limaHome, sshPath := resolveProviderStrings(model)
+
+	timeout, err := resolveTimeout(model.TimeoutSeconds, envTimeoutSeconds, defaultTimeout)
+	if err != nil {
+		resp.Diagnostics.AddError(summaryInvalidProviderConfig, err.Error())
+
+		return
+	}
+
+	startTimeout, err := resolveTimeout(model.StartTimeoutSec, envStartTimeoutSeconds, defaultStartTimeout)
+	if err != nil {
+		resp.Diagnostics.AddError(summaryInvalidProviderConfig, err.Error())
 
 		return
 	}
 
 	client, err := p.factory(FactoryInput{
-		LimactlPath:  model.LimactlPath.ValueString(),
-		LimaHome:     model.LimaHome.ValueString(),
+		LimactlPath:  limactlPath,
+		LimaHome:     limaHome,
 		Timeout:      timeout,
 		StartTimeout: startTimeout,
-		SSHPath:      model.SSHPath.ValueString(),
+		SSHPath:      sshPath,
 		Hosts:        hosts,
 	})
 	if err != nil {

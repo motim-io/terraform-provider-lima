@@ -208,6 +208,10 @@ const (
 // statusRunning is the Lima instance status value reported while the VM is up.
 const statusRunning = "Running"
 
+// summaryInvalidProviderConfig is the diagnostic summary for invalid
+// provider configuration (bad hosts, malformed env values).
+const summaryInvalidProviderConfig = "Invalid Lima Provider Configuration"
+
 // defaults applied to provider configuration when the user does not set them.
 const (
 	defaultTimeout       = 20 * time.Minute

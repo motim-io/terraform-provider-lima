@@ -26,6 +26,14 @@ func HostFromModel(host types.String) string {
 	return hostFromModel(host)
 }
 
+func StringOrEnv(attr types.String, envKey string) string {
+	return stringOrEnv(attr, envKey)
+}
+
+func Int64OrEnv(attr types.Int64, envKey string) (int64, error) {
+	return int64OrEnv(attr, envKey)
+}
+
 // ── Sentinels exported for testing ──────────────────────────────────────────
 
 var (
