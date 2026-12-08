@@ -34,6 +34,10 @@ func Int64OrEnv(attr types.Int64, envKey string) (int64, error) {
 	return int64OrEnv(attr, envKey)
 }
 
+func ServiceError(err error, summary string) (string, string) {
+	return serviceError(err, summary)
+}
+
 // ── Sentinels exported for testing ──────────────────────────────────────────
 
 var (

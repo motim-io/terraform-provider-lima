@@ -112,7 +112,8 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 
 	err = services.Network.CreateNetwork(ctx, cfg.name, cfg.mode, cfg.gateway, cfg.iface)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Create Network", err.Error())
+		sum, detail := serviceError(err, "Unable to Create Network")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}

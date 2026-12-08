@@ -742,14 +742,16 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 
 	err = r.createInstance(ctx, svc, name, cfg)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Create Instance", err.Error())
+		sum, detail := serviceError(err, "Unable to Create Instance")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
 
 	degraded, err := r.startIfRunning(ctx, svc, name, model.Running)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Start Instance", err.Error())
+		sum, detail := serviceError(err, "Unable to Start Instance")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -893,14 +895,16 @@ func (r *instanceResource) applyUpdateChanges(
 ) {
 	err := r.applyProtected(ctx, svc, name, plan.Protected, state.Protected)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Protection", err.Error())
+		sum, detail := serviceError(err, "Unable to Update Instance Protection")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
 
 	err = r.applyAutostart(ctx, svc, name, plan.Autostart, state.Autostart)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Autostart", err.Error())
+		sum, detail := serviceError(err, "Unable to Update Instance Autostart")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -913,7 +917,8 @@ func (r *instanceResource) applyUpdateChanges(
 
 	degraded, err := r.applyRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
+		sum, detail := serviceError(err, "Unable to Update Instance Power State")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -1007,21 +1012,24 @@ func (r *instanceResource) applyEdit(
 ) {
 	err := r.stopForEdit(ctx, svc, name)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
+		sum, detail := serviceError(err, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
 
 	err = svc.EditInstance(ctx, name, editConfigFromPlan(&plan))
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Edit Instance", err.Error())
+		sum, detail := serviceError(err, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
 
 	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
+		sum, detail := serviceError(err, "Unable to Update Instance Power State")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}

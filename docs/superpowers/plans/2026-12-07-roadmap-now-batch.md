@@ -407,6 +407,14 @@ update (`applyRunning`), post-edit (`restoreRunning`).
 
 ## Task 4 — Dedicated `ErrSSHTransport` diagnostics
 
+> **Done** — deviating from the sketch: `internal/provider/errors.go` already
+> had a sentinel block, so `serviceError` was appended there (new
+> `errors_test.go` for the renderer plus resource-level tests:
+> `TestInstanceCreateSSHTransportError`, `TestInstanceReadRemoteLimactlNotFound`,
+> `TestDiskCreateSSHTransportError`, `TestNetworkCreateSSHTransportError`).
+> One extra site converted beyond the plan: snapshot ImportState
+> ("Unable to Import Snapshot").
+
 Move the SSH sentinels to `domain` (provider may not import `internal/lima`),
 add a central diagnostic renderer, and apply it at every service-error
 `AddError` site in resources.

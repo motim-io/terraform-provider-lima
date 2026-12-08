@@ -63,7 +63,8 @@ func listHostResource[L any](
 		return
 	}
 
-	diags.AddError(summary, err.Error())
+	sum, detail := serviceError(err, summary)
+	diags.AddError(sum, detail)
 }
 
 // deleteHostResource removes the named live resource. A not-found error is
@@ -86,5 +87,6 @@ func deleteHostResource(
 		return
 	}
 
-	diags.AddError(summary, err.Error())
+	sum, detail := serviceError(err, summary)
+	diags.AddError(sum, detail)
 }

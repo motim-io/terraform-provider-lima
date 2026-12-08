@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -544,6 +545,49 @@ func TestInstanceCreateRunningStartErrorListFails(t *testing.T) {
 	// The re-inspection failure must not mask the start failure.
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected an error when start fails and re-inspection fails, got none")
+	}
+}
+
+func TestInstanceCreateSSHTransportError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = fmt.Errorf("ssh: exit 255: %w", domain.ErrSSHTransport)
+	// Stopped after the failed start, so the degraded-start tolerance does
+	// not kick in and the SSH error must surface with its dedicated summary.
+	svc.createStatus = instanceStatusStopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError && d.Summary() == testSummarySSHTransport
+	}) {
+		t.Errorf("diagnostics = %v, want an %q error", resp.Diagnostics, testSummarySSHTransport)
+	}
+}
+
+func TestInstanceReadRemoteLimactlNotFound(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.listErr = fmt.Errorf("probe chain exhausted: %w", domain.ErrRemoteLimactlNotFound)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := readResponse(t, res, instanceAttrs(nil))
+	res.Read(context.Background(), readRequest(t, res, instanceAttrs(nil)), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError && d.Summary() == "Remote limactl Not Found"
+	}) {
+		t.Errorf("diagnostics = %v, want a %q error", resp.Diagnostics, "Remote limactl Not Found")
 	}
 }
 

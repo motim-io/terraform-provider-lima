@@ -12,9 +12,6 @@ High/medium value, low effort — quick wins.
 - **Examples validation in CI** — `fmt -check` + `tofu validate` /
   `terraform validate` for every example dir on push; today this is manual.
   Low effort, medium-high value.
-- **Dedicated `ErrSSHTransport` diagnostics** — the sentinel exists and is
-  tested, but nothing consumes it yet; render remote-connectivity failures
-  with a dedicated summary. Low effort, medium value.
 
 ## Next
 
@@ -127,6 +124,15 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Dedicated SSH diagnostics** — `ErrSSHTransport` and
+  `ErrRemoteLimactlNotFound` moved to `internal/domain` (lima keeps aliases);
+  a central `serviceError` renderer gives every resource service-error site
+  dedicated summaries with actionable remedies ("SSH Transport Error",
+  "Remote limactl Not Found" with the `limactl_path` fix). Covers instance
+  create/start/protection/autostart/power/edit, disk create/resize, network
+  create, snapshot create/read/delete/import, and the shared Read/Delete
+  helpers. Config-decode, import-ID, and host-resolution errors keep their
+  own remedies; data sources out of scope.
 - **Degraded-start tolerance** — when `limactl start` exits non-zero while
   the instance is actually running (`fatal: degraded` and friends), the apply
   continues with an "Instance Started in Degraded State" warning instead of

@@ -1,6 +1,10 @@
 package provider
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
+)
 
 // Sentinel errors returned by the provider. Wrapped with context at the call
 // site so callers can match on errors.Is.
@@ -49,3 +53,22 @@ var (
 	ErrInvalidHostName  = errors.New("invalid host configuration")
 	ErrUnknownHost      = errors.New("unknown host")
 )
+
+// serviceError renders a service error for a diagnostic: SSH transport
+// failures and missing remote limactl get dedicated summaries with actionable
+// remedies; everything else keeps the caller's summary and the raw error text.
+func serviceError(err error, summary string) (string, string) {
+	switch {
+	case errors.Is(err, domain.ErrSSHTransport):
+		return "SSH Transport Error", err.Error() +
+			". Check the host's SSH connectivity and configuration " +
+			"(reachability, key-based auth, host keys); the provider " +
+			"could not run limactl over SSH on the host"
+	case errors.Is(err, domain.ErrRemoteLimactlNotFound):
+		return "Remote limactl Not Found", err.Error() +
+			". Install limactl on the remote host (>= 2.2.1) or set " +
+			"limactl_path for the host"
+	default:
+		return summary, err.Error()
+	}
+}

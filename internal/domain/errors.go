@@ -29,4 +29,13 @@ var (
 	// ErrSnapshotTagAmbiguous is returned when multiple snapshots share a tag
 	// and none reports a creation time, so one cannot be selected.
 	ErrSnapshotTagAmbiguous = errors.New("lima snapshot tag is not unique")
+
+	// ErrSSHTransport marks transport-level failures for remote hosts: ssh
+	// itself failed (exit 255 — connection, authentication, host-key problems
+	// — or a known ssh-level stderr pattern) rather than the remote limactl.
+	// Providers render it with a dedicated diagnostic.
+	ErrSSHTransport = errors.New("ssh transport failure")
+	// ErrRemoteLimactlNotFound is returned when limactl cannot be found on a
+	// remote host through the probe chain.
+	ErrRemoteLimactlNotFound = errors.New("limactl not found on remote host")
 )

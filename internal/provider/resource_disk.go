@@ -125,7 +125,8 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 	err = services.Disk.CreateDisk(ctx, cfg.name, cfg.sizeBytes, cfg.format)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Create Disk", err.Error())
+		sum, detail := serviceError(err, "Unable to Create Disk")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -214,7 +215,8 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 	err = services.Disk.ResizeDisk(ctx, plan.Name.ValueString(), sizeBytes)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Resize Disk", err.Error())
+		sum, detail := serviceError(err, "Unable to Resize Disk")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}

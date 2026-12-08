@@ -1,6 +1,10 @@
 package lima
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
+)
 
 // ── Sentinel errors ─────────────────────────────────────────────────────────
 
@@ -47,13 +51,19 @@ var (
 	// ErrSSHUserTargetConflict is returned when both user and a user@host
 	// target are set on the same SSHTransport.
 	ErrSSHUserTargetConflict = errors.New("ssh transport: conflicting user and target")
+)
+
+// Canonical transport-failure sentinels live in internal/domain so the
+// provider can classify them without importing internal/lima. Aliased here so
+// internal/lima's own API and tests keep matching on the same values.
+var (
 	// ErrSSHTransport marks transport-level failures: ssh itself failed
 	// (exit 255 — connection, authentication, host-key problems — or a
 	// known ssh-level stderr pattern) rather than the remote limactl.
-	ErrSSHTransport = errors.New("ssh transport failure")
+	ErrSSHTransport = domain.ErrSSHTransport
 	// ErrRemoteLimactlNotFound is returned when limactl cannot be found on
 	// a remote host through the probe chain.
-	ErrRemoteLimactlNotFound = errors.New("limactl not found on remote host")
+	ErrRemoteLimactlNotFound = domain.ErrRemoteLimactlNotFound
 )
 
 // Polling errors.

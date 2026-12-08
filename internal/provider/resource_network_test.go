@@ -2,9 +2,12 @@ package provider_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"slices"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -140,6 +143,25 @@ func TestNetworkCreateServiceError(t *testing.T) {
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected error diagnostic, got none")
+	}
+}
+
+func TestNetworkCreateSSHTransportError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	svc.createErr = fmt.Errorf("ssh: exit 255: %w", domain.ErrSSHTransport)
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, networkAttrs(nil)), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError && d.Summary() == testSummarySSHTransport
+	}) {
+		t.Errorf("diagnostics = %v, want an %q error", resp.Diagnostics, testSummarySSHTransport)
 	}
 }
 

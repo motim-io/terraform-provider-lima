@@ -111,7 +111,8 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 
 	err = services.Snapshot.CreateSnapshot(ctx, cfg.instance, cfg.tag)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Create Snapshot", err.Error())
+		sum, detail := serviceError(err, "Unable to Create Snapshot")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -119,7 +120,8 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 	// Lima assigns the snapshot ID internally; resolve it back from the tag.
 	snap, err := services.Snapshot.FindSnapshotByTag(ctx, cfg.instance, cfg.tag)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Read Created Snapshot", err.Error())
+		sum, detail := serviceError(err, "Unable to Read Created Snapshot")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -169,7 +171,8 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 			return
 		}
 
-		resp.Diagnostics.AddError("Unable to Read Snapshot", err.Error())
+		sum, detail := serviceError(err, "Unable to Read Snapshot")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -256,7 +259,8 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 			return
 		}
 
-		resp.Diagnostics.AddError("Unable to Delete Snapshot", err.Error())
+		sum, detail := serviceError(err, "Unable to Delete Snapshot")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
@@ -287,7 +291,8 @@ func (r *snapshotResource) ImportState(
 
 	snap, err := services.Snapshot.FindSnapshotByTag(ctx, instance, tag)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to Import Snapshot", err.Error())
+		sum, detail := serviceError(err, "Unable to Import Snapshot")
+		resp.Diagnostics.AddError(sum, detail)
 
 		return
 	}
