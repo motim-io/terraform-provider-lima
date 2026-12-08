@@ -2,6 +2,9 @@
 brew "cloc"
 # Linux virtual machines
 brew "lima"
+# Generic machine emulator and virtualizer (backs Lima QEMU snapshots;
+# required by the snapshot acceptance tests)
+brew "qemu"
 # Drop-in replacement for Terraform. Infrastructure as Code Tool
 brew "opentofu"
 # Polyglot runtime manager (asdf rust clone)
