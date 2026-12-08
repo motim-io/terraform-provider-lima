@@ -770,6 +770,31 @@ func newHostClient(svc *fakeHostService) *limaProvider.Client {
 	}
 }
 
+// newHostClientWithRemote builds a client whose remote host name serves host
+// info from remoteSvc; the local host serves from localSvc.
+func newHostClientWithRemote(localSvc, remoteSvc *fakeHostService, remoteName string) *limaProvider.Client {
+	return &limaProvider.Client{
+		Local: limaProvider.HostServices{Host: localSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{
+			remoteName: {Host: remoteSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		},
+	}
+}
+
+// newHostsClient builds a client declaring the given remote host names; the
+// lima_hosts data source reads names only and never touches services.
+func newHostsClient(remoteNames ...string) *limaProvider.Client {
+	remotes := make(map[string]limaProvider.HostServices, len(remoteNames))
+	for _, name := range remoteNames {
+		remotes[name] = limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}
+	}
+
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: remotes,
+	}
+}
+
 // newSnapshotClient builds a client for the snapshot resource. inst backs the
 // plan-time VM backend check and the read/delete instance-existence probes;
 // pass nil only for tests that never reach those paths.

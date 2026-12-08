@@ -192,6 +192,8 @@ const (
 	attrInstances        = "instances"
 	attrDisks            = "disks"
 	attrTotalCount       = "total_count"
+	attrNames            = "names"
+	attrRemoteNames      = "remote_names"
 	attrLimactlPath      = "limactl_path"
 	attrSSHPath          = "ssh_path"
 	attrPort             = "port"
@@ -221,4 +223,8 @@ const (
 	// hostAttrDescription is the shared schema description of the host
 	// attribute on host-aware resources.
 	hostAttrDescription = "Host where the resource lives. Defaults to the implicit local host."
+
+	// hostQueryDescription is the shared schema description of the host
+	// attribute on host-aware data sources.
+	hostQueryDescription = "Host to query. Defaults to the implicit local host."
 )

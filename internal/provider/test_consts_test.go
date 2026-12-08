@@ -41,6 +41,8 @@ const (
 	snapshotCreatedAt     = "2026-12-07T12:00:00Z"
 	attrName              = "name"
 	attrTotalCount        = "total_count"
+	attrNames             = "names"
+	attrRemoteNames       = "remote_names"
 	attrProtected         = "protected"
 	attrImages            = "images"
 	sshAddress            = "192.168.0.2"

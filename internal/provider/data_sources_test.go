@@ -2,9 +2,11 @@ package provider_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -24,10 +26,11 @@ func TestDataSourceMetadataAndSchema(t *testing.T) {
 	}
 
 	cases := []spec{
-		{0, "lima_host", []string{"version", attrLimaHome, "vm_types", "host_os", "host_arch", "templates"}},
-		{1, "lima_instances", []string{attrTotalCount, "instances"}},
-		{2, "lima_disks", []string{attrTotalCount, "disks"}},
-		{3, "lima_networks", []string{attrTotalCount, "networks"}},
+		{0, "lima_host", []string{"version", attrLimaHome, "vm_types", "host_os", "host_arch", "templates", attrHost}},
+		{1, "lima_instances", []string{attrTotalCount, "instances", attrHost}},
+		{2, "lima_disks", []string{attrTotalCount, "disks", attrHost}},
+		{3, "lima_networks", []string{attrTotalCount, "networks", attrHost}},
+		{4, "lima_hosts", []string{attrNames, attrRemoteNames}},
 	}
 
 	for _, testCase := range cases {
@@ -114,7 +117,7 @@ func TestHostDataSourceRead(t *testing.T) {
 	configureDataSource(t, dataSource, newHostClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -141,7 +144,7 @@ func TestHostDataSourceReadEmptyVMTypes(t *testing.T) {
 	configureDataSource(t, dataSource, newHostClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -172,7 +175,7 @@ func TestHostDataSourceReadError(t *testing.T) {
 	configureDataSource(t, dataSource, newHostClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic, got none")
@@ -187,7 +190,7 @@ func TestHostDataSourceReadNoService(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[0]()
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic without service, got none")
@@ -196,11 +199,11 @@ func TestHostDataSourceReadNoService(t *testing.T) {
 
 // ── Instances ────────────────────────────────────────────────────────────────
 
-func readInstances(t *testing.T, dataSource datasource.DataSource) instancesOutputModelForTest {
+func readInstances(t *testing.T, dataSource datasource.DataSource, attrs map[string]any) instancesOutputModelForTest {
 	t.Helper()
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, attrs), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -232,7 +235,7 @@ func TestInstancesDataSourceRead(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[1]()
 	configureDataSource(t, dataSource, newInstanceClient(svc))
 
-	model := readInstances(t, dataSource)
+	model := readInstances(t, dataSource, nil)
 
 	if model.Count != 1 {
 		t.Errorf("count = %d, want 1", model.Count)
@@ -280,7 +283,7 @@ func TestInstancesDataSourceReadEmpty(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[1]()
 	configureDataSource(t, dataSource, newInstanceClient(svc))
 
-	model := readInstances(t, dataSource)
+	model := readInstances(t, dataSource, nil)
 
 	if model.Count != 0 {
 		t.Errorf("count = %d, want 0", model.Count)
@@ -302,7 +305,7 @@ func TestInstancesDataSourceReadNilPort(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[1]()
 	configureDataSource(t, dataSource, newInstanceClient(svc))
 
-	model := readInstances(t, dataSource)
+	model := readInstances(t, dataSource, nil)
 
 	if model.Instances[0].SSHLocalPort != 0 {
 		t.Errorf("ssh_local_port = %d, want 0 for nil port", model.Instances[0].SSHLocalPort)
@@ -320,7 +323,7 @@ func TestInstancesDataSourceReadError(t *testing.T) {
 	configureDataSource(t, dataSource, newInstanceClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic, got none")
@@ -335,7 +338,7 @@ func TestInstancesDataSourceReadNoService(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[1]()
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic without service, got none")
@@ -363,7 +366,7 @@ func TestDisksDataSourceRead(t *testing.T) {
 	configureDataSource(t, dataSource, newDiskClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -408,7 +411,7 @@ func TestDisksDataSourceReadError(t *testing.T) {
 	configureDataSource(t, dataSource, newDiskClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic, got none")
@@ -423,7 +426,7 @@ func TestDisksDataSourceReadNoService(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[2]()
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic without service, got none")
@@ -450,7 +453,7 @@ func TestNetworksDataSourceRead(t *testing.T) {
 	configureDataSource(t, dataSource, newNetworkClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -491,7 +494,7 @@ func TestNetworksDataSourceReadError(t *testing.T) {
 	configureDataSource(t, dataSource, newNetworkClient(svc))
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic, got none")
@@ -506,7 +509,7 @@ func TestNetworksDataSourceReadNoService(t *testing.T) {
 	dataSource := prov.DataSources(context.Background())[3]()
 
 	resp := emptyDataSourceResponse(t, dataSource)
-	dataSource.Read(context.Background(), datasource.ReadRequest{}, resp)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Read() expected error diagnostic without service, got none")
@@ -527,6 +530,7 @@ type hostOutputModelForTest struct {
 	HostOS    string          `tfsdk:"host_os"`
 	HostArch  string          `tfsdk:"host_arch"`
 	Templates []templateEntry `tfsdk:"templates"`
+	Host      types.String    `tfsdk:"host"`
 }
 
 type instanceEntry struct {
@@ -549,6 +553,7 @@ type instanceEntry struct {
 type instancesOutputModelForTest struct {
 	Instances []instanceEntry `tfsdk:"instances"`
 	Count     int             `tfsdk:"total_count"`
+	Host      types.String    `tfsdk:"host"`
 }
 
 type diskEntry struct {
@@ -563,8 +568,9 @@ type diskEntry struct {
 }
 
 type disksOutputModelForTest struct {
-	Disks []diskEntry `tfsdk:"disks"`
-	Count int         `tfsdk:"total_count"`
+	Disks []diskEntry  `tfsdk:"disks"`
+	Count int          `tfsdk:"total_count"`
+	Host  types.String `tfsdk:"host"`
 }
 
 type networkEntry struct {
@@ -578,4 +584,327 @@ type networkEntry struct {
 type networksOutputModelForTest struct {
 	Networks []networkEntry `tfsdk:"networks"`
 	Count    int            `tfsdk:"total_count"`
+	Host     types.String   `tfsdk:"host"`
+}
+
+type hostsOutputModelForTest struct {
+	Names       types.List `tfsdk:"names"`
+	RemoteNames types.List `tfsdk:"remote_names"`
+}
+
+// ── Host attribute (multi-host) ─────────────────────────────────────────────
+
+// assertDataSourceUnknownHost drives Read with an unknown host and asserts
+// the Invalid Host diagnostic.
+func assertDataSourceUnknownHost(t *testing.T, dataSource datasource.DataSource) {
+	t.Helper()
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(),
+		dataSourceReadRequest(t, dataSource, map[string]any{attrHost: unknownHost}), resp)
+
+	if !diagsContainInvalidHost(resp.Diagnostics) {
+		t.Errorf("Read() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
+	}
+}
+
+// assertDataSourceDecodeError drives Read with a malformed config and
+// asserts an error diagnostic.
+func assertDataSourceDecodeError(t *testing.T, dataSource datasource.DataSource) {
+	t.Helper()
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(),
+		datasource.ReadRequest{Config: malformedDataSourceConfig(t, dataSource)}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Read() with malformed config expected error diagnostic, got none")
+	}
+}
+
+// readDataSourceRemote configures the data source with client and drives Read
+// against the remote host, asserting no diagnostics; the caller decodes state.
+func readDataSourceRemote(
+	t *testing.T, dataSource datasource.DataSource, client *limaProvider.Client,
+) *datasource.ReadResponse {
+	t.Helper()
+
+	configureDataSource(t, dataSource, client)
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(),
+		dataSourceReadRequest(t, dataSource, map[string]any{attrHost: hostNameCI}), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	return resp
+}
+
+func TestHostDataSourceReadWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	remoteInfo := baseHostInfo()
+	remoteInfo.Version = "9.9.9"
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[0]()
+
+	resp := readDataSourceRemote(t, dataSource,
+		newHostClientWithRemote(newFakeHostService(baseHostInfo()), newFakeHostService(remoteInfo), hostNameCI))
+
+	var model hostOutputModelForTest
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Version != "9.9.9" {
+		t.Errorf("version = %q, want remote %q", model.Version, "9.9.9")
+	}
+}
+
+func TestHostDataSourceReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[0]()
+	configureDataSource(t, dataSource, newHostClient(newFakeHostService(baseHostInfo())))
+
+	assertDataSourceUnknownHost(t, dataSource)
+}
+
+func TestHostDataSourceReadDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[0]()
+	configureDataSource(t, dataSource, newHostClient(newFakeHostService(baseHostInfo())))
+
+	assertDataSourceDecodeError(t, dataSource)
+}
+
+func TestInstancesDataSourceReadWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[1]()
+	configureDataSource(t, dataSource,
+		newInstanceClientWithRemote(newFakeInstanceService(), svc, hostNameCI))
+
+	model := readInstances(t, dataSource, map[string]any{attrHost: hostNameCI})
+
+	if model.Count != 1 {
+		t.Errorf("count = %d, want 1", model.Count)
+	}
+
+	if len(model.Instances) != 1 || model.Instances[0].Name != instanceName {
+		t.Errorf("instances = %+v, want one %s", model.Instances, instanceName)
+	}
+}
+
+func TestInstancesDataSourceReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[1]()
+	configureDataSource(t, dataSource, newInstanceClient(newFakeInstanceService()))
+
+	assertDataSourceUnknownHost(t, dataSource)
+}
+
+func TestInstancesDataSourceReadDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[1]()
+	configureDataSource(t, dataSource, newInstanceClient(newFakeInstanceService()))
+
+	assertDataSourceDecodeError(t, dataSource)
+}
+
+func TestDisksDataSourceReadWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	svc.disks[diskName] = baseDisk()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[2]()
+
+	resp := readDataSourceRemote(t, dataSource,
+		newDiskClientWithRemote(newFakeDiskService(), svc, hostNameCI))
+
+	var model disksOutputModelForTest
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Count != 1 {
+		t.Errorf("count = %d, want 1", model.Count)
+	}
+
+	if len(model.Disks) != 1 || model.Disks[0].Name != diskName {
+		t.Errorf("disks = %+v, want one %s", model.Disks, diskName)
+	}
+}
+
+func TestDisksDataSourceReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[2]()
+	configureDataSource(t, dataSource, newDiskClient(newFakeDiskService()))
+
+	assertDataSourceUnknownHost(t, dataSource)
+}
+
+func TestDisksDataSourceReadDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[2]()
+	configureDataSource(t, dataSource, newDiskClient(newFakeDiskService()))
+
+	assertDataSourceDecodeError(t, dataSource)
+}
+
+func TestNetworksDataSourceReadWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	svc.networks[netName] = baseNetwork()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[3]()
+
+	resp := readDataSourceRemote(t, dataSource,
+		newNetworkClientWithRemote(newFakeNetworkService(), svc, hostNameCI))
+
+	var model networksOutputModelForTest
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Count != 1 {
+		t.Errorf("count = %d, want 1", model.Count)
+	}
+
+	if len(model.Networks) != 1 || model.Networks[0].Name != netName {
+		t.Errorf("networks = %+v, want one %s", model.Networks, netName)
+	}
+}
+
+func TestNetworksDataSourceReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[3]()
+	configureDataSource(t, dataSource, newNetworkClient(newFakeNetworkService()))
+
+	assertDataSourceUnknownHost(t, dataSource)
+}
+
+func TestNetworksDataSourceReadDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[3]()
+	configureDataSource(t, dataSource, newNetworkClient(newFakeNetworkService()))
+
+	assertDataSourceDecodeError(t, dataSource)
+}
+
+// ── lima_hosts ───────────────────────────────────────────────────────────────
+
+func assertStringList(t *testing.T, list types.List, want []string) {
+	t.Helper()
+
+	var got []string
+
+	if diags := list.ElementsAs(context.Background(), &got, false); diags.HasError() {
+		t.Fatalf("ElementsAs diagnostics: %v", diags)
+	}
+
+	if !slices.Equal(got, want) {
+		t.Errorf("list = %v, want %v", got, want)
+	}
+}
+
+func TestHostsDataSourceRead(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[4]()
+	configureDataSource(t, dataSource, newHostsClient(hostNameWeb, hostNameCI))
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model hostsOutputModelForTest
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	assertStringList(t, model.Names, []string{hostNameLocal, hostNameCI, hostNameWeb})
+	assertStringList(t, model.RemoteNames, []string{hostNameCI, hostNameWeb})
+}
+
+func TestHostsDataSourceReadNoRemotes(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[4]()
+	configureDataSource(t, dataSource, newHostsClient())
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model hostsOutputModelForTest
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	assertStringList(t, model.Names, []string{hostNameLocal})
+	assertStringList(t, model.RemoteNames, []string{})
+}
+
+func TestHostsDataSourceReadNoClient(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[4]()
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Read() expected error diagnostic without client, got none")
+	}
 }

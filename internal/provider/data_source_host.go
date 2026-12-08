@@ -7,8 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
-
-	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // hostTemplateModel holds one template in the lima_host data source.
@@ -25,11 +23,24 @@ type hostModel struct {
 	HostOS    string              `tfsdk:"host_os"`
 	HostArch  string              `tfsdk:"host_arch"`
 	Templates []hostTemplateModel `tfsdk:"templates"`
+	Host      types.String        `tfsdk:"host"`
+}
+
+// hostInfoConfigModel decodes the lima_host data source configuration; only Host
+// drives host resolution.
+type hostInfoConfigModel struct {
+	Version   types.String `tfsdk:"version"`
+	LimaHome  types.String `tfsdk:"lima_home"`
+	VMTypes   types.List   `tfsdk:"vm_types"`
+	HostOS    types.String `tfsdk:"host_os"`
+	HostArch  types.String `tfsdk:"host_arch"`
+	Templates types.List   `tfsdk:"templates"`
+	Host      types.String `tfsdk:"host"`
 }
 
 // hostDataSource implements the lima_host data source.
 type hostDataSource struct {
-	service domain.HostService
+	client *Client
 }
 
 // Metadata returns the full data source type name.
@@ -44,6 +55,10 @@ func (d *hostDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns host capabilities reported by `limactl info`.",
 		Attributes: map[string]schema.Attribute{
+			attrHost: schema.StringAttribute{
+				Optional:    true,
+				Description: hostQueryDescription,
+			},
 			attrVersion: schema.StringAttribute{
 				Computed:    true,
 				Description: "Lima version.",
@@ -94,18 +109,34 @@ func (d *hostDataSource) Configure(
 		return
 	}
 
-	d.service = client.Local.Host
+	d.client = client
 }
 
 // Read reads host capabilities from limactl info.
-func (d *hostDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.service == nil {
+func (d *hostDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	if d.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	info, err := d.service.Info(ctx)
+	var cfg hostInfoConfigModel
+
+	diags := req.Config.Get(ctx, &cfg)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	services, err := d.client.ForHost(hostFromModel(cfg.Host))
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Host", err.Error())
+
+		return
+	}
+
+	info, err := services.Host.Info(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Read Host Info", err.Error())
 
@@ -114,6 +145,7 @@ func (d *hostDataSource) Read(ctx context.Context, _ datasource.ReadRequest, res
 
 	var model hostModel
 
+	model.Host = cfg.Host
 	model.Version = info.Version
 	model.LimaHome = info.LimaHome
 	model.HostOS = info.HostOS

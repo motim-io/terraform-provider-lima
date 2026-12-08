@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
@@ -31,11 +32,20 @@ type instanceOutputModel struct {
 type instancesModel struct {
 	Instances []instanceOutputModel `tfsdk:"instances"`
 	Count     int                   `tfsdk:"total_count"`
+	Host      types.String          `tfsdk:"host"`
+}
+
+// instancesConfigModel decodes the lima_instances data source configuration;
+// only Host drives host resolution.
+type instancesConfigModel struct {
+	Count     types.Int64  `tfsdk:"total_count"`
+	Instances types.List   `tfsdk:"instances"`
+	Host      types.String `tfsdk:"host"`
 }
 
 // instancesDataSource implements the lima_instances data source.
 type instancesDataSource struct {
-	service domain.InstanceService
+	client *Client
 }
 
 // Metadata returns the full data source type name.
@@ -50,6 +60,10 @@ func (d *instancesDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns the list of Lima instances on the host.",
 		Attributes: map[string]schema.Attribute{
+			attrHost: schema.StringAttribute{
+				Optional:    true,
+				Description: hostQueryDescription,
+			},
 			attrTotalCount: schema.Int64Attribute{
 				Computed:    true,
 				Description: "Number of instances on the host.",
@@ -93,18 +107,34 @@ func (d *instancesDataSource) Configure(
 		return
 	}
 
-	d.service = client.Local.Instance
+	d.client = client
 }
 
 // Read reads the live instance list.
-func (d *instancesDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.service == nil {
+func (d *instancesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	if d.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	instances, err := d.service.ListAllInstances(ctx)
+	var cfg instancesConfigModel
+
+	diags := req.Config.Get(ctx, &cfg)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	services, err := d.client.ForHost(hostFromModel(cfg.Host))
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Host", err.Error())
+
+		return
+	}
+
+	instances, err := services.Instance.ListAllInstances(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Instances", err.Error())
 
@@ -113,6 +143,7 @@ func (d *instancesDataSource) Read(ctx context.Context, _ datasource.ReadRequest
 
 	var model instancesModel
 
+	model.Host = cfg.Host
 	model.Count = len(instances)
 	model.Instances = make([]instanceOutputModel, 0, len(instances))
 

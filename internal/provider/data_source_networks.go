@@ -5,8 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-
-	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // networkOutputModel holds one network in the lima_networks data source.
@@ -22,11 +21,20 @@ type networkOutputModel struct {
 type networksModel struct {
 	Networks []networkOutputModel `tfsdk:"networks"`
 	Count    int                  `tfsdk:"total_count"`
+	Host     types.String         `tfsdk:"host"`
+}
+
+// networksConfigModel decodes the lima_networks data source configuration;
+// only Host drives host resolution.
+type networksConfigModel struct {
+	Count    types.Int64  `tfsdk:"total_count"`
+	Networks types.List   `tfsdk:"networks"`
+	Host     types.String `tfsdk:"host"`
 }
 
 // networksDataSource implements the lima_networks data source.
 type networksDataSource struct {
-	service domain.NetworkService
+	client *Client
 }
 
 // Metadata returns the full data source type name.
@@ -41,6 +49,10 @@ func (d *networksDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns the list of Lima networks on the host.",
 		Attributes: map[string]schema.Attribute{
+			attrHost: schema.StringAttribute{
+				Optional:    true,
+				Description: hostQueryDescription,
+			},
 			attrTotalCount: schema.Int64Attribute{
 				Computed:    true,
 				Description: "Number of networks on the host.",
@@ -71,18 +83,34 @@ func (d *networksDataSource) Configure(
 		return
 	}
 
-	d.service = client.Local.Network
+	d.client = client
 }
 
 // Read reads the live network list.
-func (d *networksDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.service == nil {
+func (d *networksDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	if d.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	networks, err := d.service.ListAllNetworks(ctx)
+	var cfg networksConfigModel
+
+	diags := req.Config.Get(ctx, &cfg)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	services, err := d.client.ForHost(hostFromModel(cfg.Host))
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Host", err.Error())
+
+		return
+	}
+
+	networks, err := services.Network.ListAllNetworks(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Networks", err.Error())
 
@@ -91,6 +119,7 @@ func (d *networksDataSource) Read(ctx context.Context, _ datasource.ReadRequest,
 
 	var model networksModel
 
+	model.Host = cfg.Host
 	model.Count = len(networks)
 	model.Networks = make([]networkOutputModel, 0, len(networks))
 

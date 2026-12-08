@@ -160,20 +160,23 @@ func assertDeleteUnknownHost(t *testing.T, res resource.Resource, attrs map[stri
 	}
 }
 
-// planValue builds a tftypes.Value for the given attribute map against the
-// resource schema. Every attribute not present in attrs is null.
-func planValue(t *testing.T, res resource.Resource, attrs map[string]any) tftypes.Value {
+// schemaAttrNames returns the attribute names of a schema's Attributes map.
+func schemaAttrNames[V any](attrs map[string]V) []string {
+	names := make([]string, 0, len(attrs))
+	for name := range attrs {
+		names = append(names, name)
+	}
+
+	return names
+}
+
+// schemaValue builds a tftypes.Value for the given attribute map against
+// tfType. Every attribute name not present in attrs is null.
+func schemaValue(t *testing.T, tfType tftypes.Type, attrNames []string, attrs map[string]any) tftypes.Value {
 	t.Helper()
 
-	ctx := context.Background()
-
-	var schemaResp resource.SchemaResponse
-	res.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
-
-	tfType := schemaResp.Schema.Type().TerraformType(ctx)
-
 	raw := make(map[string]any, len(attrs)+8)
-	for name := range schemaResp.Schema.Attributes {
+	for _, name := range attrNames {
 		raw[name] = nil
 	}
 
@@ -181,15 +184,27 @@ func planValue(t *testing.T, res resource.Resource, attrs map[string]any) tftype
 
 	data, err := json.Marshal(raw)
 	if err != nil {
-		t.Fatalf("marshal plan JSON: %v", err)
+		t.Fatalf("marshal schema JSON: %v", err)
 	}
 
 	value, err := tftypes.ValueFromJSONWithOpts(data, tfType, tftypes.ValueFromJSONOpts{})
 	if err != nil {
-		t.Fatalf("parse plan value: %v", err)
+		t.Fatalf("parse schema value: %v", err)
 	}
 
 	return value
+}
+
+// planValue builds a tftypes.Value for the given attribute map against the
+// resource schema. Every attribute not present in attrs is null.
+func planValue(t *testing.T, res resource.Resource, attrs map[string]any) tftypes.Value {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	return schemaValue(t, schemaResp.Schema.Type().TerraformType(context.Background()),
+		schemaAttrNames(schemaResp.Schema.Attributes), attrs)
 }
 
 // stateWith builds a tfsdk.State from the given attributes.
@@ -365,6 +380,44 @@ func configureDataSource(t *testing.T, dataSource datasource.DataSource, client 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
+}
+
+// dataSourceConfig builds a tfsdk.Config for the data source from attrs;
+// every attribute not present in attrs is null.
+func dataSourceConfig(t *testing.T, dataSource datasource.DataSource, attrs map[string]any) tfsdk.Config {
+	t.Helper()
+
+	var schemaResp datasource.SchemaResponse
+	dataSource.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
+
+	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
+
+	return tfsdk.Config{
+		Schema: schemaResp.Schema,
+		Raw:    schemaValue(t, tfType, schemaAttrNames(schemaResp.Schema.Attributes), attrs),
+	}
+}
+
+// dataSourceReadRequest builds a ReadRequest whose config carries attrs.
+func dataSourceReadRequest(
+	t *testing.T, dataSource datasource.DataSource, attrs map[string]any,
+) datasource.ReadRequest {
+	t.Helper()
+
+	return datasource.ReadRequest{Config: dataSourceConfig(t, dataSource, attrs)}
+}
+
+// malformedDataSourceConfig builds a Config value that cannot be decoded
+// into a data-source model.
+func malformedDataSourceConfig(t *testing.T, dataSource datasource.DataSource) tfsdk.Config {
+	t.Helper()
+
+	var schemaResp datasource.SchemaResponse
+	dataSource.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
+
+	raw := tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, nil)
+
+	return tfsdk.Config{Schema: schemaResp.Schema, Raw: raw}
 }
 
 // assertImportedState drives ImportState on res and asserts the imported ID

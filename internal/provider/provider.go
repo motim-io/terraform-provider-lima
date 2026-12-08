@@ -203,16 +203,19 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		func() datasource.DataSource {
-			return &hostDataSource{service: nil}
+			return &hostDataSource{client: nil}
 		},
 		func() datasource.DataSource {
-			return &instancesDataSource{service: nil}
+			return &instancesDataSource{client: nil}
 		},
 		func() datasource.DataSource {
-			return &disksDataSource{service: nil}
+			return &disksDataSource{client: nil}
 		},
 		func() datasource.DataSource {
-			return &networksDataSource{service: nil}
+			return &networksDataSource{client: nil}
+		},
+		func() datasource.DataSource {
+			return &hostsDataSource{client: nil}
 		},
 	}
 }

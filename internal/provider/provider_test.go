@@ -93,7 +93,7 @@ func TestDataSources(t *testing.T) {
 	p := limaProvider.New(nil, "0.1.0")
 	factories := p.DataSources(context.Background())
 
-	want := []string{"lima_host", "lima_instances", "lima_disks", "lima_networks"}
+	want := []string{"lima_host", "lima_instances", "lima_disks", "lima_networks", "lima_hosts"}
 
 	if len(factories) != len(want) {
 		t.Fatalf("DataSources() returned %d factories, want %d", len(factories), len(want))

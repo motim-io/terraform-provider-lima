@@ -5,8 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-
-	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
@@ -27,11 +26,20 @@ type diskOutputModel struct {
 type disksModel struct {
 	Disks []diskOutputModel `tfsdk:"disks"`
 	Count int               `tfsdk:"total_count"`
+	Host  types.String      `tfsdk:"host"`
+}
+
+// disksConfigModel decodes the lima_disks data source configuration; only Host
+// drives host resolution.
+type disksConfigModel struct {
+	Count types.Int64  `tfsdk:"total_count"`
+	Disks types.List   `tfsdk:"disks"`
+	Host  types.String `tfsdk:"host"`
 }
 
 // disksDataSource implements the lima_disks data source.
 type disksDataSource struct {
-	service domain.DiskService
+	client *Client
 }
 
 // Metadata returns the full data source type name.
@@ -46,6 +54,10 @@ func (d *disksDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Returns the list of Lima disks on the host.",
 		Attributes: map[string]schema.Attribute{
+			attrHost: schema.StringAttribute{
+				Optional:    true,
+				Description: hostQueryDescription,
+			},
 			attrTotalCount: schema.Int64Attribute{
 				Computed:    true,
 				Description: "Number of disks on the host.",
@@ -79,18 +91,34 @@ func (d *disksDataSource) Configure(
 		return
 	}
 
-	d.service = client.Local.Disk
+	d.client = client
 }
 
 // Read reads the live disk list.
-func (d *disksDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.service == nil {
+func (d *disksDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	if d.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	disks, err := d.service.ListAllDisks(ctx)
+	var cfg disksConfigModel
+
+	diags := req.Config.Get(ctx, &cfg)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	services, err := d.client.ForHost(hostFromModel(cfg.Host))
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Host", err.Error())
+
+		return
+	}
+
+	disks, err := services.Disk.ListAllDisks(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Disks", err.Error())
 
@@ -99,6 +127,7 @@ func (d *disksDataSource) Read(ctx context.Context, _ datasource.ReadRequest, re
 
 	var model disksModel
 
+	model.Host = cfg.Host
 	model.Count = len(disks)
 	model.Disks = make([]diskOutputModel, 0, len(disks))
 
