@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -79,7 +81,7 @@ func TestProviderConfigureDecodeError(t *testing.T) {
 	t.Parallel()
 
 	called := false
-	prov := limaProvider.New(func(_, _ string, _, _ time.Duration) (*limaProvider.Client, error) {
+	prov := limaProvider.New(func(_ limaProvider.FactoryInput) (*limaProvider.Client, error) {
 		called = true
 
 		return emptyClient(), nil
@@ -113,44 +115,46 @@ func TestProviderConfigureSuccess(t *testing.T) {
 
 	fakeClient := emptyClient()
 
-	var (
-		gotPath, gotHome     string
-		gotTimeout, gotStart time.Duration
-	)
+	var gotInput limaProvider.FactoryInput
 
-	prov := limaProvider.New(func(
-		limactlPath, limaHome string, timeout, startTimeout time.Duration,
-	) (*limaProvider.Client, error) {
-		gotPath, gotHome = limactlPath, limaHome
-		gotTimeout, gotStart = timeout, startTimeout
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
 
 		return fakeClient, nil
 	}, "0.1.0")
 
 	resp := &provider.ConfigureResponse{}
 	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
-		"limactl_path": "/custom/limactl",
-		attrLimaHome:   "/custom/home",
+		attrLimactlPath: "/custom/limactl",
+		attrLimaHome:    "/custom/home",
 	}), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
 
-	if gotPath != "/custom/limactl" {
-		t.Errorf("factory limactlPath = %q, want %q", gotPath, "/custom/limactl")
+	if gotInput.LimactlPath != "/custom/limactl" {
+		t.Errorf("factory limactlPath = %q, want %q", gotInput.LimactlPath, "/custom/limactl")
 	}
 
-	if gotHome != "/custom/home" {
-		t.Errorf("factory limaHome = %q, want %q", gotHome, "/custom/home")
+	if gotInput.LimaHome != "/custom/home" {
+		t.Errorf("factory limaHome = %q, want %q", gotInput.LimaHome, "/custom/home")
 	}
 
-	if gotTimeout != 20*time.Minute {
-		t.Errorf("factory timeout = %v, want %v (default)", gotTimeout, 20*time.Minute)
+	if gotInput.Timeout != 20*time.Minute {
+		t.Errorf("factory timeout = %v, want %v (default)", gotInput.Timeout, 20*time.Minute)
 	}
 
-	if gotStart != 5*time.Minute {
-		t.Errorf("factory startTimeout = %v, want %v (default)", gotStart, 5*time.Minute)
+	if gotInput.StartTimeout != 5*time.Minute {
+		t.Errorf("factory startTimeout = %v, want %v (default)", gotInput.StartTimeout, 5*time.Minute)
+	}
+
+	if gotInput.SSHPath != "" {
+		t.Errorf("factory SSHPath = %q, want %q (default)", gotInput.SSHPath, "")
+	}
+
+	if gotInput.Hosts != nil {
+		t.Errorf("factory Hosts = %+v, want nil (no hosts configured)", gotInput.Hosts)
 	}
 
 	if resp.ResourceData != fakeClient {
@@ -166,30 +170,30 @@ func TestProviderConfigureTimeoutOverrides(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	var gotTimeout, gotStart time.Duration
+	var gotInput limaProvider.FactoryInput
 
-	prov := limaProvider.New(func(_, _ string, timeout, startTimeout time.Duration) (*limaProvider.Client, error) {
-		gotTimeout, gotStart = timeout, startTimeout
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
 
 		return emptyClient(), nil
 	}, "0.1.0")
 
 	resp := &provider.ConfigureResponse{}
 	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
-		"timeout_seconds":       42,
-		"start_timeout_seconds": 7,
+		attrTimeoutSecs:      42,
+		attrStartTimeoutSecs: 7,
 	}), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
 	}
 
-	if gotTimeout != 42*time.Second {
-		t.Errorf("factory timeout = %v, want %v", gotTimeout, 42*time.Second)
+	if gotInput.Timeout != 42*time.Second {
+		t.Errorf("factory timeout = %v, want %v", gotInput.Timeout, 42*time.Second)
 	}
 
-	if gotStart != 7*time.Second {
-		t.Errorf("factory startTimeout = %v, want %v", gotStart, 7*time.Second)
+	if gotInput.StartTimeout != 7*time.Second {
+		t.Errorf("factory startTimeout = %v, want %v", gotInput.StartTimeout, 7*time.Second)
 	}
 }
 
@@ -197,7 +201,7 @@ func TestProviderConfigureFactoryError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	prov := limaProvider.New(func(_, _ string, _, _ time.Duration) (*limaProvider.Client, error) {
+	prov := limaProvider.New(func(_ limaProvider.FactoryInput) (*limaProvider.Client, error) {
 		return nil, errConfigureBoom
 	}, "0.1.0")
 
@@ -337,5 +341,148 @@ func TestDataSourceConfigureAcceptsNilProviderData(t *testing.T) {
 		if resp.Diagnostics.HasError() {
 			t.Error("Configure() expected no diagnostics for nil ProviderData")
 		}
+	}
+}
+
+// hostsValidationCase is one invalid hosts configuration and the error its
+// validation must produce.
+type hostsValidationCase struct {
+	name     string
+	hosts    map[string]any
+	sentinel error
+	fragment string
+}
+
+// hostsValidationCases covers every validateHosts rule.
+func hostsValidationCases() []hostsValidationCase {
+	return []hostsValidationCase{
+		{
+			name:     "reserved local key",
+			hosts:    map[string]any{hostNameLocal: map[string]any{attrHost: "x.example.com"}},
+			sentinel: limaProvider.ErrReservedHostName,
+			fragment: "reserved for the implicit local host",
+		},
+		{
+			name:     "slash in name",
+			hosts:    map[string]any{"a/b": map[string]any{attrHost: "x.example.com"}},
+			sentinel: limaProvider.ErrInvalidHostName,
+			fragment: "must not contain '/'",
+		},
+		{
+			name:     "missing host",
+			hosts:    map[string]any{hostNameWeb: map[string]any{attrUser: sshUserDeploy}},
+			sentinel: limaProvider.ErrInvalidHostName,
+			fragment: "hosts.web.host is required",
+		},
+		{
+			name: "user and user@host",
+			hosts: map[string]any{hostNameWeb: map[string]any{
+				attrHost: sshUserDeploy + "@" + hostWebTarget,
+				attrUser: sshUserDeploy,
+			}},
+			sentinel: limaProvider.ErrInvalidHostName,
+			fragment: "conflicts",
+		},
+		{
+			name:     "negative port",
+			hosts:    map[string]any{hostNameWeb: map[string]any{attrHost: hostWebTarget, attrPort: -1}},
+			sentinel: limaProvider.ErrInvalidHostName,
+			fragment: "port must be positive",
+		},
+	}
+}
+
+func TestProviderConfigureHostsValidation(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	for _, hostCase := range hostsValidationCases() {
+		t.Run(hostCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			called := false
+			prov := limaProvider.New(func(_ limaProvider.FactoryInput) (*limaProvider.Client, error) {
+				called = true
+
+				return emptyClient(), nil
+			}, "0.1.0")
+
+			resp := &provider.ConfigureResponse{}
+			prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
+				attrHosts: hostCase.hosts,
+			}), resp)
+
+			if !resp.Diagnostics.HasError() {
+				t.Fatal("Configure() expected error diagnostic, got none")
+			}
+
+			if called {
+				t.Error("factory must not be called for invalid hosts")
+			}
+
+			if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+				return d.Summary() == "Invalid Lima Provider Configuration" &&
+					strings.Contains(d.Detail(), hostCase.sentinel.Error()) &&
+					strings.Contains(d.Detail(), hostCase.fragment)
+			}) {
+				t.Errorf("diagnostics = %v, want one with sentinel %q and fragment %q",
+					resp.Diagnostics, hostCase.sentinel.Error(), hostCase.fragment)
+			}
+		})
+	}
+}
+
+func TestProviderConfigureHostsParsed(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var gotInput limaProvider.FactoryInput
+
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
+		attrSSHPath: sshBinaryPath,
+		attrHosts: map[string]any{
+			// Deliberately unordered: the factory must receive sorted names.
+			hostNameWeb: map[string]any{
+				attrHost:         hostWebTarget,
+				attrUser:         sshUserDeploy,
+				attrPort:         2222,
+				attrIdentityFile: sshIdentityFile,
+				attrLimactlPath:  remoteLimactl,
+				attrLimaHome:     remoteLimaHome,
+			},
+			hostNameCI: map[string]any{attrHost: hostCITarget},
+		},
+	}), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if gotInput.SSHPath != sshBinaryPath {
+		t.Errorf("factory SSHPath = %q, want %q", gotInput.SSHPath, sshBinaryPath)
+	}
+
+	want := []limaProvider.HostConfig{
+		{Name: hostNameCI, Target: hostCITarget, User: "", Port: 0, IdentityFile: "", LimactlPath: "", LimaHome: ""},
+		{
+			Name:         hostNameWeb,
+			Target:       hostWebTarget,
+			User:         sshUserDeploy,
+			Port:         2222,
+			IdentityFile: sshIdentityFile,
+			LimactlPath:  remoteLimactl,
+			LimaHome:     remoteLimaHome,
+		},
+	}
+
+	if !slices.Equal(gotInput.Hosts, want) {
+		t.Errorf("factory Hosts = %+v, want %+v", gotInput.Hosts, want)
 	}
 }

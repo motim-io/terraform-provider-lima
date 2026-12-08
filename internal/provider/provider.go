@@ -36,10 +36,22 @@ func New(factory ServiceFactory, version string) *Provider {
 // ints are not used here because optional attributes arrive as null values,
 // which the framework cannot reflect into a plain int64/string target.
 type providerModel struct {
-	LimactlPath     types.String `tfsdk:"limactl_path"`
-	LimaHome        types.String `tfsdk:"lima_home"`
-	TimeoutSeconds  types.Int64  `tfsdk:"timeout_seconds"`
-	StartTimeoutSec types.Int64  `tfsdk:"start_timeout_seconds"`
+	LimactlPath     types.String               `tfsdk:"limactl_path"`
+	LimaHome        types.String               `tfsdk:"lima_home"`
+	TimeoutSeconds  types.Int64                `tfsdk:"timeout_seconds"`
+	StartTimeoutSec types.Int64                `tfsdk:"start_timeout_seconds"`
+	SSHPath         types.String               `tfsdk:"ssh_path"`
+	Hosts           map[string]hostConfigModel `tfsdk:"hosts"`
+}
+
+// hostConfigModel mirrors one hosts map value.
+type hostConfigModel struct {
+	Host         types.String `tfsdk:"host"`
+	User         types.String `tfsdk:"user"`
+	Port         types.Int64  `tfsdk:"port"`
+	IdentityFile types.String `tfsdk:"identity_file"`
+	LimactlPath  types.String `tfsdk:"limactl_path"`
+	LimaHome     types.String `tfsdk:"lima_home"`
 }
 
 // Metadata returns implementation-specific metadata for the provider.
@@ -68,6 +80,44 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 			attrStartTimeoutSecs: schema.Int64Attribute{
 				Optional:    true,
 				Description: "Timeout for `limactl start` in seconds. Defaults to 300.",
+			},
+			attrSSHPath: schema.StringAttribute{
+				Optional:    true,
+				Description: "Path to the ssh binary used for remote hosts. Defaults to `ssh`.",
+			},
+			attrHosts: schema.MapNestedAttribute{
+				Optional: true,
+				Description: "Remote hosts managed over SSH, keyed by host name (referenced by resource `host` attributes). " +
+					"The implicit local host needs no entry. " +
+					"Each value: host (required), user, port, identity_file, limactl_path, lima_home.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						attrHost: schema.StringAttribute{
+							Required:    true,
+							Description: "Hostname or `user@host`.",
+						},
+						attrUser: schema.StringAttribute{
+							Optional:    true,
+							Description: "SSH user, overriding the ssh configuration.",
+						},
+						attrPort: schema.Int64Attribute{
+							Optional:    true,
+							Description: "SSH port. Defaults to 22.",
+						},
+						attrIdentityFile: schema.StringAttribute{
+							Optional:    true,
+							Description: "SSH identity file (`ssh -i`).",
+						},
+						attrLimactlPath: schema.StringAttribute{
+							Optional:    true,
+							Description: "Fixed remote limactl path; omit for auto-discovery.",
+						},
+						attrLimaHome: schema.StringAttribute{
+							Optional:    true,
+							Description: "Remote LIMA_HOME. Defaults to `~/.lima` on the remote.",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -103,7 +153,21 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		startTimeout = time.Duration(model.StartTimeoutSec.ValueInt64()) * time.Second
 	}
 
-	client, err := p.factory(model.LimactlPath.ValueString(), model.LimaHome.ValueString(), timeout, startTimeout)
+	hosts, err := validateHosts(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Lima Provider Configuration", err.Error())
+
+		return
+	}
+
+	client, err := p.factory(FactoryInput{
+		LimactlPath:  model.LimactlPath.ValueString(),
+		LimaHome:     model.LimaHome.ValueString(),
+		Timeout:      timeout,
+		StartTimeout: startTimeout,
+		SSHPath:      model.SSHPath.ValueString(),
+		Hosts:        hosts,
+	})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Configure the Lima Provider",

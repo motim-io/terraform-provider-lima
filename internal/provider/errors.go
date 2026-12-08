@@ -38,3 +38,11 @@ var (
 	errInvalidContainerdObject      = errors.New("containerd must not be a null object; absence is handled by the caller")
 	errInvalidOsOptsObject          = errors.New("os_opts must not be a null object; absence is handled by the caller")
 )
+
+// Exported sentinels for provider configuration validation and per-host
+// service resolution. Matched with errors.Is by callers outside the package.
+var (
+	ErrReservedHostName = errors.New("reserved host name")
+	ErrInvalidHostName  = errors.New("invalid host configuration")
+	ErrUnknownHost      = errors.New("unknown host")
+)

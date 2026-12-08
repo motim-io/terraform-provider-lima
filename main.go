@@ -11,7 +11,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -65,12 +64,15 @@ func main() {
 
 // limaFactory builds the provider client from the given configuration
 // values. Empty strings fall back to library defaults (limactl binary lookup
-// on PATH, ~/.lima).
-func limaFactory(limactlPath, limaHome string, timeout, startTimeout time.Duration) (*limaProvider.Client, error) {
+// on PATH, ~/.lima). Remote hosts are not wired yet: they land with the
+// per-host service registry.
+func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+	limactlPath := input.LimactlPath
 	if limactlPath == "" {
 		limactlPath = defaultLimactlPath
 	}
 
+	limaHome := input.LimaHome
 	if limaHome == "" {
 		home := os.Getenv("HOME")
 		if home == "" {
@@ -83,8 +85,8 @@ func limaFactory(limactlPath, limaHome string, timeout, startTimeout time.Durati
 	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
 		Path:         limactlPath,
 		Home:         limaHome,
-		Timeout:      timeout,
-		StartTimeout: startTimeout,
+		Timeout:      input.Timeout,
+		StartTimeout: input.StartTimeout,
 		Transport:    nil,
 	})
 

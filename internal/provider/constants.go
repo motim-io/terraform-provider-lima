@@ -193,6 +193,9 @@ const (
 	attrDisks            = "disks"
 	attrTotalCount       = "total_count"
 	attrLimactlPath      = "limactl_path"
+	attrSSHPath          = "ssh_path"
+	attrPort             = "port"
+	attrIdentityFile     = "identity_file"
 	attrStartTimeoutSecs = "start_timeout_seconds"
 	attrTimeoutSecs      = "timeout_seconds"
 	// snapshot resource.
@@ -210,4 +213,8 @@ const (
 	defaultLimactlPath   = "limactl"
 	defaultLimaHomeDir   = ".lima"
 	defaultTerraformAddr = "registry.opentofu.org/motim/lima"
+
+	// localHostName is the reserved host name of the implicit local host.
+	// Resources referencing it (or the empty name) run against the local host.
+	localHostName = "local"
 )

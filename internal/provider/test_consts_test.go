@@ -45,13 +45,38 @@ const (
 	attrImages            = "images"
 	sshAddress            = "192.168.0.2"
 	sshConfigFile         = "/tmp/ssh-config"
-	networkImport         = "net-imported"
-	networkModeUserV2     = "user-v2"
-	networkModeHost       = "host"
-	networkModeMode       = "mode"
-	networkModeGateway    = "gateway"
-	networkInterface      = "interface"
-	networkNetmask        = "netmask"
+
+	// Remote host names used across provider hosts configuration tests.
+	hostNameWeb   = "web"
+	hostNameCI    = "ci"
+	hostNameLocal = "local"
+
+	// Remote host configuration attribute names and values shared across
+	// provider hosts configuration tests.
+	attrHost         = "host"
+	attrUser         = "user"
+	attrPort         = "port"
+	attrSSHPath      = "ssh_path"
+	attrIdentityFile = "identity_file"
+	attrLimactlPath  = "limactl_path"
+
+	attrTimeoutSecs      = "timeout_seconds"
+	attrStartTimeoutSecs = "start_timeout_seconds"
+	hostWebTarget        = "web.example.com"
+	hostCITarget         = "ci.example.com"
+	sshUserDeploy        = "deploy"
+	sshBinaryPath        = "/opt/homebrew/bin/ssh"
+	sshIdentityFile      = "/home/deploy/.ssh/id_ed25519"
+	remoteLimactl        = "/opt/homebrew/bin/limactl"
+	remoteLimaHome       = "/home/deploy/.lima"
+
+	networkImport      = "net-imported"
+	networkModeUserV2  = "user-v2"
+	networkModeHost    = "host"
+	networkModeMode    = "mode"
+	networkModeGateway = "gateway"
+	networkInterface   = "interface"
+	networkNetmask     = "netmask"
 
 	// Shared model attribute keys (model_decode_test.go).
 	attrCmdline                 = "cmdline"
