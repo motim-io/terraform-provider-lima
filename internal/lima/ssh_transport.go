@@ -101,8 +101,10 @@ func NewSSHTransport(opts SSHTransportOptions) (*SSHTransport, error) {
 }
 
 // sshQuote quotes s for a POSIX shell: single quotes wrap the value and each
-// embedded single quote becomes '\”. Used for every part of the remote
-// command so spaces and metacharacters survive the remote shell.
+// embedded single quote becomes the sequence quote-backslash-quote-quote,
+// which closes the string, escapes a literal quote, and reopens it. Used for
+// every part of the remote command so spaces and metacharacters survive the
+// remote shell.
 func sshQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

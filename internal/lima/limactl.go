@@ -109,6 +109,10 @@ func (l Controller) Run(ctx context.Context, args ...string) (string, error) {
 }
 
 // Version returns the installed Limactl version.
+//
+// Note: on a version-checked Controller this runs --version twice — Run
+// triggers checkVersionOnce on first contact, then the actual call runs. No
+// production caller exists yet; revisit if one appears.
 func (l Controller) Version(ctx context.Context) (abi.GoVersion, error) {
 	out, err := l.Run(ctx, "--version")
 	if err != nil {
