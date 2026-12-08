@@ -114,7 +114,7 @@ func TestLocalTransportBinaryNotFound(t *testing.T) {
 	t.Parallel()
 
 	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
-		Path:        "definitely-not-a-real-binary-xyz",
+		Path:        testMissingBinary,
 		Home:        "",
 		Environment: nil,
 		WaitDelay:   30 * time.Second,

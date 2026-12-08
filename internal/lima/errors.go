@@ -47,6 +47,13 @@ var (
 	// ErrSSHUserTargetConflict is returned when both user and a user@host
 	// target are set on the same SSHTransport.
 	ErrSSHUserTargetConflict = errors.New("ssh transport: conflicting user and target")
+	// ErrSSHTransport marks transport-level failures: ssh itself failed
+	// (exit 255 — connection, authentication, host-key problems — or a
+	// known ssh-level stderr pattern) rather than the remote limactl.
+	ErrSSHTransport = errors.New("ssh transport failure")
+	// ErrRemoteLimactlNotFound is returned when limactl cannot be found on
+	// a remote host through the probe chain.
+	ErrRemoteLimactlNotFound = errors.New("limactl not found on remote host")
 )
 
 // Polling errors.

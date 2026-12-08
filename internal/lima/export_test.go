@@ -186,6 +186,10 @@ func SSHTransportWaitDelay(transport *SSHTransport) time.Duration {
 	return transport.waitDelay
 }
 
+func RemoteLimactlProbesFunc() []string {
+	return remoteLimactlProbes()
+}
+
 // ── Types exported for testing ──────────────────────────────────────────────
 
 type LogLine = logLine

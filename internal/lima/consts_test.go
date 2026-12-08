@@ -147,6 +147,17 @@ const (
 	// Remote host names used across SSH transport tests.
 	testRemoteHost = "host"
 
+	// Remote host values used across SSH transport Run tests.
+	testSSHTarget         = "ci@example.com"
+	testRemoteHome        = "/home/ci/.lima"
+	testRemoteLimactlPath = "/opt/homebrew/bin/limactl"
+
+	// testMissingBinary is a binary name that never resolves via PATH.
+	testMissingBinary = "definitely-not-a-real-binary-xyz"
+
+	// SSH arguments asserted in recorded argv.
+	testSSHBatchMode = "BatchMode=yes"
+
 	// Fake limactl command keys for the protect/autostart side effects applied
 	// by applyCreateControls after a successful create.
 	testProtectCmdKey   = "protect test"

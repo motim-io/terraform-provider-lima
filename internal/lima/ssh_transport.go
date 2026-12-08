@@ -1,8 +1,18 @@
 package lima
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"maps"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 )
 
@@ -45,7 +55,9 @@ type SSHTransport struct {
 	home         string
 	environment  map[string]string
 	waitDelay    time.Duration
-	limactlPath  string // override or discovered remote limactl path
+
+	mu          sync.Mutex
+	limactlPath string // override or discovered remote limactl path
 }
 
 // NewSSHTransport creates an SSHTransport from options.
@@ -83,6 +95,7 @@ func NewSSHTransport(opts SSHTransportOptions) (*SSHTransport, error) {
 		home:         opts.Home,
 		environment:  opts.Environment,
 		waitDelay:    waitDelay,
+		mu:           sync.Mutex{},
 		limactlPath:  opts.LimactlPath,
 	}, nil
 }
@@ -92,4 +105,199 @@ func NewSSHTransport(opts SSHTransportOptions) (*SSHTransport, error) {
 // command so spaces and metacharacters survive the remote shell.
 func sshQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// remoteLimactlProbes locate limactl on a remote host, in order: shell PATH,
+// Homebrew, then the historical /usr/local location.
+func remoteLimactlProbes() []string {
+	return []string{
+		"command -v limactl 2>/dev/null",
+		"test -x /opt/homebrew/bin/limactl && echo /opt/homebrew/bin/limactl",
+		"test -x /usr/local/bin/limactl && echo /usr/local/bin/limactl",
+	}
+}
+
+// sshFailurePatterns returns the stderr substrings (lowercase) that mark a
+// failure as ssh-level rather than remote-limactl-level.
+func sshFailurePatterns() []string {
+	return []string{
+		"permission denied",
+		"host key verification failed",
+		"connection refused",
+		"connection timed out",
+		"no route to host",
+		"could not resolve hostname",
+	}
+}
+
+// classifySSHError wraps transport-level ssh failures (exit 255 or a known
+// ssh-level stderr pattern) with ErrSSHTransport. Remote command failures
+// (exit codes 1-254 without a pattern) pass through untouched.
+func classifySSHError(err error) error {
+	cmdErr, ok := errors.AsType[*commandError](err)
+	if !ok {
+		return err
+	}
+
+	if cmdErr.ExitCode == sshTransportExitCode {
+		return fmt.Errorf("%w: %w", ErrSSHTransport, err)
+	}
+
+	lowerStderr := strings.ToLower(cmdErr.Stderr)
+
+	for _, pattern := range sshFailurePatterns() {
+		if strings.Contains(lowerStderr, pattern) {
+			return fmt.Errorf("%w: %w", ErrSSHTransport, err)
+		}
+	}
+
+	return err
+}
+
+// Run implements Transport: discovers the remote limactl on first contact,
+// then executes it through ssh.
+func (t *SSHTransport) Run(ctx context.Context, args []string, stdin io.Reader) (string, error) {
+	discoverErr := t.discoverLimactl(ctx)
+	if discoverErr != nil {
+		return "", discoverErr
+	}
+
+	stdout, err := t.runRemote(ctx, t.buildRemoteCommand(args), stdin)
+	if err != nil {
+		return stdout, classifySSHError(err)
+	}
+
+	return stdout, nil
+}
+
+// discoverLimactl resolves the remote limactl path once. The configured
+// override (set at construction) wins; otherwise the probe chain runs.
+// Success is cached; failures are retried on the next contact.
+func (t *SSHTransport) discoverLimactl(ctx context.Context) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.limactlPath != "" {
+		return nil
+	}
+
+	for _, probe := range remoteLimactlProbes() {
+		out, err := t.runRemote(ctx, probe, nil)
+		if err != nil {
+			// Local ssh problems (binary missing or unsafe) cannot be fixed
+			// by probing further; surface them directly.
+			_, ok := errors.AsType[*commandError](err)
+			if !ok {
+				return err
+			}
+
+			classified := classifySSHError(err)
+			if errors.Is(classified, ErrSSHTransport) {
+				// ssh itself failed; probing further is pointless.
+				return classified
+			}
+
+			continue // probe failed: binary not there, try the next location
+		}
+
+		if found := strings.TrimSpace(out); found != "" {
+			t.limactlPath = found
+
+			return nil
+		}
+	}
+
+	return fmt.Errorf("%w: %s: set limactl_path for this host in the provider configuration",
+		ErrRemoteLimactlNotFound, t.target)
+}
+
+// buildRemoteCommand assembles the remote shell command:
+//
+//	env 'LIMA_HOME=/x' '/opt/homebrew/bin/limactl' 'list' '--json'
+//
+// Every part is single-quoted; environment assignments are sorted for
+// determinism (Environment entries override LIMA_HOME on key collision).
+func (t *SSHTransport) buildRemoteCommand(args []string) string {
+	env := make(map[string]string, len(t.environment)+1)
+	if t.home != "" {
+		env["LIMA_HOME"] = t.home
+	}
+
+	maps.Copy(env, t.environment)
+
+	// The "env" keyword and the limactl path are two fixed parts.
+	const fixedParts = 2
+
+	parts := make([]string, 0, len(env)+len(args)+fixedParts)
+	parts = append(parts, "env")
+
+	for _, assignment := range sortedMap(env) {
+		parts = append(parts, sshQuote(assignment))
+	}
+
+	parts = append(parts, sshQuote(t.limactlPath))
+
+	for _, arg := range args {
+		parts = append(parts, sshQuote(arg))
+	}
+
+	return strings.Join(parts, " ")
+}
+
+// runRemote executes one command on the remote host through ssh. ssh is
+// resolved with LookPath + verifyBinarySafeNamed like the local binary;
+// args after the target are joined by ssh into the remote command string.
+func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io.Reader) (string, error) {
+	path := t.sshPath
+	if !filepath.IsAbs(path) {
+		var err error
+
+		path, err = exec.LookPath(path)
+		if err != nil {
+			return "", fmt.Errorf("ssh binary not found in PATH: %w", err)
+		}
+	}
+
+	resolvedPath, err := verifyBinarySafeNamed(path, "ssh")
+	if err != nil {
+		return "", err
+	}
+
+	args := []string{"-o", "BatchMode=yes"}
+	if t.port > 0 {
+		args = append(args, "-p", strconv.Itoa(t.port))
+	}
+
+	if t.identityFile != "" {
+		args = append(args, "-i", t.identityFile)
+	}
+
+	args = append(args, t.target, remoteCmd)
+
+	var stdout, stderr bytes.Buffer
+
+	cmd := execSSH(ctx, resolvedPath, args)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	// stdin is forwarded by ssh to the remote command.
+	cmd.Stdin = stdin
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.WaitDelay = t.waitDelay
+
+	runErr := cmd.Run()
+	if runErr != nil {
+		return stdout.String(), buildCommandError(ctx, "ssh", args, stdout.String(), stderr.String(), runErr)
+	}
+
+	return stdout.String(), nil
+}
+
+// execSSH builds the ssh process for the validated binary path. The binary
+// path arrives as a parameter so the exec call never sees a call-derived
+// variable (gosec G204).
+func execSSH(ctx context.Context, binary string, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary)
+	cmd.Args = append([]string{binary}, args...)
+
+	return cmd
 }

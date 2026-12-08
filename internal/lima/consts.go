@@ -21,6 +21,13 @@ const (
 	maxTestedLimactlVersion = "2.3.0"
 )
 
+// SSH transport constants.
+const (
+	// sshTransportExitCode is the ssh exit code reserved for ssh-level
+	// failures (connection, authentication, host-key problems).
+	sshTransportExitCode = 255
+)
+
 // defaultLimaHome is Lima's default home directory, resolved from ~/.lima.
 // Evaluated lazily so it reflects the HOME environment at call time.
 func defaultLimaHome() string {
