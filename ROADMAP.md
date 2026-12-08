@@ -9,9 +9,7 @@ where it does, so the boundary is a decision rather than an omission.
 
 High/medium value, low effort — quick wins.
 
-- **Examples validation in CI** — `fmt -check` + `tofu validate` /
-  `terraform validate` for every example dir on push; today this is manual.
-  Low effort, medium-high value.
+_All Now items are done; the batch shipped 2026-12-07 (see Done)._
 
 ## Next
 
@@ -124,6 +122,12 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Examples validation in CI** — new `examples` job runs `tofu fmt -check`
+  + `tofu validate` over every `examples/*/` dir on every push/PR, against
+  the provider built in-job via `dev_overrides` (`motim/lima`). No `tofu
+  init`: with dev overrides the binary is used directly and init fails for
+  a provider not published in the registry (tofu warns to skip it);
+  validated locally against OpenTofu v1.13.11.
 - **Dedicated SSH diagnostics** — `ErrSSHTransport` and
   `ErrRemoteLimactlNotFound` moved to `internal/domain` (lima keeps aliases);
   a central `serviceError` renderer gives every resource service-error site

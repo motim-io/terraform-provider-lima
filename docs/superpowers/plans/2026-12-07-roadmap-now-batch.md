@@ -539,6 +539,13 @@ add a central diagnostic renderer, and apply it at every service-error
 
 ## Task 5 — Examples validation in CI
 
+> **Done** — deviating from the sketch: `tofu init -backend=false` was
+> dropped. With `dev_overrides` set, init still queries the registry for
+> `motim/lima` (not published) and fails — tofu's own warning says to skip
+> init in dev-override mode. `tofu validate` resolves the provider schema
+> from the dev override without init. Verified locally (OpenTofu v1.13.11,
+> clean copies of all 8 example dirs): `fmt -check` + `validate` all pass.
+
 New `examples` job in `.github/workflows/ci.yaml` (ubuntu, every push/PR):
 build the provider, point tofu at it via `dev_overrides` (the same mechanism
 used to validate examples locally), then `fmt -check` + `init -backend=false`
