@@ -118,6 +118,45 @@ version-sync-submodules:
 .PHONY: version-sync
 version-sync: version-sync-go version-sync-lima version-sync-submodules
 
+# --- Automation: daily "Update & test provider" job ---
+# All automation-* targets run from the main repo checkout; the project
+# operations inside the worktree are invoked as make -C $(AUTOMATION_WORKTREE) <target>.
+AUTOMATION_WORKTREE := automation-tf-lima-update
+AUTOMATION_COMMIT_MSG := chore: auto-update deps, maxTestedLimactlVersion e submodule tags
+
+.PHONY: automation-worktree-clean
+automation-worktree-clean:
+	git worktree remove --force $(AUTOMATION_WORKTREE) 2>/dev/null || true
+
+.PHONY: automation-worktree-add
+automation-worktree-add:
+	git worktree add $(AUTOMATION_WORKTREE) HEAD
+
+.PHONY: automation-commit
+automation-commit:
+	@git -C $(AUTOMATION_WORKTREE) add -A
+	@if git -C $(AUTOMATION_WORKTREE) diff --cached --quiet; then \
+		echo "automation-commit: nothing to commit"; \
+	else \
+		git -C $(AUTOMATION_WORKTREE) commit -m "$(AUTOMATION_COMMIT_MSG)"; \
+	fi
+
+.PHONY: automation-merge
+automation-merge:
+	@H=$$(git -C $(AUTOMATION_WORKTREE) rev-parse HEAD 2>/dev/null); \
+	if [ -z "$$H" ]; then \
+		echo "automation-merge: worktree $(AUTOMATION_WORKTREE) not found"; exit 1; \
+	fi; \
+	git merge $$H --no-edit
+
+.PHONY: automation-sync-main
+automation-sync-main:
+	git submodule update --init --recursive
+
+.PHONY: automation-worktree-remove
+automation-worktree-remove:
+	git worktree remove --force $(AUTOMATION_WORKTREE)
+
 .PHONY: test_unit
 test_unit: clean_coverage
 	TF_TEST_TARGET=unit go test -race -coverprofile .coverage.out ./internal/... -v
