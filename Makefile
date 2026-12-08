@@ -69,8 +69,45 @@ docs-check: ## Fail if docs/ is not what templates/ and the schema produce
 
 .PHONY: update
 update:
+	mise trust
 	go get -u ./...
 	mise upgrade
+
+.PHONY: update-brew
+update-brew:
+	brew bundle
+
+.PHONY: sync-go
+sync-go:
+	@V=$$(mise current go 2>/dev/null || go env GOVERSION | sed 's/^go//'); \
+	if [ -n "$$V" ]; then \
+		sed -i '' "s/^go .*/go $$V/" go.mod; \
+		sed -i '' "s/^go = .*/go = \"$$V\"/" mise.toml; \
+		echo "go.mod and mise.toml pinned to go $$V"; \
+	else \
+		echo "sync-go: could not determine Go version"; exit 1; \
+	fi
+
+.PHONY: lima-version
+lima-version:
+	@V=$$(limactl --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); \
+	if [ -n "$$V" ]; then \
+		sed -i '' "s/maxTestedLimactlVersion = \".*\"/maxTestedLimactlVersion = \"$$V\"/" internal/lima/consts.go; \
+		echo "maxTestedLimactlVersion -> $$V"; \
+	else \
+		echo "lima-version: could not determine Lima version"; exit 1; \
+	fi
+
+.PHONY: sync-submodules
+sync-submodules:
+	git submodule update --init external/lima-source external/reference-provider
+	@cd external/lima-source && git fetch --tags 2>/dev/null || true; \
+	V=$$(limactl --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); \
+	if [ -n "$$V" ] && git rev-parse -q --verify "refs/tags/v$$V" >/dev/null 2>&1; then git checkout "v$$V"; fi
+	@cd external/reference-provider && git fetch --tags 2>/dev/null || true; \
+	T=$$(git tag -l | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | sort -V | tail -1); \
+	if [ -n "$$T" ]; then git checkout "$$T"; fi
+	git add external/lima-source external/reference-provider
 
 .PHONY: test_unit
 test_unit: clean_coverage
