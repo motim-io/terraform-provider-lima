@@ -48,8 +48,11 @@ func testQemuArch(goarch string) string {
 }
 
 // newSnapshotTestConfig returns the Alpine instance config used by the
-// snapshot acceptance tests, forced to the given VM backend.
+// snapshot acceptance tests, forced to the given VM backend. Containerd is
+// disabled so the instance boots cleanly on Alpine, which has no systemd.
 func newSnapshotTestConfig(vmType lima.InstanceType) *lima.InstanceConfig {
+	falseVal := false
+
 	return newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{
 			{
@@ -66,6 +69,11 @@ func newSnapshotTestConfig(vmType lima.InstanceType) *lima.InstanceConfig {
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.TestDiskSize
 		cfg.VMType = vmType
+		cfg.Containerd = &lima.ContainerdConfig{
+			System:   &falseVal,
+			User:     &falseVal,
+			Archives: nil,
+		}
 	})
 }
 
@@ -86,13 +94,48 @@ func TestAccSnapshotLifecycle(t *testing.T) {
 
 	createTestInstance(t, svc, instanceName, newSnapshotTestConfig(lima.InstanceTypeQEMU))
 
-	// ── 1. Create the snapshot ──────────────────────────────────────────
+	snap := createSnapshotAndVerify(t, svc, instanceName, tag)
+
+	// ── Delete and verify ────────────────────────────────────────────────
+	deleteSnapshotAndVerify(t, svc, instanceName, snap.ID)
+}
+
+// TestAccSnapshotLifecycleRunning boots a QEMU instance and snapshots it while
+// the VM is running, exercising the QEMU monitor savevm path. It verifies the
+// snapshot is listed and resolvable by tag, then deletes it.
+func TestAccSnapshotLifecycleRunning(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	requireQemuSnapshots(t)
+	t.Parallel()
+
+	svc := accService(t)
+
+	suffix := randomSuffix()
+	instanceName := "tf-lima-instance-" + suffix + "-run"
+	tag := "tf-lima-snapshot-" + suffix
+
+	createTestInstance(t, svc, instanceName, newSnapshotTestConfig(lima.InstanceTypeQEMU))
+	requireInstanceRunning(t, svc, instanceName)
+
+	snap := createSnapshotAndVerify(t, svc, instanceName, tag)
+
+	// ── Delete and verify ────────────────────────────────────────────────
+	deleteSnapshotAndVerify(t, svc, instanceName, snap.ID)
+}
+
+// createSnapshotAndVerify creates a snapshot, verifies the instance lists it
+// exactly once under the given tag, and resolves it by tag. It returns the
+// resolved snapshot.
+func createSnapshotAndVerify(t *testing.T, svc *lima.Service, instanceName, tag string) lima.Snapshot {
+	t.Helper()
+
+	// ── Create the snapshot ──────────────────────────────────────────────
 	err := svc.CreateSnapshot(t.Context(), instanceName, tag)
 	if err != nil {
 		t.Fatalf("CreateSnapshot() error = %v", err)
 	}
 
-	// ── 2. The snapshot is listed ───────────────────────────────────────
+	// ── The snapshot is listed ───────────────────────────────────────────
 	snapshots, err := svc.ListSnapshots(t.Context(), instanceName)
 	if err != nil {
 		t.Fatalf("ListSnapshots() error = %v", err)
@@ -106,7 +149,7 @@ func TestAccSnapshotLifecycle(t *testing.T) {
 		t.Errorf("ListSnapshots() tag = %q, want %q", snapshots[0].Tag, tag)
 	}
 
-	// ── 3. The snapshot is resolvable by tag ────────────────────────────
+	// ── The snapshot is resolvable by tag ────────────────────────────────
 	snap, err := svc.FindSnapshotByTag(t.Context(), instanceName, tag)
 	if err != nil {
 		t.Fatalf("FindSnapshotByTag() error = %v", err)
@@ -116,8 +159,7 @@ func TestAccSnapshotLifecycle(t *testing.T) {
 		t.Fatal("FindSnapshotByTag() returned an empty snapshot ID")
 	}
 
-	// ── 4. Delete and verify ────────────────────────────────────────────
-	deleteSnapshotAndVerify(t, svc, instanceName, snap.ID)
+	return snap
 }
 
 // deleteSnapshotAndVerify deletes the snapshot by ID, checks the instance no
