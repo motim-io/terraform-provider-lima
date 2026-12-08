@@ -30,7 +30,7 @@ func snapshotAttrs(overrides map[string]any) map[string]any {
 // snapshotStateAttrs builds the full state attribute map for a created snapshot.
 func snapshotStateAttrs() map[string]any {
 	return snapshotAttrs(map[string]any{
-		attrID:        snapshotID,
+		attrID:        hostNameLocal + "/" + snapshotID,
 		attrCreatedAt: snapshotCreatedAt,
 	})
 }
@@ -67,7 +67,7 @@ func TestSnapshotSchema(t *testing.T) {
 	var resp resource.SchemaResponse
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
-	for _, name := range []string{attrID, attrInstance, attrTag, attrCreatedAt} {
+	for _, name := range []string{attrID, attrInstance, attrHost, attrTag, attrCreatedAt} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema missing attribute %q", name)
 		}
@@ -104,8 +104,8 @@ func TestSnapshotCreate(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != snapshotID {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), snapshotID)
+	if model.ID.ValueString() != hostNameLocal+"/"+snapshotID {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+snapshotID)
 	}
 
 	if model.Tag.ValueString() != snapshotTag {
@@ -244,8 +244,8 @@ func TestSnapshotRead(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != snapshotID {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), snapshotID)
+	if model.ID.ValueString() != hostNameLocal+"/"+snapshotID {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+snapshotID)
 	}
 
 	if model.CreatedAt.ValueString() != snapshotCreatedAt {
@@ -366,8 +366,8 @@ func TestSnapshotUpdate(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != snapshotID {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), snapshotID)
+	if model.ID.ValueString() != hostNameLocal+"/"+snapshotID {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+snapshotID)
 	}
 }
 
@@ -456,7 +456,7 @@ func TestSnapshotDeleteAlreadyGone(t *testing.T) {
 
 	resp := deleteResponse(t, res)
 	res.Delete(context.Background(),
-		deleteRequest(t, res, snapshotAttrs(map[string]any{attrID: "snap-x"})), resp)
+		deleteRequest(t, res, snapshotAttrs(map[string]any{attrID: hostNameLocal + "/snap-x"})), resp)
 
 	for _, d := range resp.Diagnostics {
 		t.Fatalf("Delete() diagnostic for already-gone snapshot: %s - %s", d.Summary(), d.Detail())
@@ -538,7 +538,7 @@ func TestSnapshotImportState(t *testing.T) {
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
 	configureResource(t, res, newSnapshotClient(svc, nil))
 
-	importID := instanceName + "/" + snapshotTag
+	importID := hostNameLocal + "/" + instanceName + "/" + snapshotTag
 	resp := importResponse(t, res)
 
 	withImport, ok := res.(resource.ResourceWithImportState)
@@ -557,8 +557,12 @@ func TestSnapshotImportState(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != snapshotID {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), snapshotID)
+	if model.ID.ValueString() != hostNameLocal+"/"+snapshotID {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+snapshotID)
+	}
+
+	if model.Host.ValueString() != hostNameLocal {
+		t.Errorf("state host = %q, want %q", model.Host.ValueString(), hostNameLocal)
 	}
 
 	if model.Instance.ValueString() != instanceName {
@@ -578,7 +582,7 @@ func TestSnapshotImportStateInvalidID(t *testing.T) {
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
 	configureResource(t, res, newSnapshotClient(svc, nil))
 
-	for _, importID := range []string{"no-slash", "/tag", instanceName + "/"} {
+	for _, importID := range []string{"no-slash", "/tag", instanceName + "/", slashedName, "a/b/c/d"} {
 		resp := importResponse(t, res)
 
 		withImport, ok := res.(resource.ResourceWithImportState)
@@ -611,7 +615,7 @@ func TestSnapshotImportStateNotFound(t *testing.T) {
 
 	withImport.ImportState(
 		context.Background(),
-		resource.ImportStateRequest{ID: instanceName + "/missing-tag"},
+		resource.ImportStateRequest{ID: hostNameLocal + "/" + instanceName + "/missing-tag"},
 		resp,
 	)
 
@@ -856,5 +860,175 @@ func TestSnapshotModelApplySnapshotNilCreatedAt(t *testing.T) {
 
 	if !model.CreatedAt.IsNull() {
 		t.Errorf("CreatedAt = %v, want null when the backend reports no time", model.CreatedAt)
+	}
+}
+
+func TestSnapshotCreateWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	remoteSvc := newFakeSnapshotService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res,
+		newSnapshotClientWithRemote(newFakeSnapshotService(), newFakeInstanceService(), remoteSvc, hostNameCI))
+
+	createModel(t, res, snapshotAttrs(map[string]any{attrHost: hostNameCI}),
+		func(model limaProvider.SnapshotModel) {
+			if remoteSvc.lastCreate == nil {
+				t.Fatal("remote snapshot service did not receive CreateSnapshot")
+			}
+
+			if model.ID.ValueString() != hostNameCI+"/"+snapshotID {
+				t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameCI+"/"+snapshotID)
+			}
+		})
+}
+
+func TestSnapshotCreateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(newFakeSnapshotService(), newFakeInstanceService()))
+
+	assertCreateUnknownHost(t, res, snapshotAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestSnapshotReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(newFakeSnapshotService(), newFakeInstanceService()))
+
+	assertReadUnknownHost(t, res, snapshotAttrs(map[string]any{
+		attrHost: unknownHost,
+		attrID:   hostNameLocal + "/" + snapshotID,
+	}))
+}
+
+func TestSnapshotReadInvalidStateID(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeSnapshotService()
+	svc.snapshots[instanceName] = []domain.Snapshot{baseSnapshot(snapshotID, snapshotTag)}
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(svc, newFakeInstanceService()))
+
+	resp := readResponse(t, res, snapshotAttrs(map[string]any{attrID: nosepID}))
+	res.Read(context.Background(), readRequest(t, res, snapshotAttrs(nil)), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Read() with unqualified state ID expected error diagnostic, got none")
+	}
+}
+
+func TestSnapshotUpdateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(newFakeSnapshotService(), newFakeInstanceService()))
+
+	assertUpdateUnknownHost(t, res,
+		snapshotAttrs(map[string]any{attrHost: unknownHost}), snapshotStateAttrs())
+}
+
+func TestSnapshotDeleteUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(newFakeSnapshotService(), newFakeInstanceService()))
+
+	assertDeleteUnknownHost(t, res, snapshotAttrs(map[string]any{
+		attrHost: unknownHost,
+		attrID:   hostNameLocal + "/" + snapshotID,
+	}))
+}
+
+func TestSnapshotDeleteInvalidStateID(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(newFakeSnapshotService(), newFakeInstanceService()))
+
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(),
+		deleteRequest(t, res, snapshotAttrs(map[string]any{attrID: nosepID})), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Delete() with unqualified state ID expected error diagnostic, got none")
+	}
+}
+
+func TestSnapshotImportRemote(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	remoteSvc := newFakeSnapshotService()
+	remoteSvc.snapshots[instanceName] = []domain.Snapshot{baseSnapshot(snapshotID, snapshotTag)}
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res,
+		newSnapshotClientWithRemote(newFakeSnapshotService(), newFakeInstanceService(), remoteSvc, hostNameCI))
+
+	importID := hostNameCI + "/" + instanceName + "/" + snapshotTag
+
+	importRemoteModel(t, res, importID, func(model limaProvider.SnapshotModel) {
+		if model.ID.ValueString() != hostNameCI+"/"+snapshotID {
+			t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameCI+"/"+snapshotID)
+		}
+
+		if model.Host.ValueString() != hostNameCI {
+			t.Errorf("state host = %q, want %q", model.Host.ValueString(), hostNameCI)
+		}
+
+		if model.Instance.ValueString() != instanceName {
+			t.Errorf("state instance = %q, want %q", model.Instance.ValueString(), instanceName)
+		}
+
+		if model.Tag.ValueString() != snapshotTag {
+			t.Errorf("state tag = %q, want %q", model.Tag.ValueString(), snapshotTag)
+		}
+	})
+}
+
+func TestSnapshotImportUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(newFakeSnapshotService(), newFakeInstanceService()))
+
+	importID := unknownHost + "/" + instanceName + "/" + snapshotTag
+
+	resp := importResponse(t, res)
+
+	withImport, ok := res.(resource.ResourceWithImportState)
+	if !ok {
+		t.Fatalf("resource does not implement ResourceWithImportState (%T)", res)
+	}
+
+	withImport.ImportState(context.Background(), resource.ImportStateRequest{ID: importID}, resp)
+
+	if !diagsContainInvalidHost(resp.Diagnostics) {
+		t.Errorf("ImportState() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
+	}
+}
+
+func TestSnapshotModifyPlanUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeSnapshotService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(svc, newFakeInstanceService()))
+
+	resp := modifyPlan(t, res, snapshotAttrs(map[string]any{attrHost: unknownHost}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() diagnostics = %v, want none (best-effort skip)", resp.Diagnostics)
 	}
 }

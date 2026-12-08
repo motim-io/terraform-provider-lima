@@ -104,6 +104,7 @@ type NetworkModel struct {
 type SnapshotModel struct {
 	ID        types.String `tfsdk:"id"`
 	Instance  types.String `tfsdk:"instance"`
+	Host      types.String `tfsdk:"host"`
 	Tag       types.String `tfsdk:"tag"`
 	CreatedAt types.String `tfsdk:"created_at"`
 }
@@ -160,7 +161,7 @@ func (model *NetworkModel) ApplyNetwork(net domain.Network) {
 
 // ApplySnapshot copies live snapshot state into the Terraform model.
 func (model *SnapshotModel) ApplySnapshot(snap domain.Snapshot) {
-	model.ID = types.StringValue(snap.ID)
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), snap.ID))
 	model.Tag = types.StringValue(snap.Tag)
 
 	if snap.CreatedAt != nil {

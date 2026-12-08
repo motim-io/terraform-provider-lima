@@ -710,6 +710,22 @@ func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remot
 	}
 }
 
+// newSnapshotClientWithRemote builds a client whose remote host name serves
+// snapshots from remoteSvc; the local host serves snapshots from localSvc and
+// instances from localInst. Remote instances are not wired: tests using this
+// builder never probe remote instances.
+func newSnapshotClientWithRemote(
+	localSvc *fakeSnapshotService, localInst *fakeInstanceService,
+	remoteSvc *fakeSnapshotService, remoteName string,
+) *limaProvider.Client {
+	return &limaProvider.Client{
+		Local: limaProvider.HostServices{Host: nil, Instance: localInst, Disk: nil, Network: nil, Snapshot: localSvc},
+		Remotes: map[string]limaProvider.HostServices{
+			remoteName: {Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: remoteSvc},
+		},
+	}
+}
+
 func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
 	return &limaProvider.Client{
 		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil},

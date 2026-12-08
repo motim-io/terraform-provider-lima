@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -17,8 +18,7 @@ import (
 
 // snapshotResource implements the lima_snapshot resource.
 type snapshotResource struct {
-	service   domain.SnapshotService
-	instances domain.InstanceReader
+	client *Client
 }
 
 // Metadata returns the full resource type name.
@@ -34,7 +34,7 @@ func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"backend must support snapshots: QEMU guests with a qcow2 disk work, while " +
 			"Virtualization.framework (`vz`) guests do not and the provider warns at plan " +
 			"time. Restoring a snapshot (`limactl snapshot apply`) is an operational " +
-			"action and is not modeled. Import with an ID of `<instance>/<tag>`.",
+			"action and is not modeled. Import with an ID of `<host>/<instance>/<tag>`.",
 		Attributes: map[string]schema.Attribute{
 			attrID: schema.StringAttribute{
 				Computed:    true,
@@ -44,6 +44,14 @@ func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Description:   "Name of the instance to snapshot.",
+			},
+			attrHost: schema.StringAttribute{
+				Optional: true,
+				Default:  stringdefault.StaticString(localHostName),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Description: hostAttrDescription,
 			},
 			attrTag: schema.StringAttribute{
 				Required:      true,
@@ -68,13 +76,12 @@ func (r *snapshotResource) Configure(
 		return
 	}
 
-	r.service = client.Local.Snapshot
-	r.instances = client.Local.Instance
+	r.client = client
 }
 
 // Create saves a new snapshot of the instance and records its Lima ID.
 func (r *snapshotResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -96,7 +103,12 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	err = r.service.CreateSnapshot(ctx, cfg.instance, cfg.tag)
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	err = services.Snapshot.CreateSnapshot(ctx, cfg.instance, cfg.tag)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Snapshot", err.Error())
 
@@ -104,7 +116,7 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	// Lima assigns the snapshot ID internally; resolve it back from the tag.
-	snap, err := r.service.FindSnapshotByTag(ctx, cfg.instance, cfg.tag)
+	snap, err := services.Snapshot.FindSnapshotByTag(ctx, cfg.instance, cfg.tag)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Read Created Snapshot", err.Error())
 
@@ -118,7 +130,7 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 // Read refreshes the Terraform state from the live snapshots. A snapshot
 // Lima no longer knows about (or an instance that is gone) is removed.
 func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -133,11 +145,24 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	// The state ID is host-qualified; Lima knows the snapshot by its bare ID.
+	_, snapID, err := splitResourceID(model.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Snapshot ID", err.Error())
+
+		return
+	}
+
 	instance := model.Instance.ValueString()
 
-	snapshots, err := r.service.ListSnapshots(ctx, instance)
+	snapshots, err := services.Snapshot.ListSnapshots(ctx, instance)
 	if err != nil {
-		if r.instanceGone(ctx, instance) {
+		if r.instanceGone(ctx, services.Instance, instance) {
 			resp.State.RemoveResource(ctx)
 
 			return
@@ -148,7 +173,7 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	idx := findSnapshotIndex(snapshots, model.ID.ValueString())
+	idx := findSnapshotIndex(snapshots, snapID)
 	if idx < 0 {
 		resp.State.RemoveResource(ctx)
 
@@ -162,7 +187,7 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 // Update refreshes the live snapshot state. Snapshots are immutable here:
 // the whole resource is replaced on attribute change (see PlanModifiers).
 func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -177,13 +202,18 @@ func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	r.refreshSnapshot(ctx, &model)
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	r.refreshSnapshot(ctx, services, &model)
 	resp.State.Set(ctx, &model)
 }
 
 // Delete removes the snapshot from Lima.
 func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -198,16 +228,29 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	// The state ID is host-qualified; Lima knows the snapshot by its bare ID.
+	_, snapID, err := splitResourceID(model.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Snapshot ID", err.Error())
+
+		return
+	}
+
 	instance := model.Instance.ValueString()
 
-	err := r.service.DeleteSnapshot(ctx, instance, model.ID.ValueString())
+	err = services.Snapshot.DeleteSnapshot(ctx, instance, snapID)
 	if err != nil {
 		if errors.Is(err, domain.ErrSnapshotNotFound) {
 			// Already gone; remove from state.
 			return
 		}
 
-		if r.instanceGone(ctx, instance) {
+		if r.instanceGone(ctx, services.Instance, instance) {
 			// The snapshot died with the instance.
 			return
 		}
@@ -218,27 +261,30 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 }
 
-// ImportState adopts an existing snapshot. The import ID is `<instance>/<tag>`.
+// ImportState adopts an existing snapshot. The import ID is
+// `<host>/<instance>/<tag>`.
 func (r *snapshotResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
 	}
 
-	instance, tag, ok := strings.Cut(req.ID, "/")
-	if !ok || instance == "" || tag == "" {
-		resp.Diagnostics.AddError(
-			"Invalid Import ID",
-			fmt.Sprintf("expected <instance>/<tag>, got %q", req.ID),
-		)
+	host, instance, tag, err := splitSnapshotImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
 
 		return
 	}
 
-	snap, err := r.service.FindSnapshotByTag(ctx, instance, tag)
+	services, ok := resolveHostServices(r.client, types.StringValue(host), &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	snap, err := services.Snapshot.FindSnapshotByTag(ctx, instance, tag)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Import Snapshot", err.Error())
 
@@ -247,6 +293,7 @@ func (r *snapshotResource) ImportState(
 
 	var model SnapshotModel
 
+	model.Host = types.StringValue(host)
 	model.Instance = types.StringValue(instance)
 	model.Tag = types.StringValue(tag)
 	model.ApplySnapshot(snap)
@@ -277,7 +324,7 @@ func (r *snapshotResource) ModifyPlan(
 		return
 	}
 
-	if r.instances == nil {
+	if r.client == nil {
 		return
 	}
 
@@ -294,9 +341,21 @@ func (r *snapshotResource) ModifyPlan(
 		return
 	}
 
-	instance := model.Instance.ValueString()
+	services, err := r.client.ForHost(hostFromModel(model.Host))
+	if err != nil {
+		return
+	}
 
-	inst, err := r.instances.ListInstance(ctx, instance)
+	warnUnsupportedBackend(ctx, services.Instance, model.Instance.ValueString(), &resp.Diagnostics)
+}
+
+// warnUnsupportedBackend warns at plan time when the instance's VM backend
+// cannot take snapshots. Best-effort: a failed instance lookup silently
+// skips the check.
+func warnUnsupportedBackend(
+	ctx context.Context, svc domain.InstanceService, instance string, diags *diag.Diagnostics,
+) {
+	inst, err := svc.ListInstance(ctx, instance)
 	if err != nil {
 		return
 	}
@@ -305,7 +364,7 @@ func (r *snapshotResource) ModifyPlan(
 		return
 	}
 
-	resp.Diagnostics.AddWarning(
+	diags.AddWarning(
 		"Snapshot Not Supported By VM Backend",
 		fmt.Sprintf("instance %q uses the %q VM backend, which does not support snapshots; "+
 			"applying this resource will fail. Create the instance with vm_type = %q and a "+
@@ -314,8 +373,8 @@ func (r *snapshotResource) ModifyPlan(
 }
 
 // refreshSnapshot re-reads live state and fills the model. Not fatal on failure.
-func (r *snapshotResource) refreshSnapshot(ctx context.Context, model *SnapshotModel) {
-	snap, err := r.service.FindSnapshotByTag(ctx, model.Instance.ValueString(), model.Tag.ValueString())
+func (r *snapshotResource) refreshSnapshot(ctx context.Context, services HostServices, model *SnapshotModel) {
+	snap, err := services.Snapshot.FindSnapshotByTag(ctx, model.Instance.ValueString(), model.Tag.ValueString())
 	if err != nil {
 		return
 	}
@@ -325,8 +384,8 @@ func (r *snapshotResource) refreshSnapshot(ctx context.Context, model *SnapshotM
 
 // instanceGone reports whether the instance no longer exists, which makes
 // every snapshot of it unreadable.
-func (r *snapshotResource) instanceGone(ctx context.Context, instance string) bool {
-	_, err := r.instances.ListInstance(ctx, instance)
+func (r *snapshotResource) instanceGone(ctx context.Context, instances domain.InstanceReader, instance string) bool {
+	_, err := instances.ListInstance(ctx, instance)
 
 	return errors.Is(err, domain.ErrInstanceNotFound)
 }
