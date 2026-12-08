@@ -766,6 +766,15 @@ func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remot
 	}
 }
 
+// newInstanceClientWithHost builds a client whose local host serves both
+// instances and host info (template catalogue validation tests).
+func newInstanceClientWithHost(instSvc *fakeInstanceService, hostSvc *fakeHostService) *limaProvider.Client {
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: hostSvc, Instance: instSvc, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
+}
+
 // newSnapshotClientWithRemote builds a client whose remote host name serves
 // snapshots from remoteSvc; the local host serves snapshots from localSvc and
 // instances from localInst. Remote instances are not wired: tests using this

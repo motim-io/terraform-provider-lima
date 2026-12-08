@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -2423,4 +2427,393 @@ func TestInstanceImportInvalidID(t *testing.T) {
 	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
 
 	assertImportInvalid(t, res, nosepID)
+}
+
+// ── ModifyPlan template validation ──────────────────────────────────────────
+
+// templateCatalogHostInfo is the host info used by ModifyPlan template
+// validation tests: a catalogue with a moving target (ubuntu), its pinned
+// sibling (ubuntu-24.04), and a stable template (docker).
+func templateCatalogHostInfo() domain.HostInfo {
+	info := baseHostInfo()
+	info.Templates = []domain.TemplateInfo{
+		templateInfo(variantUbuntu),
+		templateInfo("ubuntu-24.04"),
+		templateInfo("docker"),
+	}
+
+	return info
+}
+
+// modifyPlanWith drives ModifyPlan with explicit plan and state values —
+// the modifyPlan helper always builds a non-null plan from attrs.
+func modifyPlanWith(
+	t *testing.T, res resource.Resource, plan tfsdk.Plan, state tfsdk.State,
+) *resource.ModifyPlanResponse {
+	t.Helper()
+
+	resp := &resource.ModifyPlanResponse{Plan: plan}
+
+	withModify, ok := res.(resource.ResourceWithModifyPlan)
+	if !ok {
+		t.Fatalf("resource does not implement ResourceWithModifyPlan (%T)", res)
+	}
+
+	withModify.ModifyPlan(context.Background(), resource.ModifyPlanRequest{Plan: plan, State: state}, resp)
+
+	return resp
+}
+
+// planWithUnknownAttr builds a plan where the named attribute is unknown —
+// the JSON-based planValue helper cannot express unknown values.
+func planWithUnknownAttr(
+	t *testing.T, res resource.Resource, attrs map[string]any, unknownAttr string,
+) tfsdk.Plan {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
+
+	objType, ok := tfType.(tftypes.Object)
+	if !ok {
+		t.Fatalf("schema type %T, want tftypes.Object", tfType)
+	}
+
+	var values map[string]tftypes.Value
+
+	err := planValue(t, res, attrs).As(&values)
+	if err != nil {
+		t.Fatalf("plan As: %v", err)
+	}
+
+	values[unknownAttr] = tftypes.NewValue(objType.AttributeTypes[unknownAttr], tftypes.UnknownValue)
+
+	return tfsdk.Plan{Schema: schemaResp.Schema, Raw: tftypes.NewValue(objType, values)}
+}
+
+func TestInstanceModifyPlanTemplateMissing(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: templateMissingRef}), nil)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("ModifyPlan() expected an error for a missing template, got none")
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, "Template Not Found")
+}
+
+func TestInstanceModifyPlanTemplateMovingTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: instanceTemplate}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
+	}
+
+	if !hasWarning(resp.Diagnostics) {
+		t.Fatal("ModifyPlan() expected a warning for a moving target, got none")
+	}
+
+	assertDiagDetail(t, resp.Diagnostics, "ubuntu-24.04")
+}
+
+func TestInstanceModifyPlanTemplateValid(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: "template:ubuntu-24.04"}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanLocalTemplateMissing(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: "./nope.yaml"}), nil)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("ModifyPlan() expected an error for a missing local template, got none")
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, "Template File Not Found")
+}
+
+func TestInstanceModifyPlanLocalTemplateExists(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tplPath := filepath.Join(t.TempDir(), "tpl.yaml")
+
+	err := os.WriteFile(tplPath, []byte("cpus: 4\n"), 0o600)
+	if err != nil {
+		t.Fatalf("write template: %v", err)
+	}
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: tplPath}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanURLSkip(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate: "template:https://example.com/x.yaml",
+	}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a URL ref expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanExtensionSkip(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: "template:foo.sh"}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a non-YAML extension expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanYAMLSuffix(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	// docker.yaml resolves at apply; the catalogue lists docker, which is
+	// stable — normalization must prevent a false "Template Not Found".
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: "template:docker.yaml"}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanNullTemplate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: nil}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a null template expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanUnknownTemplate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	plan := planWithUnknownAttr(t, res, instanceAttrs(nil), attrTemplate)
+	resp := modifyPlanWith(t, res, plan, nullState(t, res))
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with an unknown template expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanNilClient(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	resp := modifyPlan(t, res, instanceAttrs(nil), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a nil client expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	plan := planWithUnknownAttr(t, res, instanceAttrs(map[string]any{attrTemplate: templateMissingRef}), attrHost)
+	resp := modifyPlanWith(t, res, plan, nullState(t, res))
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with an unknown host expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanRemovedHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate: templateMissingRef,
+		attrHost:     unknownHost,
+	}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a removed host expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanUnchangedTemplate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	attrs := instanceAttrs(map[string]any{attrTemplate: instanceTemplate})
+	resp := modifyPlan(t, res, attrs, attrs)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with an unchanged template expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanTemplateChanged(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	stateAttrs := instanceAttrs(map[string]any{attrTemplate: "template:docker"})
+	planAttrs := instanceAttrs(map[string]any{attrTemplate: instanceTemplate})
+	resp := modifyPlan(t, res, planAttrs, stateAttrs)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() diagnostics: %v", resp.Diagnostics)
+	}
+
+	if !hasWarning(resp.Diagnostics) {
+		t.Fatal("ModifyPlan() expected a warning when the template changed to a moving target, got none")
+	}
+}
+
+func TestInstanceModifyPlanInfoFails(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	hostSvc.infoErr = errFakeOp
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: templateMissingRef}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() on Info failure expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanNilHostService(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: templateMissingRef}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a nil host service expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+func TestInstanceModifyPlanMalformedPlan(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	// A known list value cannot decode into the object schema — a null
+	// value would decode as an all-null model instead.
+	raw := tftypes.NewValue(tftypes.List{ElementType: tftypes.String},
+		[]tftypes.Value{tftypes.NewValue(tftypes.String, "x")})
+	plan := tfsdk.Plan{Schema: schemaResp.Schema, Raw: raw}
+
+	resp := modifyPlanWith(t, res, plan, nullState(t, res))
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("ModifyPlan() expected an error for a malformed plan, got none")
+	}
+}
+
+func TestInstanceModifyPlanDestroy(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	hostSvc := newFakeHostService(templateCatalogHostInfo())
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(newFakeInstanceService(), hostSvc))
+
+	resp := modifyPlanWith(t, res, nullPlan(t, res), nullState(t, res))
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() on destroy expected no diagnostics, got %v", resp.Diagnostics)
+	}
 }

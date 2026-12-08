@@ -41,6 +41,19 @@ func assertDiagDetail(t *testing.T, diags diag.Diagnostics, fragment string) {
 	t.Errorf("diagnostics = %v, want a detail containing %q", diags, fragment)
 }
 
+// assertDiagSummary asserts that diags contain an error with the given summary.
+func assertDiagSummary(t *testing.T, diags diag.Diagnostics, summary string) {
+	t.Helper()
+
+	for _, di := range diags {
+		if di.Severity() == diag.SeverityError && di.Summary() == summary {
+			return
+		}
+	}
+
+	t.Errorf("diagnostics = %v, want an error with summary %q", diags, summary)
+}
+
 // importRemoteState drives ImportState on res with the given import ID and
 // fails the test on any diagnostic, returning the response for state
 // decoding.
@@ -248,6 +261,18 @@ func nullState(t *testing.T, res resource.Resource) tfsdk.State {
 	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
 
 	return tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(tfType, nil)}
+}
+
+// nullPlan builds an all-null tfsdk.Plan for the resource (destroy plans).
+func nullPlan(t *testing.T, res resource.Resource) tfsdk.Plan {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
+
+	return tfsdk.Plan{Schema: schemaResp.Schema, Raw: tftypes.NewValue(tfType, nil)}
 }
 
 // tfsdkPlan builds a valid Plan value for the resource.

@@ -30,6 +30,7 @@ const (
 	instanceStatus              = "Running"
 	instanceStatusStopped       = "Stopped"
 	instanceTemplate            = "template:ubuntu"
+	templateMissingRef          = "template:nonexistent"
 	imageDigest                 = "sha256:abc123"
 	imageURL                    = "https://example.com/image.qcow2"
 	hostArch                    = "arm64"
