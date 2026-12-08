@@ -18,7 +18,7 @@ const (
 	minLimactlVersion = "2.2.1"
 
 	// MaxTestedLimactlVersion is the maximum tested Lima version.
-	maxTestedLimactlVersion = "2.3.0"
+	maxTestedLimactlVersion = "2.3.1"
 )
 
 // SSH transport constants.
