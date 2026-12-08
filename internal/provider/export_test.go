@@ -42,6 +42,16 @@ func ServiceError(err error, summary string) (string, string) {
 	return serviceError(err, summary)
 }
 
+// ── Template classification (templates.go) exported for testing ─────────────
+
+func MovingTargetNames(catalogue []domain.TemplateInfo) map[string]bool {
+	return movingTargetNames(catalogue)
+}
+
+func VersionedSiblings(name string, catalogue []domain.TemplateInfo) []string {
+	return versionedSiblings(name, catalogue)
+}
+
 // ── List-edit helpers (listedit.go) exported for testing ───────────────────
 
 func NormalizeMountLocation(loc string) string {

@@ -31,6 +31,7 @@ func TestDataSourceMetadataAndSchema(t *testing.T) {
 		{2, "lima_disks", []string{attrTotalCount, "disks", attrHost}},
 		{3, "lima_networks", []string{attrTotalCount, "networks", attrHost}},
 		{4, "lima_hosts", []string{attrNames, attrRemoteNames}},
+		{5, "lima_templates", []string{attrHost, attrNamePrefix, attrIncludeInternal, attrTemplates, attrTotalCount}},
 	}
 
 	for _, testCase := range cases {

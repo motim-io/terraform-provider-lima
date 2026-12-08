@@ -276,7 +276,7 @@ func TestDataSourceConfigureRejectsBadProviderData(t *testing.T) {
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
-	for index := range 5 {
+	for index := range 6 {
 		dataSource := prov.DataSources(context.Background())[index]()
 
 		resp := &datasource.ConfigureResponse{}
@@ -335,7 +335,7 @@ func TestDataSourceConfigureAcceptsNilProviderData(t *testing.T) {
 	t.Parallel()
 
 	prov := limaProvider.New(nil, "0.1.0")
-	for index := range 5 {
+	for index := range 6 {
 		dataSource := prov.DataSources(context.Background())[index]()
 
 		resp := &datasource.ConfigureResponse{}
