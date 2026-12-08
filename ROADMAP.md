@@ -17,9 +17,6 @@ shipped 2026-12-08 (see Done)._
 
 Medium value, medium effort — substantive work.
 
-- **`RestartAfterEditError`** — dedicated error when config was applied but
-  restart failed, with state preserved truthful (`running=false`) and an
-  informative message. Medium-high value, medium effort.
 - **Template discovery and pinning** (stages 1–2) — a rich `lima_templates`
   data source (built on `limactl info`, works on remote hosts too) plus
   plan-time validation that the chosen template exists and a warning for
@@ -114,6 +111,14 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **`RestartAfterEditError`** — the edit orchestration (stop → edit → restore
+  power) now keeps power-state truthfulness. A failed restart after an applied
+  edit records truthful state (the applied config values + `running=false` +
+  best-effort refresh) with a dedicated "Instance Updated but Restart Failed"
+  error — the next apply converges without re-editing and `tofu destroy` works.
+  A failed edit best-effort restores the VM's original power state, with the
+  error detail saying whether power was restored, degraded, or could not be.
+  No domain sentinel: the flow is resource-local.
 - **Partial create recovery** — a post-create failure no longer orphans the
   VM: `ErrPostCreateFailure` (domain sentinel, dual-`%w` wrapped by the
   service around protect/autostart) marks the failure, and the resource
