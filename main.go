@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -62,42 +63,69 @@ func main() {
 	}
 }
 
-// limaFactory builds the provider client from the given configuration
-// values. Empty strings fall back to library defaults (limactl binary lookup
-// on PATH, ~/.lima). Remote hosts are not wired yet: they land with the
-// per-host service registry.
+// limaFactory builds the per-host client registry from the provider
+// configuration. Empty strings fall back to library defaults (limactl binary
+// lookup on PATH, ~/.lima). Each declared remote host gets its own Service
+// over an SSH transport; the implicit local host needs no configuration.
 func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
-	limactlPath := input.LimactlPath
-	if limactlPath == "" {
-		limactlPath = defaultLimactlPath
+	if input.LimactlPath == "" {
+		input.LimactlPath = defaultLimactlPath
 	}
 
-	limaHome := input.LimaHome
-	if limaHome == "" {
+	if input.LimaHome == "" {
 		home := os.Getenv("HOME")
 		if home == "" {
 			return nil, errMissingLimaHome
 		}
 
-		limaHome = filepath.Join(home, defaultLimaHomeDir)
+		input.LimaHome = filepath.Join(home, defaultLimaHomeDir)
 	}
 
-	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
-		Path:         limactlPath,
-		Home:         limaHome,
+	local := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
+		Path:         input.LimactlPath,
+		Home:         input.LimaHome,
 		Timeout:      input.Timeout,
 		StartTimeout: input.StartTimeout,
 		Transport:    nil,
 	})
 
+	remotes := make(map[string]limaProvider.HostServices, len(input.Hosts))
+
+	for _, host := range input.Hosts {
+		transport, err := lima.NewSSHTransport(lima.SSHTransportOptions{
+			SSHPath:      input.SSHPath,
+			Target:       host.Target,
+			User:         host.User,
+			Port:         host.Port,
+			IdentityFile: host.IdentityFile,
+			LimactlPath:  host.LimactlPath,
+			Home:         host.LimaHome,
+			Environment:  nil,
+			WaitDelay:    0,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("host %q: %w", host.Name, err)
+		}
+
+		// Remote exec is owned by the transport; Path/Home stay empty and
+		// normalizeDefaultServiceOptions fills harmless defaults.
+		svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
+			Path:         "",
+			Home:         "",
+			Timeout:      input.Timeout,
+			StartTimeout: input.StartTimeout,
+			Transport:    transport,
+		})
+
+		remotes[host.Name] = limaProvider.HostServices{
+			Host: svc, Instance: svc, Disk: svc, Network: svc, Snapshot: svc,
+		}
+	}
+
 	return &limaProvider.Client{
 		Local: limaProvider.HostServices{
-			Host:     svc,
-			Instance: svc,
-			Disk:     svc,
-			Network:  svc,
-			Snapshot: svc,
+			Host: local, Instance: local, Disk: local, Network: local, Snapshot: local,
 		},
-		Remotes: map[string]limaProvider.HostServices{},
+		Remotes: remotes,
 	}, nil
 }
