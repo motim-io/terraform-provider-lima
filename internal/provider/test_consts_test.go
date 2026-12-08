@@ -15,6 +15,7 @@ const (
 	attrTag                 = "tag"
 	attrCreatedAt           = "created_at"
 	diskFS                  = "ext4"
+	fsTypeXFS               = "xfs"
 	diskImport              = "disk-imported"
 	diskMount               = "/mnt/disk"
 	diskName                = "disk-1"
@@ -150,4 +151,16 @@ const (
 	// Shared model literal values (model_decode_test.go).
 	variantUbuntu = "ubuntu"
 	archAarch64   = "aarch64"
+
+	// Shared list-edit values (listedit_test.go).
+	listMountHome    = "/Users/tester/home"
+	listMountSrc     = "/Users/tester/src"
+	listMountForeign = "/mnt/foreign"
+	listTildeMount   = "~/tilde"
+	listProtoTCP     = "tcp"
+	listProtoUDP     = "udp"
+	listGuestSocket  = "/tmp/guest.sock"
+	listDiskData     = "data"
+	listDiskLogs     = "logs"
+	listFSArgs       = "-o roi=ext4"
 )

@@ -172,7 +172,7 @@ Pure data; no behaviour. Everything downstream depends on these names.
 
 ### Steps
 
-- [ ] **1a. Failing test.** `TestInstanceConfigViewParsesLimaConfig`:
+- [x] **1a. Failing test.** `TestInstanceConfigViewParsesLimaConfig`:
   unmarshal a realistic DEFAULTED Lima config JSON fixture into
   `InstanceConfigView` — include `plain: false` (also a `true` variant),
   mounts (one with `writable: false`, `mountPoint` filled, nested
@@ -181,13 +181,13 @@ Pure data; no behaviour. Everything downstream depends on these names.
   case-insensitive nested-shape fields and the `9p` key). Add
   `TestInstanceConfigViewSparse`: `{"images": []}` → all new fields nil
   (omitempty absence → nil pointers/slices).
-- [ ] **1b. Implement** the types/fields above.
-- [ ] **1c. Fix exhaustruct fallout**: grep for `ResolvedConfig{` literals
+- [x] **1b. Implement** the types/fields above.
+- [x] **1c. Fix exhaustruct fallout**: grep for `ResolvedConfig{` literals
   (tests and `config-router.go`) and add `SetExpressions` (zero value where
   not applicable).
-- [ ] **1d. Gates**: `make lint`; `go test ./internal/domain/... -run TestInstanceConfigView`;
+- [x] **1d. Gates**: `make lint`; `go test ./internal/domain/... -run TestInstanceConfigView`;
   `make test_unit`.
-- [ ] **1e. Commit**: `feat(domain): config view list fields and SetExpressions on ResolvedConfig`
+- [x] **1e. Commit**: `feat(domain): config view list fields and SetExpressions on ResolvedConfig`
 
 ---
 
@@ -283,8 +283,8 @@ carry (plain-mode gating and preservation are Task 3/4 — lima stays dumb).
 
 ### Gates / commit
 
-- [ ] `make lint`; targeted tests; `make test_unit`.
-- [ ] Commit: `feat(lima): build --set expressions for list edits`
+- [x] `make lint`; targeted tests; `make test_unit`.
+- [x] Commit: `feat(lima): build --set expressions for list edits`
 
 ---
 
@@ -394,8 +394,8 @@ live in ONE new file with a single comparison rule set.
 
 ### Gates / commit
 
-- [ ] `make lint`; targeted tests; `make test_unit`.
-- [ ] Commit: `feat(provider): list preservation and no-op guard helpers`
+- [x] `make lint`; targeted tests; `make test_unit`.
+- [x] Commit: `feat(provider): list preservation and no-op guard helpers`
 
 ---
 

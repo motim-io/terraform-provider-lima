@@ -361,8 +361,8 @@ func assertAdditionalDiskScalars(t *testing.T, disk *domain.AdditionalDisk) {
 		t.Errorf("Format = %v, want true", disk.Format)
 	}
 
-	if disk.FSType == nil || *disk.FSType != "xfs" {
-		t.Errorf("FSType = %v, want %q", disk.FSType, "xfs")
+	if disk.FSType == nil || *disk.FSType != fsTypeXFS {
+		t.Errorf("FSType = %v, want %q", disk.FSType, fsTypeXFS)
 	}
 
 	if disk.Mount == nil || *disk.Mount {
@@ -390,7 +390,7 @@ func TestAdditionalDisksFromListValid(t *testing.T) {
 	disk := obj(t, attrTypes, map[string]attr.Value{
 		attrName:       types.StringValue("disk-1"),
 		attrFormat:     types.BoolValue(true),
-		attrFsType:     types.StringValue("xfs"),
+		attrFsType:     types.StringValue(fsTypeXFS),
 		"fs_args":      strList("-o", "size=2G"),
 		"mount":        types.BoolValue(false),
 		attrMountPoint: types.StringValue("/mnt/data"),
