@@ -1,26 +1,139 @@
 # Roadmap
 
-Deliberately **out of scope for 0.1**. Each entry states why it was excluded,
-so the boundary is a decision rather than an omission.
+Prioritized by value vs. effort: **Now** = high/medium value with low effort;
+**Next** = medium value with medium effort; **Later** = medium/low value with
+medium/high effort, or deferred by decision. Every entry states why it sits
+where it does, so the boundary is a decision rather than an omission.
+
+## Now
+
+High/medium value, low effort — quick wins.
+
+- **Environment-driven provider configuration** — honor Lima's own `LIMA_HOME`
+  env var when `lima_home` is unset (correctness: today the provider forces
+  `~/.lima` and overrides a user-configured home), plus optional `TF_LIMA_*`
+  env fallbacks for the provider attributes (prefix TBD; the reference uses
+  `LIMA_PROVIDER_*`). Low effort, medium-high value.
+- **Examples validation in CI** — `fmt -check` + `tofu validate` /
+  `terraform validate` for every example dir on push; today this is manual.
+  Low effort, medium-high value.
+- **Degraded-start tolerance** — `limactl start` can exit non-zero
+  (`fatal: degraded`) while the VM is actually running; re-inspect and accept
+  a running instance with a warning instead of failing the apply. Low effort,
+  medium value.
+- **Disk grow-only plan modifier** — a `DiskGrowOnly`-style modifier blocking
+  shrink at plan time (today shrink is refused CLI-side only, at apply). Low
+  effort, medium value.
+- **Dedicated `ErrSSHTransport` diagnostics** — the sentinel exists and is
+  tested, but nothing consumes it yet; render remote-connectivity failures
+  with a dedicated summary. Low effort, medium value.
 
 ## Next
 
-### 1. Template discovery and pinning
+Medium value, medium effort — substantive work.
 
-Reduce the friction of finding and selecting Lima templates, in two stages:
+- **In-place edits for `mounts`, `port_forwards`, `additional_disks`** — the
+  marquee service gap. These are `RequiresReplace` today (any change destroys
+  the VM); the reference edits via `limactl edit --set` with merge semantics.
+  Includes **drift reconciliation** (Read reconciles externally-changed entries
+  back into state, turning drift into an ordinary plan diff) — the two ship
+  together. High value, high effort.
+- **Partial create recovery** — keep the instance in state when a post-create
+  step (start, protect, autostart) fails, so destroy can clean it up
+  (best-effort state + an explanatory error). Today a failed post-create step
+  leaves the VM orphaned outside state. High value, medium-high effort.
+- **`RestartAfterEditError`** — dedicated error when config was applied but
+  restart failed, with state preserved truthful (`running=false`) and an
+  informative message. Medium-high value, medium effort.
+- **Template discovery and pinning** (stages 1–2) — a rich `lima_templates`
+  data source (built on `limactl info`, works on remote hosts too) plus
+  plan-time validation that the chosen template exists and a warning for
+  moving targets like `template:ubuntu` (suggest `ubuntu-24.04` or a pinned
+  URL). The curated marketplace is deliberately out of scope (see Later).
+  Medium value, low-medium effort.
+- **Instance rename** — `limactl rename` for in-place update
+  (`IsNameChanged()` plan modifier); the library wrapper (`RenameInstance`)
+  already exists, unwired. The reference does **not** have rename — this is a
+  standalone feature, not a port. Medium value, medium effort.
+- **Plan-time validators** — name shape (regex, 63-char limit), size parsing,
+  YAML parsing, port ranges, and `KnownValue` warnings (vm_type, arch,
+  provisioning mode); catch these at `terraform validate` without running
+  Lima. Medium value, medium effort.
+- **Cross-attribute validation suite** — duplicate mount locations, duplicate
+  port forwards, plain-mode warnings, socket-path budget vs `LIMA_HOME`. Some
+  mutual-exclusion checks (template vs images, clone sources) already exist.
+  Medium value, medium effort.
+- **Richer import** — record observed state on import (start/protect/vm_type/
+  arch/cpus/memory/disk) so plans are clean afterwards; today import sets
+  id/host/name only and imported instances are largely inert. Medium value,
+  medium effort.
+- **Singular data sources** — `lima_instance` and `lima_disk` (lookup by
+  name); today only list data sources exist. Medium value, medium effort.
 
-1. **Rich discovery** — a `lima_templates` data source with template
-   metadata (built on `limactl info`, which `lima_host` already reads for
-   name + location), so users can explore available templates — including
-   remote hosts via the multi-host design — without leaving Terraform.
-2. **Pinning guidance and validation** — plan-time validation that the
-   chosen template exists, plus a warning when a reference is a moving
-   target (`template:ubuntu` resolves differently across Lima versions;
-   suggest a versioned name like `ubuntu-24.04` or a pinned URL).
+## Later
 
-Deliberately out of scope: a curated "marketplace" catalog with
-provider-maintained name→source mapping and version pinning — see Standing
-deferrals below.
+Medium/low value with medium/high effort, or deferred by decision.
+
+### Service parity — developer experience
+
+- **`actual_format`** — distinguish requested from actual disk format (vz
+  converts qcow2→raw; reading the stored format back would fight the config).
+  Low value.
+- **Normalized status vocabulary** — `status` (running/stopped/creating/
+  broken/unknown) plus `raw_status`; the broken state should abort polling
+  waits with an error. Low-medium value, medium effort.
+- **`config_hash` as a computed attribute** — expose the internally-computed
+  hash to make config drift visible. Low-medium value.
+- **Dedicated error hints** — disk-in-use errors naming the holding instance,
+  already-exists errors suggesting import, per-operation troubleshooting
+  hints. Medium-low value, medium effort.
+- **Per-resource `timeouts`** — granular create/update/delete/read timeouts
+  plus a provider-level default override. Low-medium value, medium effort.
+- **`name_prefix`** — provider-level prefix on instance names (validated; not
+  applied to disks), stripped on import. Low value, medium effort.
+
+### CI and platform
+
+- **Compatibility matrix** — validate against Terraform and OpenTofu version
+  ranges in CI. Medium-low value until version-specific reports appear,
+  medium effort.
+- **Security workflow** — govulncheck, CodeQL, dependency review; value grows
+  with publication and user base. Medium effort.
+- **Docs-accuracy tests** — beyond drift detection: every attribute
+  documented, mutability table matches plan modifiers, documented defaults
+  match constants. Medium-low value, medium effort.
+- **Linux host support** — the current target is macOS, but Lima runs on
+  Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
+  Linux acceptance paths, binary-safety checks, and docs before claiming
+  support. (Supersedes the README claim that "Lima itself only runs on
+  macOS".) Strategic, high effort.
+
+### Multi-host follow-ups
+
+- **Real remote E2E** — deferred until a real second host exists; today
+  coverage is fake-ssh unit tests + local acceptance. High effort (needs
+  infrastructure).
+- **Docker sshd transport-integration test** — designed, skipped: no Docker on
+  the dev host; the CI ubuntu runner has Docker. Defense-in-depth (the unit
+  fakes already cover the logic). Medium effort.
+
+### Standing deferrals
+
+- **Terraform Registry publication** — deferred by operator. All automation
+  is in place (`terraform-plugin-docs`, `make docs`/`docs-check`,
+  `terraform-registry-manifest.json`, generated `docs/`, examples); only the
+  human steps remain — create the `motim/lima` provider on a registry
+  (registry.opentofu.org and registry.terraform.io both return 404) and push
+  a release tag.
+- **Kubernetes / Docker convenience resources** — better served by existing
+  providers pointed at a Lima instance.
+- **Cluster orchestration** — out of scope for a provider whose job is one VM
+  at a time.
+- **Curated template marketplace (catalog as a product)** — provider-maintained
+  name→source mapping with version pinning (e.g. `data "lima_template"`
+  resolving a logical name + version to a pinned source). Deferred: the
+  curation/product complexity is not embraced now; discovery and pinning
+  guidance (Next) cover the user value.
 
 ## Done
 
@@ -97,129 +210,6 @@ Newest first.
 - **`provisions` support** — Lima provisioning scripts with mode, script,
   and rerun_token.
 - **`protect` writeable** — toggle deletion protection at resource level.
-
-## Later
-
-Grouped gap analysis against `external/reference-provider` (2026-12-07). We
-lead on multi-host, snapshots, networks, clone, guest lifecycle commands, and
-a richer instance schema; the entries below are the areas where the reference
-is ahead, plus deferred platform, process, and multi-host follow-up work.
-
-### Service parity — behavioral
-
-- **In-place edits for `mounts`, `port_forwards`, `additional_disks`** — the
-  reference edits these via `limactl edit --set` with merge semantics and an
-  acceptance test proving edit ≡ fresh create. Here they are
-  `RequiresReplace`: any change destroys and recreates the VM. The largest
-  service gap; needs merge machinery, drift handling, and equivalence tests.
-- **Drift reconciliation for declared lists** — the reference's Read
-  reconciles externally-changed mounts/port-forwards back into state, turning
-  drift into an ordinary plan diff. Typed attributes are not reconciled here.
-- **Partial create recovery** — keep the instance in state when a post-create
-  step (start, protect, autostart) fails, so destroy can clean it up (the
-  reference writes best-effort state and explains the leftover in the error).
-  Today a failed post-create step errors out and leaves the VM orphaned
-  outside state.
-- **`RestartAfterEditError`** — dedicated error when config was applied but
-  restart failed, with state preserved truthful (`running=false`) and an
-  informative message. (Exists in the reference-provider example.)
-- **Degraded-start tolerance** — `limactl start` can exit non-zero
-  (`fatal: degraded`) while the VM is actually running; the reference
-  re-inspects and accepts a running instance with a warning. Here it fails
-  the apply.
-- **Instance rename** — `limactl rename` for in-place update
-  (`IsNameChanged()` plan modifier); the library wrapper (`RenameInstance`)
-  already exists, unwired. Note: the reference does **not** have rename
-  (they destroy+create) — this is a standalone feature, not a port.
-  (Corrects an earlier entry that misattributed it.)
-
-### Service parity — developer experience
-
-- **Plan-time validators** — name shape (regex, 63-char limit), size
-  parsing, YAML parsing, port ranges, and `KnownValue` warnings for
-  forward-compatible values (vm_type, arch, provisioning mode). The
-  reference catches these at `terraform validate` without running Lima; here
-  validation is procedural and mostly apply-time.
-- **Disk grow-only** — `DiskGrowOnly` plan modifier blocking shrink at plan
-  time (the reference enforces at three layers: modifier, service, Lima).
-  Here shrink is refused CLI-side only.
-- **Cross-attribute validation suite** — duplicate mount locations, duplicate
-  port forwards, plain-mode warnings, socket-path budget vs `LIMA_HOME`.
-  Some mutual-exclusion checks (template vs images, clone sources) are
-  already enforced.
-- **`actual_format`** — distinguish requested from actual disk format
-  (vz converts qcow2→raw; reading the stored format back would fight the
-  config forever).
-- **Richer import** — record observed state on import so plans are clean
-  afterwards (the reference records start/protect/vm_type/arch/cpus/memory/
-  disk and emits a schema-pinned import warning). Here import sets
-  id/host/name only; imported instances are largely inert.
-- **Singular data sources** — `lima_instance` and `lima_disk` (lookup by
-  name); here only list data sources exist.
-- **Normalized status vocabulary** — `status` (running/stopped/creating/
-  broken/unknown) plus `raw_status`; the broken state should abort polling
-  waits with an error.
-- **`config_hash` as a computed attribute** — the hash is computed internally
-  but not exposed; exposing it makes config drift visible.
-- **Dedicated error hints** — disk-in-use errors naming the holding instance,
-  already-exists errors suggesting import, per-operation troubleshooting
-  hints.
-- **Per-resource `timeouts`** — granular create/update/delete/read timeouts
-  plus a provider-level default override; here timeouts are global only.
-- **`name_prefix`** — provider-level prefix on instance names (validated;
-  not applied to disks), stripped on import.
-- **Environment-variable configuration** — env fallbacks for provider
-  attributes, prefix TBD (`TF_LIMA_*` vs `LIMA_PROVIDER_*`). The reference
-  uses `LIMA_PROVIDER_BINARY`, `LIMA_PROVIDER_NAME_PREFIX`,
-  `LIMA_PROVIDER_DEFAULT_TIMEOUT` plus Lima's own `LIMA_HOME`, with
-  plan-time validation of env-sourced values. We have none.
-- **`LIMA_HOME` env fallback** — when `lima_home` is unset, honor Lima's own
-  `LIMA_HOME` env var instead of forcing `~/.lima`; today the provider
-  overrides a user-configured `LIMA_HOME`. Small fix, surprising behavior.
-
-### CI and platform
-
-- **Examples validation in CI** — `fmt -check` + `tofu validate` /
-  `terraform validate` for every example dir; today this is manual.
-- **Compatibility matrix** — validate against Terraform and OpenTofu version
-  ranges in CI.
-- **Security workflow** — govulncheck, CodeQL, dependency review.
-- **Docs-accuracy tests** — beyond drift detection: every attribute
-  documented, mutability table matches plan modifiers, documented defaults
-  match constants.
-- **Linux host support** — the current target is macOS, but Lima runs on
-  Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
-  Linux acceptance paths, binary-safety checks, and docs before claiming
-  support. (Supersedes the README claim that "Lima itself only runs on
-  macOS".)
-
-### Multi-host follow-ups
-
-- **Real remote E2E** — deferred until a real second host exists; today
-  coverage is fake-ssh unit tests + local acceptance.
-- **Docker sshd transport-integration test** — designed, skipped: no Docker
-  on the dev host; the CI ubuntu runner has Docker.
-- **Dedicated `ErrSSHTransport` diagnostics** — the sentinel exists and is
-  tested, but nothing consumes it yet; remote-connectivity failures could
-  render with a dedicated summary.
-
-### Standing deferrals
-
-- **Terraform Registry publication** — deferred by operator. All automation
-  is in place (`terraform-plugin-docs`, `make docs`/`docs-check`,
-  `terraform-registry-manifest.json`, generated `docs/`, examples); only the
-  human steps remain — create the `motim/lima` provider on a registry
-  (registry.opentofu.org and registry.terraform.io both return 404) and push
-  a release tag.
-- **Kubernetes / Docker convenience resources** — better served by existing
-  providers pointed at a Lima instance.
-- **Cluster orchestration** — out of scope for a provider whose job is one
-  VM at a time.
-- **Curated template marketplace (catalog as a product)** —
-  provider-maintained name→source mapping with version pinning (e.g.
-  `data "lima_template"` resolving a logical name + version to a pinned
-  source). Deferred: the curation/product complexity is not embraced now;
-  discovery and pinning guidance (Next #1) cover the user value.
 
 ## Explicitly never
 
