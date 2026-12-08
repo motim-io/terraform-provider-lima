@@ -3,12 +3,12 @@
 page_title: "lima_snapshot Resource - lima"
 subcategory: ""
 description: |-
-  Manages a Lima instance snapshot. Snapshots are created with limactl snapshot create and removed with limactl snapshot delete. The VM backend must support snapshots: QEMU guests with a qcow2 disk work, while Virtualization.framework (vz) guests do not and the provider warns at plan time. Restoring a snapshot (limactl snapshot apply) is an operational action and is not modeled. Import with an ID of <instance>/<tag>.
+  Manages a Lima instance snapshot. Snapshots are created with limactl snapshot create and removed with limactl snapshot delete. The VM backend must support snapshots: QEMU guests with a qcow2 disk work, while Virtualization.framework (vz) guests do not and the provider warns at plan time. Restoring a snapshot (limactl snapshot apply) is an operational action and is not modeled. Import with an ID of <host>/<instance>/<tag>.
 ---
 
 # lima_snapshot (Resource)
 
-Manages a Lima instance snapshot. Snapshots are created with `limactl snapshot create` and removed with `limactl snapshot delete`. The VM backend must support snapshots: QEMU guests with a qcow2 disk work, while Virtualization.framework (`vz`) guests do not and the provider warns at plan time. Restoring a snapshot (`limactl snapshot apply`) is an operational action and is not modeled. Import with an ID of `<instance>/<tag>`.
+Manages a Lima instance snapshot. Snapshots are created with `limactl snapshot create` and removed with `limactl snapshot delete`. The VM backend must support snapshots: QEMU guests with a qcow2 disk work, while Virtualization.framework (`vz`) guests do not and the provider warns at plan time. Restoring a snapshot (`limactl snapshot apply`) is an operational action and is not modeled. Import with an ID of `<host>/<instance>/<tag>`.
 
 
 
@@ -19,6 +19,10 @@ Manages a Lima instance snapshot. Snapshots are created with `limactl snapshot c
 
 - `instance` (String) Name of the instance to snapshot.
 - `tag` (String) Snapshot tag, passed to `limactl snapshot create --tag`. Should be unique within the instance.
+
+### Optional
+
+- `host` (String) Host where the resource lives. Defaults to the implicit local host.
 
 ### Read-Only
 

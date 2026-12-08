@@ -80,6 +80,43 @@ resource "lima_network" "custom" {
 }
 ```
 
+## Remote hosts
+
+Every resource and data source accepts a `host` attribute; it defaults to the
+implicit `local` host. Declare remote hosts in the provider's `hosts` map and
+reference them by name:
+
+```hcl
+provider "lima" {
+  hosts = {
+    ci = {
+      host = "ci.example.com"
+      user = "deploy"
+    }
+  }
+}
+```
+
+The `lima_hosts` data source reports the configured names — drive `for_each`
+fleets without hardcoded names:
+
+```hcl
+data "lima_hosts" "all" {}
+
+resource "lima_instance" "ci_runner" {
+  for_each = toset(data.lima_hosts.all.remote_names)
+
+  host     = each.key
+  name     = "ci-runner"
+  template = "template:ubuntu"
+}
+```
+
+Security delegates entirely to your SSH configuration: the provider runs
+`ssh -o BatchMode=yes` (never prompts) and relies on `~/.ssh/config`, keys,
+and agent. Changing a resource's `host` replaces it. See
+[`examples/multi-host`](examples/multi-host) for a complete example.
+
 ## Resources
 
 | Resource | Description |
@@ -97,6 +134,7 @@ resource "lima_network" "custom" {
 | `lima_instances` | List all Lima instances on the host |
 | `lima_disks` | List all Lima disks on the host |
 | `lima_networks` | List all Lima networks on the host |
+| `lima_hosts` | List the hosts configured in the provider (local + remotes), for `for_each` |
 
 ## Provider Configuration
 
@@ -104,6 +142,8 @@ resource "lima_network" "custom" {
 |-----------|------|-------------|---------|
 | `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
 | `lima_home` | `string` | Lima home directory | `~/.lima` |
+| `ssh_path` | `string` | Path to the `ssh` binary used for remote hosts | `ssh` on `PATH` |
+| `hosts` | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only) |
 | `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
 | `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
 

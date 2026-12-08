@@ -37,6 +37,7 @@ Manages a Lima VM instance.
 - `env` (Map of String) Environment variables exported to the guest.
 - `firmware` (Attributes) UEFI firmware configuration. (see [below for nested schema](#nestedatt--firmware))
 - `guest_install_prefix` (String) Prefix for guest-side installs.
+- `host` (String) Host where the resource lives. Defaults to the implicit local host.
 - `host_resolver` (Attributes) Host resolver configuration. (see [below for nested schema](#nestedatt--host_resolver))
 - `images` (Attributes List) Disk images for the instance. Mutually exclusive with `template`. (see [below for nested schema](#nestedatt--images))
 - `lifecycle_command` (Attributes) Commands to run inside the guest VM after create or update. (see [below for nested schema](#nestedatt--lifecycle_command))

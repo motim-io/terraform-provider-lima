@@ -18,7 +18,8 @@ description: |-
 # Lima Provider
 
 Manages [Lima](https://lima-vm.io) virtual machines, disks, networks, and
-snapshots declaratively on macOS hosts.
+snapshots declaratively on macOS hosts — the local machine plus any number of
+remote hosts reached over SSH.
 
 Lima runs lightweight Linux virtual machines on macOS using
 [Virtualization.framework](https://developer.apple.com/documentation/virtualization)
@@ -55,12 +56,46 @@ resource "lima_instance" "ubuntu" {
 }
 ```
 
+## Remote hosts
+
+Every resource and data source accepts a `host` attribute; it defaults to the
+implicit `local` host. Declare remote hosts in the provider's `hosts` map and
+reference them by name:
+
+```terraform
+provider "lima" {
+  hosts = {
+    ci = {
+      host = "ci.example.com"
+      user = "deploy"
+    }
+  }
+}
+
+data "lima_hosts" "all" {}
+
+resource "lima_instance" "ci_runner" {
+  for_each = toset(data.lima_hosts.all.remote_names)
+
+  host     = each.key
+  name     = "ci-runner"
+  template = "template:ubuntu"
+}
+```
+
+SSH connections delegate entirely to your SSH configuration (the provider
+passes `-o BatchMode=yes` and never prompts). See
+[`examples/multi-host`](https://github.com/motim/terraform-provider-lima/tree/main/examples/multi-host)
+for a complete example.
+
 ## Provider Configuration
 
 | Attribute | Type | Description | Default |
 |-----------|------|-------------|---------|
 | `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
 | `lima_home` | `string` | Lima home directory | `~/.lima` |
+| `ssh_path` | `string` | Path to the `ssh` binary used for remote hosts | `ssh` on `PATH` |
+| `hosts` | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only) |
 | `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
 | `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
 

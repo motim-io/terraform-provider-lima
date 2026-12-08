@@ -22,6 +22,7 @@ Manages a Lima network.
 ### Optional
 
 - `gateway` (String) Gateway, e.g. `192.168.42.1/24`.
+- `host` (String) Host where the resource lives. Defaults to the implicit local host.
 - `interface` (String) Interface for bridged mode.
 - `mode` (String) Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.
 

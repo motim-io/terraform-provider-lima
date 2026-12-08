@@ -23,6 +23,7 @@ Manages a Lima disk.
 ### Optional
 
 - `format` (String) Disk format (`qcow2` or `raw`). Defaults to `qcow2`.
+- `host` (String) Host where the resource lives. Defaults to the implicit local host.
 
 ### Read-Only
 

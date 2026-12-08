@@ -63,7 +63,8 @@ func (p *Provider) Metadata(_ context.Context, _ provider.MetadataRequest, resp 
 // Schema defines the optional provider configuration attributes.
 func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages Lima VMs, disks, and networks on the local host.",
+		MarkdownDescription: "Manages Lima VMs, disks, and networks on one or more hosts — " +
+			"the local machine plus any number of remote hosts reached over SSH.",
 		Attributes: map[string]schema.Attribute{
 			attrLimactlPath: schema.StringAttribute{
 				Optional:    true,
