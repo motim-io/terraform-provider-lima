@@ -5,10 +5,22 @@ so the boundary is a decision rather than an omission.
 
 ## Next
 
-### 1. Template marketplace / catalog integration
+### 1. Template discovery and pinning
 
-Automatic template discovery and version pinning would reduce the friction
-of finding and selecting Lima templates.
+Reduce the friction of finding and selecting Lima templates, in two stages:
+
+1. **Rich discovery** — a `lima_templates` data source with template
+   metadata (built on `limactl info`, which `lima_host` already reads for
+   name + location), so users can explore available templates — including
+   remote hosts via the multi-host design — without leaving Terraform.
+2. **Pinning guidance and validation** — plan-time validation that the
+   chosen template exists, plus a warning when a reference is a moving
+   target (`template:ubuntu` resolves differently across Lima versions;
+   suggest a versioned name like `ubuntu-24.04` or a pinned URL).
+
+Deliberately out of scope: a curated "marketplace" catalog with
+provider-maintained name→source mapping and version pinning — see Standing
+deferrals below.
 
 ## Done
 
@@ -203,6 +215,11 @@ is ahead, plus deferred platform, process, and multi-host follow-up work.
   providers pointed at a Lima instance.
 - **Cluster orchestration** — out of scope for a provider whose job is one
   VM at a time.
+- **Curated template marketplace (catalog as a product)** —
+  provider-maintained name→source mapping with version pinning (e.g.
+  `data "lima_template"` resolving a logical name + version to a pinned
+  source). Deferred: the curation/product complexity is not embraced now;
+  discovery and pinning guidance (Next #1) cover the user value.
 
 ## Explicitly never
 
