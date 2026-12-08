@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -64,6 +65,27 @@ func TestInstanceSchema(t *testing.T) {
 	host := resp.Schema.Attributes[attrHost]
 	if !host.IsOptional() || !host.IsComputed() {
 		t.Errorf("host must be Optional+Computed: terraform rejects Default on non-Computed attributes")
+	}
+}
+
+func TestInstanceSchemaGrowOnlyModifier(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	var resp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	// See TestDiskSchemaGrowOnlyModifier: modifier behavior is unit-tested
+	// directly; this pins the attachment to the disk attribute.
+	attr, ok := resp.Schema.Attributes["disk"].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("disk attribute is %T, want schema.StringAttribute", resp.Schema.Attributes["disk"])
+	}
+
+	if len(attr.PlanModifiers) != 1 {
+		t.Fatalf("disk has %d plan modifiers, want 1 (grow-only)", len(attr.PlanModifiers))
 	}
 }
 

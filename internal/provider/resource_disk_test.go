@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -716,4 +717,26 @@ func TestDiskDeleteUnknownHost(t *testing.T) {
 	configureResource(t, res, newDiskClient(newFakeDiskService()))
 
 	assertDeleteUnknownHost(t, res, diskAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestDiskSchemaGrowOnlyModifier(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+
+	var resp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	// Schema plan modifiers run inside the providerserver's plan phase, so
+	// the modifier behavior itself is unit-tested directly (growonly_test.go);
+	// this test pins the attachment to the size attribute.
+	attr, ok := resp.Schema.Attributes[attrSize].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("size attribute is %T, want schema.StringAttribute", resp.Schema.Attributes[attrSize])
+	}
+
+	if len(attr.PlanModifiers) != 1 {
+		t.Fatalf("size has %d plan modifiers, want 1 (grow-only)", len(attr.PlanModifiers))
+	}
 }

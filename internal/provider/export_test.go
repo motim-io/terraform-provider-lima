@@ -40,3 +40,8 @@ var (
 	ErrInvalidResourceID     = errInvalidResourceID
 	ErrInvalidSnapshotImport = errInvalidSnapshotImport
 )
+
+// ── Types exported for testing ──────────────────────────────────────────────
+
+// GrowOnlySize exposes the grow-only size plan modifier for testing.
+type GrowOnlySize = growOnlySize

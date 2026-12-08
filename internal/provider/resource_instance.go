@@ -118,7 +118,10 @@ func instanceEditAttributes() map[string]schema.Attribute {
 			Description: "Memory size (e.g. `4GiB`, `8192MiB`).",
 		},
 		attrDisk: schema.StringAttribute{
-			Optional:    true,
+			Optional: true,
+			PlanModifiers: []planmodifier.String{
+				growOnlySize{},
+			},
 			Description: "Disk size (e.g. `50GiB`).",
 		},
 		attrVMType: schema.StringAttribute{

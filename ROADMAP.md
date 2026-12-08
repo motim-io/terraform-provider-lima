@@ -16,9 +16,6 @@ High/medium value, low effort — quick wins.
   (`fatal: degraded`) while the VM is actually running; re-inspect and accept
   a running instance with a warning instead of failing the apply. Low effort,
   medium value.
-- **Disk grow-only plan modifier** — a `DiskGrowOnly`-style modifier blocking
-  shrink at plan time (today shrink is refused CLI-side only, at apply). Low
-  effort, medium value.
 - **Dedicated `ErrSSHTransport` diagnostics** — the sentinel exists and is
   tested, but nothing consumes it yet; render remote-connectivity failures
   with a dedicated summary. Low effort, medium value.
@@ -134,6 +131,12 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Disk grow-only** — plan-time modifier on `lima_disk.size` and
+  `lima_instance.disk` blocking shrink (`Size Cannot Shrink` error naming
+  both sizes and the recreate remedy); growth and equality pass through,
+  unknown/null transitions and malformed sizes are skipped (apply-time
+  parsers report those). The CLI-side `ErrDiskShrink` refusal stays as
+  backstop.
 - **Environment-driven provider configuration** — provider attributes fall
   back to `TF_LIMA_LIMACTL_PATH`, `TF_LIMA_SSH_PATH`,
   `TF_LIMA_TIMEOUT_SECONDS`, `TF_LIMA_START_TIMEOUT_SECONDS`, and Lima's own

@@ -49,7 +49,10 @@ func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Description: hostAttrDescription,
 			},
 			attrSize: schema.StringAttribute{
-				Required:    true,
+				Required: true,
+				PlanModifiers: []planmodifier.String{
+					growOnlySize{},
+				},
 				Description: "Disk size, e.g. `20GiB` or `1024MiB`.",
 			},
 			attrFormat: schema.StringAttribute{
