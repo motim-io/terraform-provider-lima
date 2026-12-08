@@ -24,7 +24,10 @@ import (
 var errConfigureBoom = errors.New("boom")
 
 func emptyClient() *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
 }
 
 // configureRequestFor builds a provider.ConfigureRequest for the given

@@ -79,7 +79,7 @@ func (r *diskResource) Configure(_ context.Context, req resource.ConfigureReques
 		return
 	}
 
-	r.service = client.Disk
+	r.service = client.Local.Disk
 }
 
 // Create creates the disk via the lima library.

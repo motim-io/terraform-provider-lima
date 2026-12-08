@@ -71,7 +71,7 @@ func (d *networksDataSource) Configure(
 		return
 	}
 
-	d.service = client.Network
+	d.service = client.Local.Network
 }
 
 // Read reads the live network list.

@@ -91,10 +91,13 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 	})
 
 	return &limaProvider.Client{
-		Host:     svc,
-		Instance: svc,
-		Disk:     svc,
-		Network:  svc,
-		Snapshot: svc,
+		Local: limaProvider.HostServices{
+			Host:     svc,
+			Instance: svc,
+			Disk:     svc,
+			Network:  svc,
+			Snapshot: svc,
+		},
+		Remotes: map[string]limaProvider.HostServices{},
 	}, nil
 }

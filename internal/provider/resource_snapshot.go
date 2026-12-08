@@ -68,8 +68,8 @@ func (r *snapshotResource) Configure(
 		return
 	}
 
-	r.service = client.Snapshot
-	r.instances = client.Instance
+	r.service = client.Local.Snapshot
+	r.instances = client.Local.Instance
 }
 
 // Create saves a new snapshot of the instance and records its Lima ID.

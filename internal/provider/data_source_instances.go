@@ -93,7 +93,7 @@ func (d *instancesDataSource) Configure(
 		return
 	}
 
-	d.service = client.Instance
+	d.service = client.Local.Instance
 }
 
 // Read reads the live instance list.

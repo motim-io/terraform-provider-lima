@@ -693,24 +693,39 @@ func (f *fakeSnapshotService) FindSnapshotByTag(_ context.Context, instance, tag
 // ── Client ──────────────────────────────────────────────────────────────────
 
 func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil}
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
 }
 
 func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil}
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
 }
 
 func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil}
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
 }
 
 func newHostClient(svc *fakeHostService) *limaProvider.Client {
-	return &limaProvider.Client{Host: svc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: svc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
 }
 
 // newSnapshotClient builds a client for the snapshot resource. inst backs the
 // plan-time VM backend check and the read/delete instance-existence probes;
 // pass nil only for tests that never reach those paths.
 func newSnapshotClient(svc *fakeSnapshotService, inst *fakeInstanceService) *limaProvider.Client {
-	return &limaProvider.Client{Host: nil, Instance: inst, Disk: nil, Network: nil, Snapshot: svc}
+	return &limaProvider.Client{
+		Local:   limaProvider.HostServices{Host: nil, Instance: inst, Disk: nil, Network: nil, Snapshot: svc},
+		Remotes: map[string]limaProvider.HostServices{},
+	}
 }

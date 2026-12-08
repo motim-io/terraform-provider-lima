@@ -94,7 +94,7 @@ func (d *hostDataSource) Configure(
 		return
 	}
 
-	d.service = client.Host
+	d.service = client.Local.Host
 }
 
 // Read reads host capabilities from limactl info.

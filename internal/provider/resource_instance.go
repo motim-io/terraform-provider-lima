@@ -686,7 +686,7 @@ func (r *instanceResource) Configure(
 		return
 	}
 
-	r.service = client.Instance
+	r.service = client.Local.Instance
 }
 
 // Create creates the instance via the lima library.

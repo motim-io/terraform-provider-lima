@@ -69,7 +69,7 @@ func (r *networkResource) Configure(
 		return
 	}
 
-	r.service = client.Network
+	r.service = client.Local.Network
 }
 
 // Create creates the network via the lima library.

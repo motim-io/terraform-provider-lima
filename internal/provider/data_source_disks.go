@@ -79,7 +79,7 @@ func (d *disksDataSource) Configure(
 		return
 	}
 
-	d.service = client.Disk
+	d.service = client.Local.Disk
 }
 
 // Read reads the live disk list.

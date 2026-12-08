@@ -1,15 +1,19 @@
 package provider
 
 import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
-// Client aggregates the domain services used by the provider resources and
-// data sources. Each resource takes only the narrow domain interface it
-// needs; Client just packages them for injection into the provider.
-type Client struct {
+// HostServices aggregates the domain services for one host. The concrete
+// lima.Service satisfies all five interfaces; one Service per host means
+// per-host KeyedLocks by construction.
+type HostServices struct {
 	Host     domain.HostService
 	Instance domain.InstanceService
 	Disk     domain.DiskService
@@ -39,7 +43,44 @@ type FactoryInput struct {
 	Hosts        []HostConfig
 }
 
-// ServiceFactory builds a Client from the given configuration values.
-// Empty strings fall back to the concrete implementation's defaults
-// (limactl binary lookup on PATH, ~/.lima).
+// ServiceFactory builds the per-host client registry from the provider
+// configuration. Empty strings fall back to the concrete implementation's
+// defaults (limactl binary lookup on PATH, ~/.lima).
 type ServiceFactory func(input FactoryInput) (*Client, error)
+
+// Client resolves per-host domain services. The implicit local host is always
+// available; remotes are the hosts declared in the provider configuration.
+type Client struct {
+	Local   HostServices
+	Remotes map[string]HostServices
+}
+
+// ForHost returns the services for the named host. Empty names and "local"
+// resolve to the local host; unknown names fail with ErrUnknownHost listing
+// the configured names.
+func (c *Client) ForHost(name string) (HostServices, error) {
+	if name == "" || name == localHostName {
+		return c.Local, nil
+	}
+
+	services, ok := c.Remotes[name]
+	if !ok {
+		return HostServices{}, fmt.Errorf("%w: %q: configured hosts: %s",
+			ErrUnknownHost, name, strings.Join(c.AllNames(), ", "))
+	}
+
+	return services, nil
+}
+
+// AllNames returns every host name: "local" first, then remotes sorted.
+func (c *Client) AllNames() []string {
+	names := make([]string, 0, len(c.Remotes)+1)
+	names = append(names, localHostName)
+
+	return append(names, c.RemoteNames()...)
+}
+
+// RemoteNames returns the declared remote host names, sorted.
+func (c *Client) RemoteNames() []string {
+	return slices.Sorted(maps.Keys(c.Remotes))
+}
