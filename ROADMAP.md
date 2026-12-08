@@ -12,10 +12,6 @@ High/medium value, low effort — quick wins.
 - **Examples validation in CI** — `fmt -check` + `tofu validate` /
   `terraform validate` for every example dir on push; today this is manual.
   Low effort, medium-high value.
-- **Degraded-start tolerance** — `limactl start` can exit non-zero
-  (`fatal: degraded`) while the VM is actually running; re-inspect and accept
-  a running instance with a warning instead of failing the apply. Low effort,
-  medium value.
 - **Dedicated `ErrSSHTransport` diagnostics** — the sentinel exists and is
   tested, but nothing consumes it yet; render remote-connectivity failures
   with a dedicated summary. Low effort, medium value.
@@ -131,6 +127,11 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Degraded-start tolerance** — when `limactl start` exits non-zero while
+  the instance is actually running (`fatal: degraded` and friends), the apply
+  continues with an "Instance Started in Degraded State" warning instead of
+  failing. Covers all three start paths (create, power-state update,
+  post-edit restore); a failed re-inspection keeps the original error.
 - **Disk grow-only** — plan-time modifier on `lima_disk.size` and
   `lima_instance.disk` blocking shrink (`Size Cannot Shrink` error naming
   both sizes and the recreate remedy); growth and equality pass through,

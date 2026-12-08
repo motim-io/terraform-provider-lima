@@ -98,6 +98,12 @@ type fakeInstanceService struct {
 	calls               []string
 	createCfg           *domain.InstanceConfig
 	editCfg             *domain.InstanceConfig
+	// createStatus overrides the status of instances registered by
+	// CreateInstance (empty keeps the default Running status).
+	createStatus string
+	// startDegraded simulates a degraded start: StartInstance returns
+	// startErr but the instance ends up Running.
+	startDegraded bool
 }
 
 func newFakeInstanceService() *fakeInstanceService {
@@ -118,6 +124,8 @@ func newFakeInstanceService() *fakeInstanceService {
 		calls:               nil,
 		createCfg:           nil,
 		editCfg:             nil,
+		createStatus:        "",
+		startDegraded:       false,
 	}
 }
 
@@ -133,6 +141,11 @@ func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg
 	inst := baseInstance()
 	inst.Name = name
 	inst.Dir = "/tmp/lima/data/" + name
+
+	if f.createStatus != "" {
+		inst.Status = f.createStatus
+	}
+
 	f.instances[name] = inst
 
 	return nil
@@ -232,6 +245,13 @@ func (f *fakeInstanceService) StartInstance(_ context.Context, name string) erro
 	f.record("StartInstance")
 
 	if f.startErr != nil {
+		if f.startDegraded {
+			if inst, ok := f.instances[name]; ok {
+				inst.Status = instanceStatus
+				f.instances[name] = inst
+			}
+		}
+
 		return f.startErr
 	}
 

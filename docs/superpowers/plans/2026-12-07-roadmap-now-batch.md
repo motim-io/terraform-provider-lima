@@ -42,6 +42,11 @@ Tasks are independent; the order is smallest-risk-first.
 
 ## Task 1 — Environment-driven provider configuration
 
+> **Done** — commit `81d7aab`. Deviation: `clearProviderEnv` helper replaced
+> by direct `t.Setenv` calls (the `paralleltest` linter cannot see through
+> helpers); `Configure` delegates to `resolveTimeout`/`resolveProviderStrings`
+> helpers (funlen); hosts validation runs before env resolution.
+
 Provider attributes win; env vars are fallbacks; then library defaults.
 Env names (operator-approved): `TF_LIMA_LIMACTL_PATH`, `TF_LIMA_SSH_PATH`,
 `TF_LIMA_TIMEOUT_SECONDS`, `TF_LIMA_START_TIMEOUT_SECONDS`, plus Lima's own
@@ -184,6 +189,13 @@ remote resolution — design constraint).
 
 ## Task 2 — Disk grow-only plan modifier
 
+> **Done** — commit `cdf607a`. Deviation: the planned `res.Plan()`
+> integration test is impossible — terraform-plugin-framework v1.19.0 has no
+> `resource.Plan` (schema plan modifiers run inside the providerserver). The
+> direct `PlanModifyString` unit tests plus schema-attachment tests
+> (`TestDiskSchemaGrowOnlyModifier`, `TestInstanceSchemaGrowOnlyModifier`)
+> replace it.
+
 Block shrinking at plan time on both size attributes: `lima_disk.size`
 (`attrSize`, StringAttribute, Required) and `lima_instance.disk`
 (`attrDisk`, StringAttribute, Optional). The CLI-side refusal
@@ -293,6 +305,15 @@ Block shrinking at plan time on both size attributes: `lima_disk.size`
 ---
 
 ## Task 3 — Degraded-start tolerance
+
+> **Done** — deviating from the sketch below: the fake needed a
+> `startDegraded` knob (StartInstance returns the error but marks the
+> instance Running), because the fake `StopInstance` flips status to Stopped
+> and the post-edit path (stop → edit → restore) cannot otherwise express
+> "start failed but VM is running". Three existing error tests updated to
+> register/keep a stopped instance (`createStatus` knob for create, inline
+> stopped instance for update paths). Warning helper `addDegradedStartWarning`
+> is shared by all three call sites.
 
 `limactl start` can exit non-zero while the VM is actually running. When a
 start call fails, re-inspect the instance; if its status is `Running`

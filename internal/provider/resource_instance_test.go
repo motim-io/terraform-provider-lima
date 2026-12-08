@@ -4,8 +4,10 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 
@@ -472,6 +474,9 @@ func TestInstanceCreateRunningError(t *testing.T) {
 
 	svc := newFakeInstanceService()
 	svc.startErr = errFakeOp
+	// A stopped instance after the failed start keeps the error path: the
+	// degraded-start tolerance only applies when the VM is actually running.
+	svc.createStatus = instanceStatusStopped
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
@@ -482,6 +487,63 @@ func TestInstanceCreateRunningError(t *testing.T) {
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected an error diagnostic when StartInstance fails, got none")
+	}
+}
+
+func TestInstanceCreateRunningDegradedStart(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	svc.startDegraded = true
+	// CreateInstance registers the instance as Running: limactl failed but
+	// the VM is up, so the apply tolerates it with a warning.
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("Create() expected no error for a degraded start, got %v", resp.Diagnostics)
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityWarning &&
+			strings.Contains(d.Summary(), "Degraded") &&
+			strings.Contains(d.Detail(), instanceName)
+	}) {
+		t.Errorf("diagnostics = %v, want a degraded-start warning naming %q",
+			resp.Diagnostics, instanceName)
+	}
+
+	if resp.State.Raw.IsNull() {
+		t.Error("Create() should still set state after a degraded start")
+	}
+}
+
+func TestInstanceCreateRunningStartErrorListFails(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	svc.listErr = errFakeOp
+	svc.createStatus = instanceStatusStopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrRunning: true})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	// The re-inspection failure must not mask the start failure.
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected an error when start fails and re-inspection fails, got none")
 	}
 }
 
@@ -1041,7 +1103,11 @@ func TestInstanceUpdateRunningError(t *testing.T) {
 
 	svc := newFakeInstanceService()
 	svc.startErr = errFakeOp
-	svc.instances[instanceName] = baseInstance()
+	// Stopped after the failed start: the degraded-start tolerance must not
+	// swallow the error (see TestInstanceUpdateRunningDegradedStart).
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
@@ -1053,6 +1119,68 @@ func TestInstanceUpdateRunningError(t *testing.T) {
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Update() expected a running error diagnostic, got none")
+	}
+}
+
+func TestInstanceUpdateRunningDegradedStart(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	svc.startDegraded = true
+	// The instance is Running despite the failed start: tolerate with a
+	// warning instead of failing the update.
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("Update() expected no error for a degraded start, got %v", resp.Diagnostics)
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityWarning &&
+			strings.Contains(d.Summary(), "Degraded")
+	}) {
+		t.Errorf("diagnostics = %v, want a degraded-start warning", resp.Diagnostics)
+	}
+}
+
+func TestInstanceUpdateEditRestoreDegradedStart(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	svc.startDegraded = true
+	// The instance is Running despite the failed post-edit restore start
+	// (stopForEdit stopped it first; the degraded start brought it back up).
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("Update() expected no error for a degraded post-edit start, got %v", resp.Diagnostics)
+	}
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityWarning &&
+			strings.Contains(d.Summary(), "Degraded")
+	}) {
+		t.Errorf("diagnostics = %v, want a degraded-start warning", resp.Diagnostics)
 	}
 }
 
@@ -1233,7 +1361,11 @@ func TestInstanceUpdateEditRestoreError(t *testing.T) {
 
 	svc := newFakeInstanceService()
 	svc.startErr = errFakeOp
-	svc.instances[instanceName] = baseInstance()
+	// Stopped after the failed start: the degraded-start tolerance must not
+	// swallow the error.
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -746,11 +747,15 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	err = r.startIfRunning(ctx, svc, name, model.Running)
+	degraded, err := r.startIfRunning(ctx, svc, name, model.Running)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Start Instance", err.Error())
 
 		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
 	}
 
 	r.execLifecycleOnCreate(ctx, svc, name, model.LifecycleCommand, resp)
@@ -906,9 +911,15 @@ func (r *instanceResource) applyUpdateChanges(
 		return
 	}
 
-	err = r.applyRunning(ctx, svc, name, plan.Running, state.Running)
+	degraded, err := r.applyRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
 	}
 }
 
@@ -1008,11 +1019,15 @@ func (r *instanceResource) applyEdit(
 		return
 	}
 
-	err = r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
+	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Update Instance Power State", err.Error())
 
 		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
 	}
 
 	r.execLifecycleOnUpdate(ctx, svc, name, plan.LifecycleCommand, resp)
@@ -1085,47 +1100,70 @@ func (r *instanceResource) applyAutostart(
 	return nil
 }
 
+// startInstanceWithTolerance starts the VM and tolerates a degraded start:
+// limactl start can exit non-zero while the instance is actually running
+// (e.g. a slow guest agent). In that case degraded is true and the caller
+// warns instead of failing; a failed re-inspection keeps the original error.
+func startInstanceWithTolerance(
+	ctx context.Context, svc domain.InstanceService, name string,
+) (bool, error) {
+	err := svc.StartInstance(ctx, name)
+	if err == nil {
+		return false, nil
+	}
+
+	inst, listErr := svc.ListInstance(ctx, name)
+	if listErr == nil && strings.EqualFold(inst.Status, statusRunning) {
+		return true, nil
+	}
+
+	return false, fmt.Errorf("start instance: %w", err)
+}
+
+// addDegradedStartWarning records the degraded-start warning: limactl
+// reported a degraded start, but the instance is running.
+func addDegradedStartWarning(diags *diag.Diagnostics, name string) {
+	diags.AddWarning(
+		"Instance Started in Degraded State",
+		fmt.Sprintf("limactl reported a degraded start for instance %q, but the instance is "+
+			"running. Guest provisioning and lifecycle commands may behave unexpectedly; "+
+			"investigate with 'limactl show %s'", name, name),
+	)
+}
+
 // startIfRunning starts the VM when the desired running state is known and
 // true. Used on create (so lifecycle on_create runs against a booted guest)
-// and after in-place edits (to restore power state). Unset or false is a no-op.
+// and after in-place edits (to restore power state). Unset or false is a
+// no-op. Returns degraded when the start failed but the VM is running.
 func (r *instanceResource) startIfRunning(
 	ctx context.Context, svc domain.InstanceService, name string, running types.Bool,
-) error {
+) (bool, error) {
 	if !knownBool(running) || !running.ValueBool() {
-		return nil
+		return false, nil
 	}
 
-	err := svc.StartInstance(ctx, name)
-	if err != nil {
-		return fmt.Errorf("start instance: %w", err)
-	}
-
-	return nil
+	return startInstanceWithTolerance(ctx, svc, name)
 }
 
 // applyRunning applies the running state change when the plan differs.
+// Returns degraded when a start failed but the VM is running.
 func (r *instanceResource) applyRunning(
 	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
-) error {
+) (bool, error) {
 	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
-		return nil
+		return false, nil
 	}
 
 	if plan.ValueBool() {
-		err := svc.StartInstance(ctx, name)
-		if err != nil {
-			return fmt.Errorf("start instance: %w", err)
-		}
-
-		return nil
+		return startInstanceWithTolerance(ctx, svc, name)
 	}
 
 	err := svc.StopInstance(ctx, name)
 	if err != nil {
-		return fmt.Errorf("stop instance: %w", err)
+		return false, fmt.Errorf("stop instance: %w", err)
 	}
 
-	return nil
+	return false, nil
 }
 
 // stopForEdit stops the VM when it is running. limactl edit refuses running
@@ -1152,15 +1190,20 @@ func (r *instanceResource) stopForEdit(ctx context.Context, svc domain.InstanceS
 // restoreRunning starts the VM after an in-place edit when the desired power
 // state is true. The plan value wins; when it is not known, the previous state
 // value is used, so an edit does not silently leave a running VM stopped.
+// Returns degraded when the start failed but the VM is running.
 func (r *instanceResource) restoreRunning(
 	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
-) error {
+) (bool, error) {
 	desired := plan
 	if !knownBool(desired) {
 		desired = state
 	}
 
-	return r.startIfRunning(ctx, svc, name, desired)
+	if !knownBool(desired) || !desired.ValueBool() {
+		return false, nil
+	}
+
+	return startInstanceWithTolerance(ctx, svc, name)
 }
 
 // instanceEditChanged reports whether any in-place edit attribute changed.
