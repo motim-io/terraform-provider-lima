@@ -28,5 +28,5 @@ Manages a Lima network.
 
 ### Read-Only
 
-- `id` (String) Lima network name. This is the resource identifier.
+- `id` (String) Host-qualified network identifier <host>/<name>. This is the resource identifier.
 - `netmask` (String) Network netmask.

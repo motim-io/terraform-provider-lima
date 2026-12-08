@@ -117,6 +117,11 @@ Security delegates entirely to your SSH configuration: the provider runs
 and agent. Changing a resource's `host` replaces it. See
 [`examples/multi-host`](examples/multi-host) for a complete example.
 
+Removing a host from the `hosts` map does not destroy its resources: plan and
+apply fail with an actionable error until you re-add the host or remove the
+resources from state (`terraform state rm <address>`). Remote VMs are never
+touched automatically.
+
 ## Resources
 
 | Resource | Description |

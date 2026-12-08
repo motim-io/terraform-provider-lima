@@ -51,7 +51,7 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrID: schema.StringAttribute{
 			Computed:    true,
-			Description: "Lima instance name. This is the resource identifier.",
+			Description: "Host-qualified instance identifier <host>/<name>. This is the resource identifier.",
 		},
 		attrName: schema.StringAttribute{
 			Required:      true,

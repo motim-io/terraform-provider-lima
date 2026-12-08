@@ -88,6 +88,11 @@ passes `-o BatchMode=yes` and never prompts). See
 [`examples/multi-host`](https://github.com/motim/terraform-provider-lima/tree/main/examples/multi-host)
 for a complete example.
 
+Removing a host from the `hosts` map does not destroy its resources: plan and
+apply fail with an actionable error until you re-add the host or remove the
+resources from state (`terraform state rm <address>`). Remote VMs are never
+touched automatically.
+
 ## Provider Configuration
 
 | Attribute | Type | Description | Default |

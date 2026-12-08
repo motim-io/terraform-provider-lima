@@ -27,4 +27,4 @@ Manages a Lima instance snapshot. Snapshots are created with `limactl snapshot c
 ### Read-Only
 
 - `created_at` (String) Snapshot creation time (RFC3339), when reported by the VM backend.
-- `id` (String) Snapshot identifier assigned by Lima. This is the resource identifier.
+- `id` (String) Host-qualified snapshot identifier <host>/<snapshot-id>. This is the resource identifier.

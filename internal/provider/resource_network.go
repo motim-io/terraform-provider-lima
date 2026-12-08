@@ -30,7 +30,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 		Attributes: map[string]schema.Attribute{
 			attrID: schema.StringAttribute{
 				Computed:    true,
-				Description: "Lima network name. This is the resource identifier.",
+				Description: "Host-qualified network identifier <host>/<name>. This is the resource identifier.",
 			},
 			attrName: schema.StringAttribute{
 				Required:      true,

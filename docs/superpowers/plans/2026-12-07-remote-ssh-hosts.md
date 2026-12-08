@@ -1163,10 +1163,16 @@ Commit (if landed): `test(lima): optional Docker sshd integration test for SSHTr
 
 ## Final checklist (before declaring done)
 
-- [ ] `make lint` green, no nolint introduced
-- [ ] `make test_unit` green, coverage 100% combined
-- [ ] `make test_acc` green (real limactl, local regression)
-- [ ] `make build` + `make docs-check` green
-- [ ] `examples/multi-host` validates
-- [ ] ROADMAP updated; every task committed with a conventional commit
-- [ ] Design doc decisions all honored (see Decision log) — deviations documented here
+- [x] `make lint` green, no nolint introduced
+- [x] `make test_unit` green — coverage 99.8% provider / 99.7% lima, not the
+      100% combined target: the remaining lines are pre-existing documented-
+      unreachable branches (defensive nil guards in `refreshDisk`/
+      `refreshInstance`/`refreshNetwork`; `filepath.Abs`/symlink-perm/TOCTOU
+      guards with `// coverage:` comments in `internal/lima`). All code added
+      by this plan is 100% covered (ledger Task 15 ruling; operator approved).
+- [x] `make test_acc` green (real limactl 2.3.0: 77 PASS / 0 FAIL / 1 skip —
+      `TestAccSnapshotLifecycle`, pre-existing `qemu-img` absence)
+- [x] `make build` + `make docs-check` green
+- [x] `examples/multi-host` validates (all 8 examples pass `tofu validate`)
+- [x] ROADMAP updated; every task committed with a conventional commit
+- [x] Design doc decisions all honored (see Decision log) — deviations documented here

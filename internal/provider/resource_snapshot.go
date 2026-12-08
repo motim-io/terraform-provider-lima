@@ -38,7 +38,7 @@ func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 		Attributes: map[string]schema.Attribute{
 			attrID: schema.StringAttribute{
 				Computed:    true,
-				Description: "Snapshot identifier assigned by Lima. This is the resource identifier.",
+				Description: "Host-qualified snapshot identifier <host>/<snapshot-id>. This is the resource identifier.",
 			},
 			attrInstance: schema.StringAttribute{
 				Required:      true,

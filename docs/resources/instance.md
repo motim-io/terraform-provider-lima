@@ -75,7 +75,7 @@ Manages a Lima VM instance.
 
 - `dir` (String) Lima instance directory.
 - `hostname` (String) Instance hostname.
-- `id` (String) Lima instance name. This is the resource identifier.
+- `id` (String) Host-qualified instance identifier <host>/<name>. This is the resource identifier.
 - `ssh_address` (String) SSH address for the instance.
 - `ssh_config_file` (String) SSH config file for the instance.
 - `ssh_local_port` (Number) Local port for the SSH connection.

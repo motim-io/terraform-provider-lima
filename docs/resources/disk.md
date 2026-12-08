@@ -29,7 +29,7 @@ Manages a Lima disk.
 
 - `dir` (String) Lima disk directory.
 - `fs_type` (String) Filesystem type of the disk, if any.
-- `id` (String) Lima disk name. This is the resource identifier.
+- `id` (String) Host-qualified disk identifier <host>/<name>. This is the resource identifier.
 - `instance` (String) Name of the instance using the disk, if any.
 - `instance_dir` (String) Directory of the instance using the disk, if any.
 - `mount_point` (String) Mount point of the disk, if any.

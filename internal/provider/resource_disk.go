@@ -32,7 +32,7 @@ func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		Attributes: map[string]schema.Attribute{
 			attrID: schema.StringAttribute{
 				Computed:    true,
-				Description: "Lima disk name. This is the resource identifier.",
+				Description: "Host-qualified disk identifier <host>/<name>. This is the resource identifier.",
 			},
 			attrName: schema.StringAttribute{
 				Required:      true,
