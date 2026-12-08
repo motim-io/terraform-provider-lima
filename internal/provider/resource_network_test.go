@@ -49,7 +49,9 @@ func TestNetworkSchema(t *testing.T) {
 	var resp resource.SchemaResponse
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
-	for _, name := range []string{attrName, networkModeMode, networkModeGateway, networkInterface, networkNetmask} {
+	for _, name := range []string{
+		attrName, attrHost, networkModeMode, networkModeGateway, networkInterface, networkNetmask,
+	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema missing attribute %q", name)
 		}
@@ -190,8 +192,8 @@ func TestNetworkRead(t *testing.T) {
 		t.Errorf("state interface = %q, want %q", model.Interface.ValueString(), netInterface)
 	}
 
-	if model.ID.ValueString() != netName {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), netName)
+	if model.ID.ValueString() != hostNameLocal+"/"+netName {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+netName)
 	}
 }
 
@@ -252,8 +254,8 @@ func TestNetworkUpdate(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.ID.ValueString() != netName {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), netName)
+	if model.ID.ValueString() != hostNameLocal+"/"+netName {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+netName)
 	}
 }
 
@@ -349,16 +351,19 @@ func TestNetworkImportState(t *testing.T) {
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
 	configureResource(t, res, newNetworkClient(svc))
 
-	assertImportedState(t, res, networkImport, func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
-		t.Helper()
+	importID := hostNameLocal + "/" + networkImport
 
-		var model limaProvider.NetworkModel
-		if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
-			t.Fatalf("state Get diagnostics: %v", diags)
-		}
+	assertImportedState(t, res, importID, networkImport,
+		func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
+			t.Helper()
 
-		return model.ID.ValueString(), model.Name.ValueString()
-	})
+			var model limaProvider.NetworkModel
+			if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+				t.Fatalf("state Get diagnostics: %v", diags)
+			}
+
+			return model.ID.ValueString(), model.Name.ValueString()
+		})
 }
 
 func TestNetworkCreatePlanDecodeError(t *testing.T) {
@@ -490,4 +495,100 @@ func TestNetworkDeleteStateDecodeError(t *testing.T) {
 	if !resp.Diagnostics.HasError() {
 		t.Error("Delete() expected diagnostic for undecodable state, got none")
 	}
+}
+
+func TestNetworkCreateWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	remoteSvc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClientWithRemote(newFakeNetworkService(), remoteSvc, hostNameCI))
+
+	createModel(t, res, networkAttrs(map[string]any{attrHost: hostNameCI}),
+		func(model limaProvider.NetworkModel) {
+			if remoteSvc.lastCreate == nil {
+				t.Fatal("remote network service did not receive CreateNetwork")
+			}
+
+			if model.ID.ValueString() != hostNameCI+"/"+netName {
+				t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameCI+"/"+netName)
+			}
+		})
+}
+
+func TestNetworkCreateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(newFakeNetworkService()))
+
+	assertCreateUnknownHost(t, res, networkAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestNetworkImportRemote(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeNetworkService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClientWithRemote(svc, newFakeNetworkService(), hostNameCI))
+
+	importID := hostNameCI + "/" + networkImport
+
+	importRemoteModel(t, res, importID, func(model limaProvider.NetworkModel) {
+		if model.ID.ValueString() != importID {
+			t.Errorf("state id = %q, want %q", model.ID.ValueString(), importID)
+		}
+
+		if model.Host.ValueString() != hostNameCI {
+			t.Errorf("state host = %q, want %q", model.Host.ValueString(), hostNameCI)
+		}
+
+		if model.Name.ValueString() != networkImport {
+			t.Errorf("state name = %q, want %q", model.Name.ValueString(), networkImport)
+		}
+	})
+}
+
+func TestNetworkImportInvalidID(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(newFakeNetworkService()))
+
+	assertImportInvalid(t, res, nosepID)
+}
+
+func TestNetworkReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(newFakeNetworkService()))
+
+	assertReadUnknownHost(t, res, networkAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestNetworkUpdateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(newFakeNetworkService()))
+
+	assertUpdateUnknownHost(t, res,
+		networkAttrs(map[string]any{attrHost: unknownHost}), networkAttrs(nil))
+}
+
+func TestNetworkDeleteUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+	configureResource(t, res, newNetworkClient(newFakeNetworkService()))
+
+	assertDeleteUnknownHost(t, res, networkAttrs(map[string]any{attrHost: unknownHost}))
 }

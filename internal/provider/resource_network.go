@@ -2,12 +2,12 @@ package provider
 
 import (
 	"context"
-	"errors"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -15,7 +15,7 @@ import (
 
 // networkResource implements the lima_network resource.
 type networkResource struct {
-	service domain.NetworkService
+	client *Client
 }
 
 // Metadata returns the full resource type name.
@@ -36,6 +36,14 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Description:   "Lima network name.",
+			},
+			attrHost: schema.StringAttribute{
+				Optional: true,
+				Default:  stringdefault.StaticString(localHostName),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Description: "Host where the resource lives. Defaults to the implicit local host.",
 			},
 			attrMode: schema.StringAttribute{
 				Optional:      true,
@@ -69,12 +77,12 @@ func (r *networkResource) Configure(
 		return
 	}
 
-	r.service = client.Local.Network
+	r.client = client
 }
 
 // Create creates the network via the lima library.
 func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -96,20 +104,25 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	err = r.service.CreateNetwork(ctx, cfg.name, cfg.mode, cfg.gateway, cfg.iface)
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	err = services.Network.CreateNetwork(ctx, cfg.name, cfg.mode, cfg.gateway, cfg.iface)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Network", err.Error())
 
 		return
 	}
 
-	r.refreshNetwork(ctx, &model)
+	r.refreshNetwork(ctx, services, &model)
 	resp.State.Set(ctx, &model)
 }
 
 // Read refreshes the Terraform state from the live network.
 func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -124,27 +137,24 @@ func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp
 		return
 	}
 
-	net, err := r.service.ListNetwork(ctx, model.Name.ValueString())
-	if err != nil {
-		if errors.Is(err, domain.ErrNetworkNotFound) {
-			resp.State.RemoveResource(ctx)
-
-			return
-		}
-
-		resp.Diagnostics.AddError("Unable to Read Network", err.Error())
-
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
 		return
 	}
 
-	model.ApplyNetwork(net)
-	resp.State.Set(ctx, &model)
+	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Network.ListNetwork,
+		domain.ErrNetworkNotFound, "Unable to Read Network",
+		func(live domain.Network) {
+			model.ApplyNetwork(live)
+			resp.State.Set(ctx, &model)
+		},
+		&resp.Diagnostics)
 }
 
 // Update refreshes the live network state. Networks are immutable here: the
 // whole resource is replaced on attribute change (see PlanModifiers).
 func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -159,13 +169,18 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	r.refreshNetwork(ctx, &model)
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	r.refreshNetwork(ctx, services, &model)
 	resp.State.Set(ctx, &model)
 }
 
 // Delete removes the network from Lima.
 func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -180,37 +195,42 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 
-	err := r.service.DeleteNetwork(ctx, model.Name.ValueString())
-	if err != nil {
-		if errors.Is(err, domain.ErrNetworkNotFound) {
-			// Already gone; remove from state.
-			return
-		}
-
-		resp.Diagnostics.AddError("Unable to Delete Network", err.Error())
-
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
 		return
 	}
+
+	deleteHostResource(ctx, model.Name.ValueString(), services.Network.DeleteNetwork,
+		domain.ErrNetworkNotFound, "Unable to Delete Network", &resp.Diagnostics)
 }
 
-// ImportState sets the ID (and name) attribute from the import ID.
+// ImportState sets the ID, host, and name attributes from the import ID.
 func (r *networkResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
+	host, name, err := splitResourceID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+
+		return
+	}
+
 	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
-	diags := resp.State.SetAttribute(ctx, path.Root(attrName), req.ID)
+	diags := resp.State.SetAttribute(ctx, path.Root(attrHost), host)
+	resp.Diagnostics.Append(diags...)
+	diags = resp.State.SetAttribute(ctx, path.Root(attrName), name)
 	resp.Diagnostics.Append(diags...)
 }
 
 // refreshNetwork re-reads live state and fills the model. Not fatal on failure.
-func (r *networkResource) refreshNetwork(ctx context.Context, model *NetworkModel) {
+func (r *networkResource) refreshNetwork(ctx context.Context, services HostServices, model *NetworkModel) {
 	if model == nil {
 		// coverage: callers always pass a non-nil model; this guard is
 		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 
-	net, err := r.service.ListNetwork(ctx, model.Name.ValueString())
+	net, err := services.Network.ListNetwork(ctx, model.Name.ValueString())
 	if err != nil {
 		return
 	}

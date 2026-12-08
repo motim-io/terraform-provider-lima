@@ -188,10 +188,10 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 			return &instanceResource{service: nil}
 		},
 		func() resource.Resource {
-			return &diskResource{service: nil}
+			return &diskResource{client: nil}
 		},
 		func() resource.Resource {
-			return &networkResource{service: nil}
+			return &networkResource{client: nil}
 		},
 		func() resource.Resource {
 			return &snapshotResource{service: nil, instances: nil}

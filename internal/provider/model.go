@@ -78,6 +78,7 @@ type InstanceModel struct {
 type DiskModel struct {
 	ID          types.String `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
+	Host        types.String `tfsdk:"host"`
 	Size        types.String `tfsdk:"size"`
 	Format      types.String `tfsdk:"format"`
 	Dir         types.String `tfsdk:"dir"`
@@ -91,6 +92,7 @@ type DiskModel struct {
 type NetworkModel struct {
 	ID        types.String `tfsdk:"id"`
 	Name      types.String `tfsdk:"name"`
+	Host      types.String `tfsdk:"host"`
 	Mode      types.String `tfsdk:"mode"`
 	Gateway   types.String `tfsdk:"gateway"`
 	Interface types.String `tfsdk:"interface"`
@@ -135,7 +137,7 @@ func (model *DiskModel) ApplyDisk(disk domain.Disk) {
 	model.InstanceDir = types.StringValue(disk.InstanceDir)
 	model.MountPoint = types.StringValue(disk.MountPoint)
 	model.FSType = types.StringValue(disk.FSType)
-	model.ID = types.StringValue(disk.Name)
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), disk.Name))
 
 	if disk.Size > 0 {
 		model.Size = types.StringValue(helpers.FormatSize(disk.Size))
@@ -152,7 +154,7 @@ func (model *NetworkModel) ApplyNetwork(net domain.Network) {
 	model.Gateway = types.StringValue(net.Gateway)
 	model.Interface = types.StringValue(net.Interface)
 	model.Netmask = types.StringValue(net.Netmask)
-	model.ID = types.StringValue(net.Name)
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), net.Name))
 }
 
 // ApplySnapshot copies live snapshot state into the Terraform model.

@@ -50,7 +50,7 @@ func TestDiskSchema(t *testing.T) {
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
 	for _, name := range []string{
-		attrName, attrSize, attrFormat, "dir", "instance", "instance_dir", "mount_point", attrFsType,
+		attrName, attrSize, attrFormat, "dir", "instance", "instance_dir", "mount_point", attrFsType, attrHost,
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema missing attribute %q", name)
@@ -255,8 +255,8 @@ func TestDiskRead(t *testing.T) {
 		t.Errorf("state fs_type = %q, want %q", model.FSType.ValueString(), diskFS)
 	}
 
-	if model.ID.ValueString() != diskName {
-		t.Errorf("state id = %q, want %q", model.ID.ValueString(), diskName)
+	if model.ID.ValueString() != "local/disk-1" {
+		t.Errorf("state id = %q, want %q", model.ID.ValueString(), "local/disk-1")
 	}
 }
 
@@ -461,16 +461,19 @@ func TestDiskImportState(t *testing.T) {
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
 	configureResource(t, res, newDiskClient(svc))
 
-	assertImportedState(t, res, diskImport, func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
-		t.Helper()
+	importID := hostNameLocal + "/" + diskImport
 
-		var model limaProvider.DiskModel
-		if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
-			t.Fatalf("state Get diagnostics: %v", diags)
-		}
+	assertImportedState(t, res, importID, diskImport,
+		func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
+			t.Helper()
 
-		return model.ID.ValueString(), model.Name.ValueString()
-	})
+			var model limaProvider.DiskModel
+			if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+				t.Fatalf("state Get diagnostics: %v", diags)
+			}
+
+			return model.ID.ValueString(), model.Name.ValueString()
+		})
 }
 
 func TestDiskCreatePlanDecodeError(t *testing.T) {
@@ -612,4 +615,100 @@ func TestDiskDeleteStateDecodeError(t *testing.T) {
 	if !resp.Diagnostics.HasError() {
 		t.Error("Delete() expected diagnostic for undecodable state, got none")
 	}
+}
+
+func TestDiskCreateWithHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	remoteSvc := newFakeDiskService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClientWithRemote(newFakeDiskService(), remoteSvc, hostNameCI))
+
+	createModel(t, res, diskAttrs(map[string]any{attrHost: hostNameCI}),
+		func(model limaProvider.DiskModel) {
+			if remoteSvc.lastCreate == nil {
+				t.Fatal("remote disk service did not receive CreateDisk")
+			}
+
+			if model.ID.ValueString() != hostNameCI+"/"+diskName {
+				t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameCI+"/"+diskName)
+			}
+		})
+}
+
+func TestDiskCreateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(newFakeDiskService()))
+
+	assertCreateUnknownHost(t, res, diskAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestDiskImportRemote(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClientWithRemote(svc, newFakeDiskService(), hostNameCI))
+
+	importID := hostNameCI + "/" + diskImport
+
+	importRemoteModel(t, res, importID, func(model limaProvider.DiskModel) {
+		if model.ID.ValueString() != importID {
+			t.Errorf("state id = %q, want %q", model.ID.ValueString(), importID)
+		}
+
+		if model.Host.ValueString() != hostNameCI {
+			t.Errorf("state host = %q, want %q", model.Host.ValueString(), hostNameCI)
+		}
+
+		if model.Name.ValueString() != diskImport {
+			t.Errorf("state name = %q, want %q", model.Name.ValueString(), diskImport)
+		}
+	})
+}
+
+func TestDiskImportInvalidID(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(newFakeDiskService()))
+
+	assertImportInvalid(t, res, nosepID)
+}
+
+func TestDiskReadUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(newFakeDiskService()))
+
+	assertReadUnknownHost(t, res, diskAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+func TestDiskUpdateUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(newFakeDiskService()))
+
+	assertUpdateUnknownHost(t, res,
+		diskAttrs(map[string]any{attrHost: unknownHost}), diskAttrs(nil))
+}
+
+func TestDiskDeleteUnknownHost(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(newFakeDiskService()))
+
+	assertDeleteUnknownHost(t, res, diskAttrs(map[string]any{attrHost: unknownHost}))
 }

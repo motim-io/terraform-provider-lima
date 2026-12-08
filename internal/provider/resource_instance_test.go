@@ -720,16 +720,17 @@ func TestInstanceImportState(t *testing.T) {
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
-	assertImportedState(t, res, instanceImport, func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
-		t.Helper()
+	assertImportedState(t, res, instanceImport, instanceImport,
+		func(t *testing.T, resp *resource.ImportStateResponse) (string, string) {
+			t.Helper()
 
-		var model limaProvider.InstanceModel
-		if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
-			t.Fatalf("state Get diagnostics: %v", diags)
-		}
+			var model limaProvider.InstanceModel
+			if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+				t.Fatalf("state Get diagnostics: %v", diags)
+			}
 
-		return model.ID.ValueString(), model.Name.ValueString()
-	})
+			return model.ID.ValueString(), model.Name.ValueString()
+		})
 }
 
 func TestInstanceUpdate(t *testing.T) {

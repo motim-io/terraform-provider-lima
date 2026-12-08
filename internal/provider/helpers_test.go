@@ -4,15 +4,161 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
+
+// diagsContainInvalidHost reports whether any diagnostic summary contains
+// the Invalid Host fragment.
+func diagsContainInvalidHost(diags diag.Diagnostics) bool {
+	for _, di := range diags {
+		if strings.Contains(di.Summary(), "Invalid Host") {
+			return true
+		}
+	}
+
+	return false
+}
+
+// importRemoteState drives ImportState on res with the given import ID and
+// fails the test on any diagnostic, returning the response for state
+// decoding.
+func importRemoteState(t *testing.T, res resource.Resource, importID string) *resource.ImportStateResponse {
+	t.Helper()
+
+	resp := importResponse(t, res)
+
+	withImport, ok := res.(resource.ResourceWithImportState)
+	if !ok {
+		t.Fatalf("resource does not implement ResourceWithImportState (%T)", res)
+	}
+
+	withImport.ImportState(context.Background(), resource.ImportStateRequest{ID: importID}, resp)
+
+	for _, di := range resp.Diagnostics {
+		t.Fatalf("ImportState() diagnostic: %s - %s", di.Summary(), di.Detail())
+	}
+
+	return resp
+}
+
+// importRemoteModel drives ImportState on res with the given import ID and
+// hands the decoded response state model to check.
+func importRemoteModel[T any](t *testing.T, res resource.Resource, importID string, check func(T)) {
+	t.Helper()
+
+	resp := importRemoteState(t, res, importID)
+
+	var model T
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	check(model)
+}
+
+// createModel runs Create with attrs, fails on diagnostics, and hands the
+// decoded state model to check.
+func createModel[T any](t *testing.T, res resource.Resource, attrs map[string]any, check func(T)) {
+	t.Helper()
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, di := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", di.Summary(), di.Detail())
+	}
+
+	var model T
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	check(model)
+}
+
+// assertCreateUnknownHost runs Create with attrs and asserts the resource
+// reports an Invalid Host error diagnostic.
+func assertCreateUnknownHost(t *testing.T, res resource.Resource, attrs map[string]any) {
+	t.Helper()
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("Create() with unknown host expected error diagnostic, got none")
+	}
+
+	if !diagsContainInvalidHost(resp.Diagnostics) {
+		t.Errorf("diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
+	}
+}
+
+// assertImportInvalid runs ImportState with importID and asserts an error
+// diagnostic.
+func assertImportInvalid(t *testing.T, res resource.Resource, importID string) {
+	t.Helper()
+
+	resp := importResponse(t, res)
+
+	withImport, ok := res.(resource.ResourceWithImportState)
+	if !ok {
+		t.Fatalf("resource does not implement ResourceWithImportState (%T)", res)
+	}
+
+	withImport.ImportState(context.Background(), resource.ImportStateRequest{ID: importID}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("ImportState() expected error diagnostic for invalid ID, got none")
+	}
+}
+
+// assertReadUnknownHost reads with state attrs and asserts the resource
+// reports an Invalid Host diagnostic.
+func assertReadUnknownHost(t *testing.T, res resource.Resource, attrs map[string]any) {
+	t.Helper()
+
+	resp := readResponse(t, res, attrs)
+	res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+	if !diagsContainInvalidHost(resp.Diagnostics) {
+		t.Errorf("Read() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
+	}
+}
+
+// assertUpdateUnknownHost updates with the given plan and state attrs and
+// asserts the resource reports an Invalid Host diagnostic.
+func assertUpdateUnknownHost(t *testing.T, res resource.Resource, planAttrs, stateAttrs map[string]any) {
+	t.Helper()
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !diagsContainInvalidHost(resp.Diagnostics) {
+		t.Errorf("Update() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
+	}
+}
+
+// assertDeleteUnknownHost deletes with state attrs and asserts the resource
+// reports an Invalid Host diagnostic.
+func assertDeleteUnknownHost(t *testing.T, res resource.Resource, attrs map[string]any) {
+	t.Helper()
+
+	resp := deleteResponse(t, res)
+	res.Delete(context.Background(), deleteRequest(t, res, attrs), resp)
+
+	if !diagsContainInvalidHost(resp.Diagnostics) {
+		t.Errorf("Delete() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
+	}
+}
 
 // planValue builds a tftypes.Value for the given attribute map against the
 // resource schema. Every attribute not present in attrs is null.
@@ -221,12 +367,14 @@ func configureDataSource(t *testing.T, dataSource datasource.DataSource, client 
 	}
 }
 
-// assertImportedState drives ImportState on res and asserts the imported ID and
-// name via the decode callback, which extracts them from the response state.
+// assertImportedState drives ImportState on res and asserts the imported ID
+// and name via the decode callback, which extracts them from the response
+// state. wantName is the name the import ID's name part must produce.
 func assertImportedState(
 	t *testing.T,
 	res resource.Resource,
 	importedID string,
+	wantName string,
 	decode func(t *testing.T, resp *resource.ImportStateResponse) (string, string),
 ) {
 	t.Helper()
@@ -250,8 +398,8 @@ func assertImportedState(
 		t.Errorf("state id = %q, want %q", id, importedID)
 	}
 
-	if name != importedID {
-		t.Errorf("state name = %q, want %q", name, importedID)
+	if name != wantName {
+		t.Errorf("state name = %q, want %q", name, wantName)
 	}
 }
 

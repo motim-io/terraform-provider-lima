@@ -706,10 +706,33 @@ func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
 	}
 }
 
+// newNetworkClient builds a client serving networks from svc.
 func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
 	return &limaProvider.Client{
 		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{},
+	}
+}
+
+// newDiskClientWithRemote builds a client whose remote host name serves disks
+// from remoteSvc; the local host serves from localSvc.
+func newDiskClientWithRemote(localSvc, remoteSvc *fakeDiskService, remoteName string) *limaProvider.Client {
+	return &limaProvider.Client{
+		Local: limaProvider.HostServices{Host: nil, Instance: nil, Disk: localSvc, Network: nil, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{
+			remoteName: {Host: nil, Instance: nil, Disk: remoteSvc, Network: nil, Snapshot: nil},
+		},
+	}
+}
+
+// newNetworkClientWithRemote builds a client whose remote host name serves
+// networks from remoteSvc; the local host serves from localSvc.
+func newNetworkClientWithRemote(localSvc, remoteSvc *fakeNetworkService, remoteName string) *limaProvider.Client {
+	return &limaProvider.Client{
+		Local: limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: localSvc, Snapshot: nil},
+		Remotes: map[string]limaProvider.HostServices{
+			remoteName: {Host: nil, Instance: nil, Disk: nil, Network: remoteSvc, Snapshot: nil},
+		},
 	}
 }
 

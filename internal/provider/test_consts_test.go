@@ -73,6 +73,10 @@ const (
 	// slashedName contains the "/" separator rejected by host and ID rules.
 	slashedName = "a/b"
 
+	// unknownHost and nosepID drive the unknown-host and invalid-import cases.
+	unknownHost = "nope"
+	nosepID     = "nosep"
+
 	networkImport      = "net-imported"
 	networkModeUserV2  = "user-v2"
 	networkModeHost    = "host"

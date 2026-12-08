@@ -2,13 +2,13 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -17,7 +17,7 @@ import (
 
 // diskResource implements the lima_disk resource.
 type diskResource struct {
-	service domain.DiskService
+	client *Client
 }
 
 // Metadata returns the full resource type name.
@@ -38,6 +38,14 @@ func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Description:   "Lima disk name.",
+			},
+			attrHost: schema.StringAttribute{
+				Optional: true,
+				Default:  stringdefault.StaticString(localHostName),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Description: "Host where the resource lives. Defaults to the implicit local host.",
 			},
 			attrSize: schema.StringAttribute{
 				Required:    true,
@@ -79,12 +87,12 @@ func (r *diskResource) Configure(_ context.Context, req resource.ConfigureReques
 		return
 	}
 
-	r.service = client.Local.Disk
+	r.client = client
 }
 
 // Create creates the disk via the lima library.
 func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -106,20 +114,25 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	err = r.service.CreateDisk(ctx, cfg.name, cfg.sizeBytes, cfg.format)
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	err = services.Disk.CreateDisk(ctx, cfg.name, cfg.sizeBytes, cfg.format)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Create Disk", err.Error())
 
 		return
 	}
 
-	r.refreshDisk(ctx, &model)
+	r.refreshDisk(ctx, services, &model)
 	resp.State.Set(ctx, &model)
 }
 
 // Read refreshes the Terraform state from the live disk.
 func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -134,26 +147,23 @@ func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *r
 		return
 	}
 
-	disk, err := r.service.ListDisk(ctx, model.Name.ValueString())
-	if err != nil {
-		if errors.Is(err, domain.ErrDiskNotFound) {
-			resp.State.RemoveResource(ctx)
-
-			return
-		}
-
-		resp.Diagnostics.AddError("Unable to Read Disk", err.Error())
-
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
 		return
 	}
 
-	model.ApplyDisk(disk)
-	resp.State.Set(ctx, &model)
+	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Disk.ListDisk,
+		domain.ErrDiskNotFound, "Unable to Read Disk",
+		func(live domain.Disk) {
+			model.ApplyDisk(live)
+			resp.State.Set(ctx, &model)
+		},
+		&resp.Diagnostics)
 }
 
 // Update resizes the disk when the size changed in the plan.
 func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -175,9 +185,14 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 
+	services, ok := resolveHostServices(r.client, plan.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
 	if plan.Size.ValueString() == state.Size.ValueString() {
 		// No size change: nothing to do except refresh state.
-		r.refreshDisk(ctx, &plan)
+		r.refreshDisk(ctx, services, &plan)
 		resp.State.Set(ctx, &plan)
 
 		return
@@ -193,20 +208,20 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 
-	err = r.service.ResizeDisk(ctx, plan.Name.ValueString(), sizeBytes)
+	err = services.Disk.ResizeDisk(ctx, plan.Name.ValueString(), sizeBytes)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Resize Disk", err.Error())
 
 		return
 	}
 
-	r.refreshDisk(ctx, &plan)
+	r.refreshDisk(ctx, services, &plan)
 	resp.State.Set(ctx, &plan)
 }
 
 // Delete removes the disk from Lima.
 func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.service == nil {
+	if r.client == nil {
 		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
 
 		return
@@ -221,37 +236,42 @@ func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		return
 	}
 
-	err := r.service.DeleteDisk(ctx, model.Name.ValueString())
-	if err != nil {
-		if errors.Is(err, domain.ErrDiskNotFound) {
-			// Already gone; remove from state.
-			return
-		}
-
-		resp.Diagnostics.AddError("Unable to Delete Disk", err.Error())
-
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
 		return
 	}
+
+	deleteHostResource(ctx, model.Name.ValueString(), services.Disk.DeleteDisk,
+		domain.ErrDiskNotFound, "Unable to Delete Disk", &resp.Diagnostics)
 }
 
-// ImportState sets the ID (and name) attribute from the import ID.
+// ImportState sets the ID, host, and name attributes from the import ID.
 func (r *diskResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
+	host, name, err := splitResourceID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+
+		return
+	}
+
 	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
-	diags := resp.State.SetAttribute(ctx, path.Root(attrName), req.ID)
+	diags := resp.State.SetAttribute(ctx, path.Root(attrHost), host)
+	resp.Diagnostics.Append(diags...)
+	diags = resp.State.SetAttribute(ctx, path.Root(attrName), name)
 	resp.Diagnostics.Append(diags...)
 }
 
 // refreshDisk re-reads live state and fills the model. Not fatal on failure.
-func (r *diskResource) refreshDisk(ctx context.Context, model *DiskModel) {
+func (r *diskResource) refreshDisk(ctx context.Context, services HostServices, model *DiskModel) {
 	if model == nil {
 		// coverage: callers always pass a non-nil model; this guard is
 		// defensive against a nil argument that cannot reach this function.
 		return
 	}
 
-	disk, err := r.service.ListDisk(ctx, model.Name.ValueString())
+	disk, err := services.Disk.ListDisk(ctx, model.Name.ValueString())
 	if err != nil {
 		return
 	}
