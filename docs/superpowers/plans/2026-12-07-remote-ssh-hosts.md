@@ -1138,6 +1138,12 @@ Commit: `docs: mark multi-host SSH support done in ROADMAP`
 
 ## Optional Task 17: Docker sshd transport-integration test
 
+> **Execution note (2026-12-07):** Skipped — Docker is not installed on the
+> host (`docker`, `colima`, `podman` all absent). The task is defense-in-depth
+> only; the unit fake-ssh suite is the approved workhorse and covers
+> quoting/exit-code/PATH behavior. Revisit if a Docker-capable environment
+> becomes available.
+
 Design-approved as **optional**; a VM cannot run nested Lima, so this validates quoting/exit-code/PATH behavior against a REAL shell. Skip cleanly (never fail CI) unless Docker is available.
 
 **Files:**
