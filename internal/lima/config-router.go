@@ -91,10 +91,11 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 	}
 
 	return &ResolvedConfig{
-		YAML:          out,
-		RequiredFlags: buildFlags(cfg),
-		OverrideFlags: buildOverrideFlags(cfg),
-		Hash:          hashDocument(out),
+		YAML:           out,
+		RequiredFlags:  buildFlags(cfg),
+		OverrideFlags:  buildOverrideFlags(cfg),
+		SetExpressions: nil,
+		Hash:           hashDocument(out),
 	}, nil
 }
 

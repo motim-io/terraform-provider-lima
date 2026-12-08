@@ -176,9 +176,58 @@ type Image struct {
 	Arch     string `json:"arch"`
 }
 
-// InstanceConfigView mirrors the config object from `limactl list --json` output.
+// InstanceConfigView mirrors the config object from `limactl list --json`
+// output. This is Lima's DEFAULTED config (FillDefault has run): list entries
+// carry template contributions and default-filled fields, so comparisons
+// against user-declared values must only look at declared fields.
 type InstanceConfigView struct {
 	Images []Image `json:"images"`
+
+	// Plain reports whether the instance was created in plain mode (Lima
+	// nils mounts and port forwards there).
+	Plain *bool `json:"plain,omitempty"`
+
+	// Mounts are the live host-guest mount entries (declared plus any the
+	// base templates contributed).
+	Mounts []MountView `json:"mounts,omitempty"`
+
+	// PortForwards are the live port-forward entries.
+	PortForwards []PortForwardView `json:"portForwards,omitempty"`
+
+	// AdditionalDisks are the live additional-disk entries.
+	AdditionalDisks []AdditionalDisk `json:"additionalDisks,omitempty"`
+}
+
+// MountView is one mount entry as Lima reports it. JSON tags mirror Lima's
+// own names; nested option shapes carry no tags and match case-insensitively.
+type MountView struct {
+	Location   string         `json:"location"`
+	MountPoint *string        `json:"mountPoint,omitempty"`
+	Writable   *bool          `json:"writable,omitempty"`
+	SSHFS      *SSHFSShape    `json:"sshfs,omitempty"`
+	NineP      *NinePShape    `json:"9p,omitempty"`
+	Virtiofs   *VirtiofsShape `json:"virtiofs,omitempty"`
+}
+
+// PortForwardView is one port-forward entry as Lima reports it. guestIP and
+// hostIP arrive as JSON strings (Lima marshals net.IP that way). The json
+// tags use tagliatelle-compliant camel case (guestIp, not guestIP, matching
+// the existing driverPid precedent); parsing relies on encoding/json's
+// case-insensitive key matching against Lima's wire format.
+type PortForwardView struct {
+	GuestIPMustBeZero *bool  `json:"guestIpMustBeZero,omitempty"`
+	GuestIP           string `json:"guestIp,omitempty"`
+	GuestPort         *int   `json:"guestPort,omitempty"`
+	GuestPortRange    []int  `json:"guestPortRange,omitempty"`
+	GuestSocket       string `json:"guestSocket,omitempty"`
+	HostIP            string `json:"hostIp,omitempty"`
+	HostPort          *int   `json:"hostPort,omitempty"`
+	HostPortRange     []int  `json:"hostPortRange,omitempty"`
+	HostSocket        string `json:"hostSocket,omitempty"`
+	Proto             string `json:"proto,omitempty"`
+	Reverse           bool   `json:"reverse,omitempty"`
+	Ignore            bool   `json:"ignore,omitempty"`
+	Static            bool   `json:"static,omitempty"`
 }
 
 // ImageLocations returns the instance's resolved disk image URLs.
@@ -284,22 +333,22 @@ func (f FirmwareShape) MarshalYAML() (any, error) {
 
 // SSHFSShape configures reverse-sshfs mounts.
 type SSHFSShape struct {
-	Cache          *bool   `yaml:"cache,omitempty"`
-	FollowSymlinks *bool   `yaml:"followSymlinks,omitempty"`
-	SFTPDriver     *string `yaml:"sftpDriver,omitempty"`
+	Cache          *bool   `json:"cache,omitempty"          yaml:"cache,omitempty"`
+	FollowSymlinks *bool   `json:"followSymlinks,omitempty" yaml:"followSymlinks,omitempty"`
+	SFTPDriver     *string `json:"sftpDriver,omitempty"     yaml:"sftpDriver,omitempty"`
 }
 
 // NinePShape configures 9P mounts.
 type NinePShape struct {
-	SecurityModel   *string `yaml:"securityModel,omitempty"`
-	ProtocolVersion *string `yaml:"protocolVersion,omitempty"`
-	Msize           *string `yaml:"msize,omitempty"`
-	Cache           *string `yaml:"cache,omitempty"`
+	SecurityModel   *string `json:"securityModel,omitempty"   yaml:"securityModel,omitempty"`
+	ProtocolVersion *string `json:"protocolVersion,omitempty" yaml:"protocolVersion,omitempty"`
+	Msize           *string `json:"msize,omitempty"           yaml:"msize,omitempty"`
+	Cache           *string `json:"cache,omitempty"           yaml:"cache,omitempty"`
 }
 
 // VirtiofsShape configures virtiofs mounts.
 type VirtiofsShape struct {
-	QueueSize *int `yaml:"queueSize,omitempty"`
+	QueueSize *int `json:"queueSize,omitempty" yaml:"queueSize,omitempty"`
 }
 
 // MountShape is one host-guest mount entry.
@@ -780,6 +829,10 @@ type ResolvedConfig struct {
 	// OverrideFlags are CLI flags that can override the base config (e.g. --cpus, --memory).
 	// Used for clone operations where we don't provide a full YAML.
 	OverrideFlags []string
+	// SetExpressions are `limactl edit --set` yq expressions carrying list
+	// values that have no dedicated edit flags (mounts, portForwards,
+	// additionalDisks). Empty for create operations.
+	SetExpressions []string
 	// Hash is the SHA-256 digest of the rendered YAML for drift detection.
 	Hash string
 }

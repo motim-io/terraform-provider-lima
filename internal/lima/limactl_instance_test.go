@@ -34,8 +34,9 @@ func TestCreateInstance(t *testing.T) {
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
 			"    digest: sha256:abc123\n"),
-		OverrideFlags: nil,
-		Hash:          testConfigHash,
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+		Hash:           testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -75,10 +76,11 @@ func TestCreateInstance_Error(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{testCpusFlag},
-		YAML:          []byte("config"),
-		OverrideFlags: nil,
-		Hash:          testConfigHash,
+		RequiredFlags:  []string{testCpusFlag},
+		YAML:           []byte("config"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+		Hash:           testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -191,10 +193,11 @@ func TestEditInstance(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{"--cpus=4"},
-		YAML:          []byte("edited config"),
-		OverrideFlags: nil,
-		Hash:          testConfigHash,
+		RequiredFlags:  []string{"--cpus=4"},
+		YAML:           []byte("edited config"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+		Hash:           testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), "test-instance", resolved)
@@ -327,10 +330,11 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{"--cpus=8"},
-		YAML:          []byte("cloned config"),
-		OverrideFlags: nil,
-		Hash:          testConfigHash,
+		RequiredFlags:  []string{"--cpus=8"},
+		YAML:           []byte("cloned config"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+		Hash:           testConfigHash,
 	}
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", resolved)
@@ -731,16 +735,27 @@ func TestInstanceConfigViewImageLocations(t *testing.T) {
 	t.Run("nil images", testInstanceConfigViewImageLocationsNil)
 }
 
+// newConfigView builds an InstanceConfigView carrying only image locations;
+// exhaustruct requires every field to be listed, and these tests only care
+// about images.
+func newConfigView(images []lima.Image) lima.InstanceConfigView {
+	return lima.InstanceConfigView{
+		Images:          images,
+		Plain:           nil,
+		Mounts:          nil,
+		PortForwards:    nil,
+		AdditionalDisks: nil,
+	}
+}
+
 func testInstanceConfigViewImageLocationsMultiple(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	got := (lima.InstanceConfigView{
-		Images: []lima.Image{
-			{Location: "https://example.com/disk1.qcow2", Arch: testHostArch},
-			{Location: "https://example.com/disk2.qcow2", Arch: testHostArch},
-			{Location: "", Arch: lima.TestArchX86_64},
-		},
+	got := newConfigView([]lima.Image{
+		{Location: "https://example.com/disk1.qcow2", Arch: testHostArch},
+		{Location: "https://example.com/disk2.qcow2", Arch: testHostArch},
+		{Location: "", Arch: lima.TestArchX86_64},
 	}).ImageLocations()
 
 	want := []string{"https://example.com/disk1.qcow2", "https://example.com/disk2.qcow2"}
@@ -751,7 +766,7 @@ func testInstanceConfigViewImageLocationsEmpty(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	got := (lima.InstanceConfigView{Images: []lima.Image{}}).ImageLocations()
+	got := newConfigView([]lima.Image{}).ImageLocations()
 	runImageLocationsTest(t, got, []string{})
 }
 
@@ -759,7 +774,7 @@ func testInstanceConfigViewImageLocationsNil(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	got := (lima.InstanceConfigView{Images: nil}).ImageLocations()
+	got := newConfigView(nil).ImageLocations()
 	runImageLocationsTest(t, got, nil)
 }
 
@@ -865,12 +880,10 @@ func testVerifyTemplateConsistentMatch(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	instConfig := lima.InstanceConfigView{
-		Images: []lima.Image{
-			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch},
-			{Location: "https://example.com/unique-image.qcow2", Arch: testHostArch},
-		},
-	}
+	instConfig := newConfigView([]lima.Image{
+		{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch},
+		{Location: "https://example.com/unique-image.qcow2", Arch: testHostArch},
+	})
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
 			{Location: "https://example.com/shared-image.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
@@ -884,11 +897,9 @@ func testVerifyTemplateMismatch(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	instConfig := lima.InstanceConfigView{
-		Images: []lima.Image{
-			{Location: "https://example.com/instance-only.qcow2", Arch: testHostArch},
-		},
-	}
+	instConfig := newConfigView([]lima.Image{
+		{Location: "https://example.com/instance-only.qcow2", Arch: testHostArch},
+	})
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
 			{Location: "https://example.com/template-only.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
@@ -901,7 +912,7 @@ func testVerifyTemplateUnknownNoInstance(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	instConfig := lima.InstanceConfigView{Images: []lima.Image{}}
+	instConfig := newConfigView([]lima.Image{})
 	tmpl := lima.Template{
 		Images: []lima.TemplateImage{
 			{Location: "https://example.com/template.qcow2", Arch: testHostArch, Digest: "", Variant: "", ArchVariant: ""},
@@ -914,11 +925,9 @@ func testVerifyTemplateUnknownNoTemplate(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	instConfig := lima.InstanceConfigView{
-		Images: []lima.Image{
-			{Location: "https://example.com/instance.qcow2", Arch: testHostArch},
-		},
-	}
+	instConfig := newConfigView([]lima.Image{
+		{Location: "https://example.com/instance.qcow2", Arch: testHostArch},
+	})
 	tmpl := lima.Template{Images: []lima.TemplateImage{}}
 	runVerifyTemplateWithConfig(t, instConfig, tmpl, lima.TemplateUnknown)
 }
@@ -979,9 +988,9 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 	t.Parallel()
 
 	inst := newTestInstance(func() json.RawMessage {
-		jsonBytes, marshalErr := json.Marshal(lima.InstanceConfigView{
-			Images: []lima.Image{{Location: "https://example.com/img.qcow2", Arch: testHostArch}},
-		})
+		jsonBytes, marshalErr := json.Marshal(newConfigView([]lima.Image{
+			{Location: "https://example.com/img.qcow2", Arch: testHostArch},
+		}))
 		if marshalErr != nil {
 			panic(marshalErr)
 		}
@@ -1064,8 +1073,9 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
 			"    digest: sha256:abc123\n"),
-		OverrideFlags: nil,
-		Hash:          testConfigHash,
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+		Hash:           testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)

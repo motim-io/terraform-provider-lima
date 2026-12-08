@@ -64,7 +64,13 @@ func templateLocations(t *testing.T, images []domain.TemplateImage, want []strin
 func viewLocations(t *testing.T, images []domain.Image, want []string) {
 	t.Helper()
 
-	assertImageLocations(t, domain.InstanceConfigView{Images: images}.ImageLocations(), want)
+	assertImageLocations(t, domain.InstanceConfigView{
+		Images:          images,
+		Plain:           nil,
+		Mounts:          nil,
+		PortForwards:    nil,
+		AdditionalDisks: nil,
+	}.ImageLocations(), want)
 }
 
 func TestTemplateImageLocations(t *testing.T) {
