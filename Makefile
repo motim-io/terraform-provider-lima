@@ -91,7 +91,7 @@ version-sync-go:
 		sed -i '' "s/^go = .*/go = \"$$V\"/" mise.toml; \
 		echo "go.mod and mise.toml pinned to go $$V"; \
 	else \
-		echo "sync-go: could not determine Go version"; exit 1; \
+		echo "version-sync-go: could not determine Go version"; exit 1; \
 	fi
 
 .PHONY: version-sync-lima
@@ -101,7 +101,7 @@ version-sync-lima:
 		sed -i '' "s/maxTestedLimactlVersion = \".*\"/maxTestedLimactlVersion = \"$$V\"/" internal/lima/consts.go; \
 		echo "maxTestedLimactlVersion -> $$V"; \
 	else \
-		echo "lima-version: could not determine Lima version"; exit 1; \
+		echo "version-sync-lima: could not determine Lima version"; exit 1; \
 	fi
 
 .PHONY: version-sync-submodules
