@@ -56,6 +56,11 @@ func TestNetworkSchema(t *testing.T) {
 			t.Errorf("schema missing attribute %q", name)
 		}
 	}
+
+	host := resp.Schema.Attributes[attrHost]
+	if !host.IsOptional() || !host.IsComputed() {
+		t.Errorf("host must be Optional+Computed: terraform rejects Default on non-Computed attributes")
+	}
 }
 
 func TestNetworkCreate(t *testing.T) {

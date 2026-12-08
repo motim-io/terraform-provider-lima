@@ -39,6 +39,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			attrHost: schema.StringAttribute{
 				Optional: true,
+				Computed: true,
 				Default:  stringdefault.StaticString(localHostName),
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),

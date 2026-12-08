@@ -41,6 +41,7 @@ func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			attrHost: schema.StringAttribute{
 				Optional: true,
+				Computed: true,
 				Default:  stringdefault.StaticString(localHostName),
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),

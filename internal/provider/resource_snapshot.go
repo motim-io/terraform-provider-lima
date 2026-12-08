@@ -47,6 +47,7 @@ func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			attrHost: schema.StringAttribute{
 				Optional: true,
+				Computed: true,
 				Default:  stringdefault.StaticString(localHostName),
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),

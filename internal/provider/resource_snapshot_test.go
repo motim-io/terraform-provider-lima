@@ -82,6 +82,11 @@ func TestSnapshotSchema(t *testing.T) {
 	if !tag.IsRequired() {
 		t.Errorf("tag should be Required")
 	}
+
+	host := resp.Schema.Attributes[attrHost]
+	if !host.IsOptional() || !host.IsComputed() {
+		t.Errorf("host must be Optional+Computed: terraform rejects Default on non-Computed attributes")
+	}
 }
 
 func TestSnapshotCreate(t *testing.T) {
