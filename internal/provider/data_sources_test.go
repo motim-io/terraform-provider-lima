@@ -606,6 +606,8 @@ func assertDataSourceUnknownHost(t *testing.T, dataSource datasource.DataSource)
 	if !diagsContainInvalidHost(resp.Diagnostics) {
 		t.Errorf("Read() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
 	}
+
+	assertDiagDetail(t, resp.Diagnostics, "Re-add the host")
 }
 
 // assertDataSourceDecodeError drives Read with a malformed config and

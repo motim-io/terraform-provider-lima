@@ -105,7 +105,7 @@ func (d *networksDataSource) Read(ctx context.Context, req datasource.ReadReques
 
 	services, err := d.client.ForHost(hostFromModel(cfg.Host))
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid Host", err.Error())
+		resp.Diagnostics.AddError("Invalid Host", unknownHostRemedy(err, false))
 
 		return
 	}

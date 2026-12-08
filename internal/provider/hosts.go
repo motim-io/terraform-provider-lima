@@ -35,6 +35,10 @@ func validateHosts(model *providerModel) ([]HostConfig, error) {
 // validateHost validates one hosts map entry and maps it to a HostConfig.
 // The rules are checked in order; each failure wraps its sentinel error.
 func validateHost(name string, cfg hostConfigModel) (HostConfig, error) {
+	if name == "" {
+		return HostConfig{}, fmt.Errorf("%w: hosts key must not be empty", ErrInvalidHostName)
+	}
+
 	if name == localHostName {
 		return HostConfig{}, fmt.Errorf("%w: hosts.%s is reserved for the implicit local host",
 			ErrReservedHostName, name)
@@ -57,8 +61,9 @@ func validateHost(name string, cfg hostConfigModel) (HostConfig, error) {
 	}
 
 	port := cfg.Port.ValueInt64()
-	if port < 0 {
-		return HostConfig{}, fmt.Errorf("%w: hosts.%s port must be positive", ErrInvalidHostName, name)
+	if port < 0 || port > 65535 {
+		return HostConfig{}, fmt.Errorf("%w: hosts.%s port must be between 0 and 65535 "+
+			"(0 uses the ssh default)", ErrInvalidHostName, name)
 	}
 
 	return HostConfig{

@@ -28,6 +28,19 @@ func diagsContainInvalidHost(diags diag.Diagnostics) bool {
 	return false
 }
 
+// assertDiagDetail asserts some diagnostic's detail contains the fragment.
+func assertDiagDetail(t *testing.T, diags diag.Diagnostics, fragment string) {
+	t.Helper()
+
+	for _, di := range diags {
+		if strings.Contains(di.Detail(), fragment) {
+			return
+		}
+	}
+
+	t.Errorf("diagnostics = %v, want a detail containing %q", diags, fragment)
+}
+
 // importRemoteState drives ImportState on res with the given import ID and
 // fails the test on any diagnostic, returning the response for state
 // decoding.
@@ -100,6 +113,8 @@ func assertCreateUnknownHost(t *testing.T, res resource.Resource, attrs map[stri
 	if !diagsContainInvalidHost(resp.Diagnostics) {
 		t.Errorf("diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
 	}
+
+	assertDiagDetail(t, resp.Diagnostics, "terraform state rm")
 }
 
 // assertImportInvalid runs ImportState with importID and asserts an error
@@ -132,6 +147,8 @@ func assertReadUnknownHost(t *testing.T, res resource.Resource, attrs map[string
 	if !diagsContainInvalidHost(resp.Diagnostics) {
 		t.Errorf("Read() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
 	}
+
+	assertDiagDetail(t, resp.Diagnostics, "terraform state rm")
 }
 
 // assertUpdateUnknownHost updates with the given plan and state attrs and
@@ -145,6 +162,8 @@ func assertUpdateUnknownHost(t *testing.T, res resource.Resource, planAttrs, sta
 	if !diagsContainInvalidHost(resp.Diagnostics) {
 		t.Errorf("Update() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
 	}
+
+	assertDiagDetail(t, resp.Diagnostics, "terraform state rm")
 }
 
 // assertDeleteUnknownHost deletes with state attrs and asserts the resource
@@ -158,6 +177,8 @@ func assertDeleteUnknownHost(t *testing.T, res resource.Resource, attrs map[stri
 	if !diagsContainInvalidHost(resp.Diagnostics) {
 		t.Errorf("Delete() diagnostics = %v, want an Invalid Host diagnostic", resp.Diagnostics)
 	}
+
+	assertDiagDetail(t, resp.Diagnostics, "terraform state rm")
 }
 
 // schemaAttrNames returns the attribute names of a schema's Attributes map.

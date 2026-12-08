@@ -390,7 +390,19 @@ func hostsValidationCases() []hostsValidationCase {
 			name:     "negative port",
 			hosts:    map[string]any{hostNameWeb: map[string]any{attrHost: hostWebTarget, attrPort: -1}},
 			sentinel: limaProvider.ErrInvalidHostName,
-			fragment: "port must be positive",
+			fragment: "between 0 and 65535",
+		},
+		{
+			name:     "port above range",
+			hosts:    map[string]any{hostNameWeb: map[string]any{attrHost: hostWebTarget, attrPort: 70000}},
+			sentinel: limaProvider.ErrInvalidHostName,
+			fragment: "between 0 and 65535",
+		},
+		{
+			name:     "empty key",
+			hosts:    map[string]any{"": map[string]any{attrHost: hostWebTarget}},
+			sentinel: limaProvider.ErrInvalidHostName,
+			fragment: "must not be empty",
 		},
 	}
 }

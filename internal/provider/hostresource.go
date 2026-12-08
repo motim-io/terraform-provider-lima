@@ -14,12 +14,26 @@ import (
 func resolveHostServices(client *Client, host types.String, diags *diag.Diagnostics) (HostServices, bool) {
 	services, err := client.ForHost(hostFromModel(host))
 	if err != nil {
-		diags.AddError("Invalid Host", err.Error())
+		diags.AddError("Invalid Host", unknownHostRemedy(err, true))
 
 		return HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}, false
 	}
 
 	return services, true
+}
+
+// unknownHostRemedy extends an unknown-host error with actionable remedies:
+// the host was never declared or was removed from the provider hosts
+// configuration. inState marks resource diagnostics, where state may still
+// reference the host, so terraform state rm is offered as an alternative.
+// Data sources have no state and pass false.
+func unknownHostRemedy(err error, inState bool) string {
+	msg := err.Error() + ". Re-add the host to the provider hosts configuration"
+	if inState {
+		msg += ", or remove the resource from state with terraform state rm"
+	}
+
+	return msg
 }
 
 // listHostResource fetches the named live resource and hands it to onFound,

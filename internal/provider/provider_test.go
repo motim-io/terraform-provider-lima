@@ -53,7 +53,9 @@ func TestProviderSchema(t *testing.T) {
 
 	p.Schema(context.Background(), provider.SchemaRequest{}, &resp)
 
-	for _, name := range []string{attrLimactlPath, attrLimaHome, attrTimeoutSecs, attrStartTimeoutSecs} {
+	for _, name := range []string{
+		attrLimactlPath, attrLimaHome, attrSSHPath, attrHosts, attrTimeoutSecs, attrStartTimeoutSecs,
+	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema is missing attribute %q", name)
 		}
