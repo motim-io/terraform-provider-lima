@@ -173,3 +173,25 @@ func TestListSnapshots_Error(t *testing.T) {
 		t.Fatal("ListSnapshots() expected error for failing limactl, got nil")
 	}
 }
+
+// ── QEMU Probe ───────────────────────────────────────────────────────────────
+
+func TestTestQemuArch(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		goarch string
+		want   string
+	}{
+		{"amd64", testArchX86_64},
+		{"arm64", testArchAARCH64},
+		{"s390x", "s390x"},
+	}
+
+	for _, tc := range tests {
+		if got := testQemuArch(tc.goarch); got != tc.want {
+			t.Errorf("testQemuArch(%q) = %q, want %q", tc.goarch, got, tc.want)
+		}
+	}
+}

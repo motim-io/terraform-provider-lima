@@ -24,7 +24,7 @@ func requireQemuSnapshots(t *testing.T) {
 		t.Skipf("qemu-img not found: %v", err)
 	}
 
-	qemuSystem := "qemu-system-" + testQemuArch()
+	qemuSystem := "qemu-system-" + testQemuArch(runtime.GOARCH)
 
 	_, err = exec.LookPath(qemuSystem)
 	if err != nil {
@@ -32,13 +32,19 @@ func requireQemuSnapshots(t *testing.T) {
 	}
 }
 
-// testQemuArch maps the Go architecture to the qemu-system binary suffix.
-func testQemuArch() string {
-	if runtime.GOARCH == "amd64" {
+// testQemuArch maps a Go architecture to the qemu-system binary suffix.
+// QEMU names its emulators after its own conventions — x86_64 and aarch64,
+// not Go's amd64/arm64 — while other architectures share the Go name.
+func testQemuArch(goarch string) string {
+	if goarch == "amd64" {
 		return testArchX86_64
 	}
 
-	return runtime.GOARCH
+	if goarch == "arm64" {
+		return testArchAARCH64
+	}
+
+	return goarch
 }
 
 // newSnapshotTestConfig returns the Alpine instance config used by the

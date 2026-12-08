@@ -17,6 +17,10 @@ const (
 	// testArchX86_64 is the host architecture used in test data.
 	testArchX86_64 = "x86_64"
 
+	// testArchAARCH64 is the arm64 architecture as QEMU names it
+	// (qemu-system-aarch64, not qemu-system-arm64).
+	testArchAARCH64 = "aarch64"
+
 	// testVMTypeQEMU and testVMTypeVZ are VM backend types used in test data.
 	testVMTypeQEMU = "qemu"
 	testVMTypeVZ   = "vz"
