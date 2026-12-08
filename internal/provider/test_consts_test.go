@@ -4,6 +4,7 @@ package provider_test
 const (
 	testSummarySSHTransport     = "SSH Transport Error"
 	testSummaryPostCreateFailed = "Instance Created but Post-Create Step Failed"
+	testSummaryRestartFailed    = "Instance Updated but Restart Failed"
 	attrAutostart               = "autostart"
 	attrRunning                 = "running"
 	attrCPUs                    = "cpus"

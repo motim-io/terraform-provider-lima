@@ -1613,7 +1613,8 @@ func TestInstanceUpdateEditRestoreError(t *testing.T) {
 	svc := newFakeInstanceService()
 	svc.startErr = errFakeOp
 	// Stopped after the failed start: the degraded-start tolerance must not
-	// swallow the error.
+	// swallow the error. The failed restart now records truthful state: the
+	// config WAS applied, so the plan values go to state with running=false.
 	stopped := baseInstance()
 	stopped.Status = instanceStatusStopped
 	svc.instances[instanceName] = stopped
@@ -1626,9 +1627,204 @@ func TestInstanceUpdateEditRestoreError(t *testing.T) {
 	resp := updateResponse(t, res)
 	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
 
-	if !resp.Diagnostics.HasError() {
-		t.Error("Update() expected an error diagnostic when the post-edit start fails, got none")
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			d.Summary() == testSummaryRestartFailed
+	}) {
+		t.Errorf("diagnostics = %v, want a %q error", resp.Diagnostics, testSummaryRestartFailed)
 	}
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Update() should record the applied config with running=false after a failed restart")
+	}
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false after a failed restart")
+	}
+
+	if model.CPUs.ValueInt64() != 8 {
+		t.Errorf("state cpus = %d, want 8 (the applied plan value)", model.CPUs.ValueInt64())
+	}
+
+	if model.ID.IsNull() || model.ID.IsUnknown() {
+		t.Errorf("state id = %v, want a known value", model.ID)
+	}
+}
+
+func TestInstanceUpdateEditRestoreFailureRefreshFails(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	// The pre-fetch succeeds; the re-inspection after the failed start and
+	// the recovery refresh both fail (transient read failure mid-orchestration).
+	svc.listErrAfterCalls = 1
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			d.Summary() == testSummaryRestartFailed
+	}) {
+		t.Errorf("diagnostics = %v, want a %q error", resp.Diagnostics, testSummaryRestartFailed)
+	}
+
+	// The best-effort refresh failure must not prevent the state recording.
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Update() should record state even when the best-effort refresh fails")
+	}
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false when the refresh fails after a failed restart")
+	}
+
+	if model.CPUs.ValueInt64() != 8 {
+		t.Errorf("state cpus = %d, want 8 (the applied plan value)", model.CPUs.ValueInt64())
+	}
+}
+
+func TestInstanceUpdateEditRestoreFailureSSH(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = fmt.Errorf("ssh: exit 255: %w", domain.ErrSSHTransport)
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			d.Summary() == testSummaryRestartFailed &&
+			strings.Contains(d.Detail(), "ssh: exit 255")
+	}) {
+		t.Errorf("diagnostics = %v, want a restart-failure error carrying the SSH cause",
+			resp.Diagnostics)
+	}
+
+	if resp.State.Raw.IsNull() {
+		t.Error("Update() should record state for an SSH-transport restart failure")
+	}
+}
+
+func TestInstanceUpdateEditRestoreFailureStateReadable(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Update() should record the partially updated instance in state")
+	}
+
+	// Convergence proof: the recorded state is well-formed and the instance
+	// is discoverable, so the next apply/refresh reads it cleanly.
+	readResp := &resource.ReadResponse{State: resp.State}
+	res.Read(context.Background(), resource.ReadRequest{State: resp.State}, readResp)
+
+	if readResp.Diagnostics.HasError() {
+		t.Errorf("Read() on recovered state expected no error, got %v", readResp.Diagnostics)
+	}
+}
+
+func TestInstanceUpdateEditRestoreFailureConverges(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.startErr = errFakeOp
+	stopped := baseInstance()
+	stopped.Status = instanceStatusStopped
+	svc.instances[instanceName] = stopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: true})
+	stateAttrs := instanceAttrs(map[string]any{attrRunning: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("first Update() should record the recovered state")
+	}
+
+	// Second apply converges without re-editing: the config is already
+	// applied (state cpus=8), and the running diff retries the start.
+	svc.startErr = nil
+	convergedState := instanceAttrs(map[string]any{attrCPUs: 8, attrRunning: false})
+
+	resp2 := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, convergedState), resp2)
+
+	if resp2.Diagnostics.HasError() {
+		t.Errorf("second Update() expected no error, got %v", resp2.Diagnostics)
+	}
+
+	if got := countCalls(svc.calls, "EditInstance"); got != 1 {
+		t.Errorf("EditInstance call count = %d, want 1 (no re-edit on convergence)", got)
+	}
+
+	if got := countCalls(svc.calls, "StartInstance"); got != 2 {
+		t.Errorf("StartInstance call count = %d, want 2 (failed restore + convergence start)", got)
+	}
+}
+
+// countCalls counts how many times name appears in the fake service's call log.
+func countCalls(calls []string, name string) int {
+	count := 0
+
+	for _, call := range calls {
+		if call == name {
+			count++
+		}
+	}
+
+	return count
 }
 
 func TestInstanceUpdateEditError(t *testing.T) {

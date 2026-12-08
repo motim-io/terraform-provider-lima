@@ -1081,8 +1081,7 @@ func (r *instanceResource) applyEdit(
 
 	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
-		sum, detail := serviceError(err, "Unable to Update Instance Power State")
-		resp.Diagnostics.AddError(sum, detail)
+		r.recoverAfterFailedRestore(ctx, svc, &plan, name, err, resp)
 
 		return
 	}
@@ -1149,6 +1148,28 @@ func (r *instanceResource) recoverPartialCreate(
 		fmt.Sprintf("The Lima instance %q was created, but a post-create step failed: %s. "+
 			"The instance is recorded in state so 'tofu destroy' removes it; "+
 			"the next apply retries the failed step.", name, cause),
+	)
+}
+
+// recoverAfterFailedRestore records truthful state after the edit was applied
+// but the power-state restore failed: the plan model (the config WAS applied)
+// with running=false plus a best-effort refresh (live values win when
+// readable), and a dedicated error naming the remedies. The framework
+// persists state set alongside an error diagnostic.
+func (r *instanceResource) recoverAfterFailedRestore(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	cause error, resp *resource.UpdateResponse,
+) {
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
+	model.Running = types.BoolValue(false)
+	r.refreshInstance(ctx, svc, model)
+	resp.State.Set(ctx, model)
+
+	resp.Diagnostics.AddError(
+		"Instance Updated but Restart Failed",
+		fmt.Sprintf("The Lima instance %q was edited, but the restart after the edit failed: %s. "+
+			"The instance is recorded in state as stopped, so the next apply retries the start "+
+			"and 'tofu destroy' removes it.", name, cause),
 	)
 }
 

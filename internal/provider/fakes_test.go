@@ -122,6 +122,11 @@ type fakeInstanceService struct {
 	// startDegraded simulates a degraded start: StartInstance returns
 	// startErr but the instance ends up Running.
 	startDegraded bool
+	// listErrAfterCalls makes ListInstance fail once the number of successful
+	// calls exceeds this value (0 disables it). Models a transient read
+	// failure mid-orchestration; listCalls counts the successful calls.
+	listErrAfterCalls int
+	listCalls         int
 }
 
 func newFakeInstanceService() *fakeInstanceService {
@@ -145,6 +150,8 @@ func newFakeInstanceService() *fakeInstanceService {
 		editCfg:             nil,
 		createStatus:        "",
 		startDegraded:       false,
+		listErrAfterCalls:   0,
+		listCalls:           0,
 	}
 }
 
@@ -304,6 +311,12 @@ func (f *fakeInstanceService) StopInstance(_ context.Context, name string) error
 func (f *fakeInstanceService) ListInstance(_ context.Context, name string) (domain.Instance, error) {
 	if f.listErr != nil {
 		return domain.Instance{}, f.listErr
+	}
+
+	f.listCalls++
+
+	if f.listErrAfterCalls > 0 && f.listCalls > f.listErrAfterCalls {
+		return domain.Instance{}, errFakeOp
 	}
 
 	inst, ok := f.instances[name]
