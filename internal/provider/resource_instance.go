@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -772,16 +773,14 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 
 	err = r.createInstance(ctx, svc, name, cfg)
 	if err != nil {
-		sum, detail := serviceError(err, "Unable to Create Instance")
-		resp.Diagnostics.AddError(sum, detail)
+		r.reportCreateError(ctx, svc, &model, name, err, resp)
 
 		return
 	}
 
 	degraded, err := r.startIfRunning(ctx, svc, name, model.Running)
 	if err != nil {
-		sum, detail := serviceError(err, "Unable to Start Instance")
-		resp.Diagnostics.AddError(sum, detail)
+		r.recoverPartialCreate(ctx, svc, &model, name, err, resp)
 
 		return
 	}
@@ -1110,6 +1109,47 @@ func (r *instanceResource) refreshInstance(ctx context.Context, svc domain.Insta
 	}
 
 	model.ApplyInstance(inst)
+}
+
+// reportCreateError turns a createInstance failure into a diagnostic: a
+// post-create failure recovers the partially created instance into state
+// (the VM exists); any other error — including an already-existing name —
+// is reported as-is and leaves state untouched.
+func (r *instanceResource) reportCreateError(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	cause error, resp *resource.CreateResponse,
+) {
+	if errors.Is(cause, domain.ErrPostCreateFailure) {
+		r.recoverPartialCreate(ctx, svc, model, name, cause, resp)
+
+		return
+	}
+
+	sum, detail := serviceError(cause, "Unable to Create Instance")
+	resp.Diagnostics.AddError(sum, detail)
+}
+
+// recoverPartialCreate records a partially created instance in state after a
+// post-create failure. The VM exists (limactl create or clone succeeded
+// moments earlier), so the plan model is written to state with running=false
+// plus a best-effort refresh (live values win when readable), letting tofu
+// destroy clean it up and the next apply converge. The diagnostic names the
+// failed step and both remedies.
+func (r *instanceResource) recoverPartialCreate(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	cause error, resp *resource.CreateResponse,
+) {
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
+	model.Running = types.BoolValue(false)
+	r.refreshInstance(ctx, svc, model)
+	resp.State.Set(ctx, model)
+
+	resp.Diagnostics.AddError(
+		"Instance Created but Post-Create Step Failed",
+		fmt.Sprintf("The Lima instance %q was created, but a post-create step failed: %s. "+
+			"The instance is recorded in state so 'tofu destroy' removes it; "+
+			"the next apply retries the failed step.", name, cause),
+	)
 }
 
 // applyProtected applies the protected state change when the plan differs.

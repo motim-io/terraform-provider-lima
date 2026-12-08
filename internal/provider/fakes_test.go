@@ -14,6 +14,10 @@ import (
 
 var errFakeOp = errors.New("fake service operation failed")
 
+// errInstanceExists models a create failure where the instance name is
+// already taken by an external instance.
+var errInstanceExists = errors.New("cannot create instance: instance already exists")
+
 // errEditRunning mirrors Lima's constraint that limactl edit refuses running
 // instances (cmd/limactl/edit.go).
 var errEditRunning = errors.New("cannot edit a running instance")
@@ -92,8 +96,12 @@ func baseHostInfo() domain.HostInfo {
 // ── Instance ────────────────────────────────────────────────────────────────
 
 type fakeInstanceService struct {
-	instances           map[string]domain.Instance
-	createErr           error
+	instances map[string]domain.Instance
+	createErr error
+	// postCreateErr simulates a post-create step failure (protect/autostart
+	// in the real service): the instance IS registered, then this error is
+	// returned by CreateInstance.
+	postCreateErr       error
 	editErr             error
 	deleteErr           error
 	protectErr          error
@@ -120,6 +128,7 @@ func newFakeInstanceService() *fakeInstanceService {
 	return &fakeInstanceService{
 		instances:           map[string]domain.Instance{},
 		createErr:           nil,
+		postCreateErr:       nil,
 		editErr:             nil,
 		deleteErr:           nil,
 		protectErr:          nil,
@@ -157,6 +166,10 @@ func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg
 	}
 
 	f.instances[name] = inst
+
+	if f.postCreateErr != nil {
+		return f.postCreateErr
+	}
 
 	return nil
 }

@@ -477,6 +477,8 @@ func TestInstanceCreateRunningError(t *testing.T) {
 	svc.startErr = errFakeOp
 	// A stopped instance after the failed start keeps the error path: the
 	// degraded-start tolerance only applies when the VM is actually running.
+	// The failed start still recovers the instance into state (the VM was
+	// created moments earlier), so destroy can clean it up.
 	svc.createStatus = instanceStatusStopped
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
@@ -488,6 +490,20 @@ func TestInstanceCreateRunningError(t *testing.T) {
 
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected an error diagnostic when StartInstance fails, got none")
+	}
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Create() should record the partially created instance in state")
+	}
+
+	model := recoveredModel(t, resp)
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false after a failed start")
+	}
+
+	if model.ID.IsNull() || model.ID.IsUnknown() {
+		t.Errorf("state id = %v, want a known value", model.ID)
 	}
 }
 
@@ -542,20 +558,36 @@ func TestInstanceCreateRunningStartErrorListFails(t *testing.T) {
 	resp := createResponse(t, res)
 	res.Create(context.Background(), createRequest(t, res, attrs), resp)
 
-	// The re-inspection failure must not mask the start failure.
+	// The re-inspection failure must not mask the start failure, and it must
+	// not prevent recovery: the instance is recorded in state even when the
+	// best-effort refresh cannot read it.
 	if !resp.Diagnostics.HasError() {
 		t.Error("Create() expected an error when start fails and re-inspection fails, got none")
 	}
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Create() should record the partially created instance in state")
+	}
+
+	model := recoveredModel(t, resp)
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false when the refresh fails after a failed start")
+	}
 }
 
-func TestInstanceCreateSSHTransportError(t *testing.T) {
+// TestInstanceCreateSSHTransportStartErrorRecovers verifies that an SSH
+// transport failure during the post-create start recovers the instance into
+// state: the VM was created moments earlier, so the recovery diagnostic owns
+// the error (the raw SSH cause stays in the detail).
+func TestInstanceCreateSSHTransportStartErrorRecovers(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	svc := newFakeInstanceService()
 	svc.startErr = fmt.Errorf("ssh: exit 255: %w", domain.ErrSSHTransport)
 	// Stopped after the failed start, so the degraded-start tolerance does
-	// not kick in and the SSH error must surface with its dedicated summary.
+	// not kick in and the recovery path records the instance.
 	svc.createStatus = instanceStatusStopped
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
@@ -566,9 +598,184 @@ func TestInstanceCreateSSHTransportError(t *testing.T) {
 	res.Create(context.Background(), createRequest(t, res, attrs), resp)
 
 	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
-		return d.Severity() == diag.SeverityError && d.Summary() == testSummarySSHTransport
+		return d.Severity() == diag.SeverityError &&
+			d.Summary() == testSummaryPostCreateFailed &&
+			strings.Contains(d.Detail(), "ssh: exit 255")
 	}) {
-		t.Errorf("diagnostics = %v, want an %q error", resp.Diagnostics, testSummarySSHTransport)
+		t.Errorf("diagnostics = %v, want a post-create recovery error carrying the SSH cause",
+			resp.Diagnostics)
+	}
+
+	if resp.State.Raw.IsNull() {
+		t.Error("Create() should record the partially created instance in state")
+	}
+}
+
+func TestInstanceCreatePostCreateFailureRecovers(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.postCreateErr = fmt.Errorf("%w: enable protection: %w",
+		domain.ErrPostCreateFailure, errFakeOp)
+	svc.createStatus = instanceStatusStopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			d.Summary() == testSummaryPostCreateFailed &&
+			strings.Contains(d.Detail(), instanceName) &&
+			strings.Contains(d.Detail(), "tofu destroy")
+	}) {
+		t.Errorf("diagnostics = %v, want a post-create recovery error naming %q",
+			resp.Diagnostics, instanceName)
+	}
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Create() should record the partially created instance in state")
+	}
+
+	model := recoveredModel(t, resp)
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false after a failed post-create step")
+	}
+
+	if model.ID.IsNull() || model.ID.IsUnknown() {
+		t.Errorf("state id = %v, want a known value", model.ID)
+	}
+
+	if model.Name.ValueString() != instanceName {
+		t.Errorf("state name = %q, want %q", model.Name.ValueString(), instanceName)
+	}
+}
+
+// recoveredModel reads a Create response state back into an InstanceModel.
+func recoveredModel(t *testing.T, resp *resource.CreateResponse) limaProvider.InstanceModel {
+	t.Helper()
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	return model
+}
+
+func TestInstanceCreatePostCreateFailureRefreshSucceeds(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.postCreateErr = fmt.Errorf("%w: enable autostart: %w",
+		domain.ErrPostCreateFailure, errFakeOp)
+	svc.createStatus = instanceStatusStopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Create() should record the partially created instance in state")
+	}
+
+	model := recoveredModel(t, resp)
+
+	// The best-effort refresh succeeded (the fake registered the instance),
+	// so live values win over the plan values.
+	if model.Status.ValueString() != instanceStatusStopped {
+		t.Errorf("state status = %q, want %q from the live instance",
+			model.Status.ValueString(), instanceStatusStopped)
+	}
+
+	if want := "/tmp/lima/data/" + instanceName; model.Dir.ValueString() != want {
+		t.Errorf("state dir = %q, want %q from the live instance", model.Dir.ValueString(), want)
+	}
+
+	if model.Running.ValueBool() {
+		t.Error("state running = true, want false for a stopped live instance")
+	}
+}
+
+func TestInstanceCreatePlainCreateErrorStaysStateless(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.createErr = errFakeOp
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError &&
+			d.Summary() == "Unable to Create Instance"
+	}) {
+		t.Errorf("diagnostics = %v, want an 'Unable to Create Instance' error", resp.Diagnostics)
+	}
+
+	if !resp.State.Raw.IsNull() {
+		t.Error("Create() should not record state for a plain create failure")
+	}
+}
+
+func TestInstanceCreateAlreadyExistsStaysStateless(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.createErr = errInstanceExists
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected an error for an already-existing instance name, got none")
+	}
+
+	// False-positive guard: an externally-created instance must never enter
+	// state, or a future destroy would delete someone else's VM.
+	if !resp.State.Raw.IsNull() {
+		t.Error("Create() should not record state when the create itself failed")
+	}
+}
+
+func TestInstanceCreatePostCreateFailureStateReadable(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.postCreateErr = fmt.Errorf("%w: enable protection: %w",
+		domain.ErrPostCreateFailure, errFakeOp)
+	svc.createStatus = instanceStatusStopped
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	if resp.State.Raw.IsNull() {
+		t.Fatal("Create() should record the partially created instance in state")
+	}
+
+	// Convergence proof: the recorded state is well-formed and the instance
+	// is discoverable, so the next apply/refresh reads it cleanly.
+	readResp := &resource.ReadResponse{State: resp.State}
+	res.Read(context.Background(), resource.ReadRequest{State: resp.State}, readResp)
+
+	if readResp.Diagnostics.HasError() {
+		t.Errorf("Read() on recovered state expected no error, got %v", readResp.Diagnostics)
 	}
 }
 
