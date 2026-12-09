@@ -248,7 +248,11 @@ func instanceListMapAttributes() map[string]schema.Attribute {
 			Optional:      true,
 			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
 			ElementType:   types.StringType,
-			Description:   "Excluded block devices.",
+			Description: "Host block devices to attach to the instance (e.g. `/dev/disk4`); " +
+				"Lima attaches them to the guest rather than excluding them. Requires the " +
+				"`vz` backend and a privileged sudoers helper — generate it with " +
+				"`limactl sudoers --block-device=<device>` and install it under " +
+				"`/etc/sudoers.d/`; without it, starting the instance fails.",
 		},
 		attrMountTypesUnsupported: schema.ListAttribute{
 			Optional:      true,

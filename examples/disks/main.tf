@@ -6,7 +6,7 @@
 #     montagem opcionais dentro do guest
 #
 # Discos existentes podem ser adotados com:
-#   terraform import lima_disk.data tf-lima-example-disks-data
+#   terraform import lima_disk.data local/tf-lima-example-disks-data
 
 terraform {
   required_providers {

@@ -9,7 +9,7 @@
 #       limactl snapshot apply tf-lima-example-snapshot-demo --id <id>
 #   - snapshots existentes podem ser adotados com:
 #       terraform import lima_snapshot.before_upgrade \
-#         tf-lima-example-snapshot-demo/before-upgrade
+#         local/tf-lima-example-snapshot-demo/before-upgrade
 
 terraform {
   required_providers {

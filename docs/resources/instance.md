@@ -27,7 +27,7 @@ Manages a Lima VM instance.
 - `autostart` (Boolean) Start the instance at boot.
 - `autostart_condition` (String) Autostart trigger: `login` starts the instance when a user session opens; `boot` starts it at system boot (headless). Only relevant when `autostart = true`.
 - `autostart_keep_alive` (Boolean) Let Lima restart the instance when the host agent exits unexpectedly. Only relevant when `autostart = true`.
-- `block_devices` (List of String) Excluded block devices.
+- `block_devices` (List of String) Host block devices to attach to the instance (e.g. `/dev/disk4`); Lima attaches them to the guest rather than excluding them. Requires the `vz` backend and a privileged sudoers helper — generate it with `limactl sudoers --block-device=<device>` and install it under `/etc/sudoers.d/`; without it, starting the instance fails.
 - `ca_certs` (Attributes) CA certificate configuration. (see [below for nested schema](#nestedatt--ca_certs))
 - `clone_from` (String) Source Lima instance name to clone from. Mutually exclusive with `template`, `config`, and `images`. Uses `limactl clone` under the hood.
 - `config` (String) Full Lima YAML document. Overlays on top of `template` when both are set.
