@@ -16,16 +16,15 @@ import (
 // every failure mode skips silently and keeps the previous state list.
 
 // listReconciler bundles the per-list callbacks reconcileModelList needs:
-// the live entries to reconcile against, the state-list unpacker, the
-// identity keys (declared entry and live view), the field-level reconciliation
-// and the object rebuild.
+// the shared comparison matcher (identity keys and field comparator — the
+// same ones the edit no-op guard uses), the live entries to reconcile
+// against, the state-list unpacker and the object rebuild.
 type listReconciler[E, V any] struct {
-	live         []V
-	unpack       func(types.List) ([]E, error)
-	identityOf   func(E) string
-	viewIdentity func(V) string
-	fields       func(E, V) (E, bool)
-	rebuild      func(E, types.Object) (types.Object, bool)
+	listMatcher[E, V]
+
+	live    []V
+	unpack  func(types.List) ([]E, error)
+	rebuild func(E, types.Object) (types.Object, bool)
 }
 
 // reconcileInstanceLists updates the model's mounts, port_forwards and
@@ -47,32 +46,26 @@ func reconcileInstanceLists(ctx context.Context, model *InstanceModel, inst doma
 	plain := view.Plain != nil && *view.Plain
 
 	reconcileModelList(ctx, &model.Mounts, plain, listReconciler[domain.MountShape, domain.MountView]{
-		live:         view.Mounts,
-		unpack:       MountsFromList,
-		identityOf:   mountIdentity,
-		viewIdentity: mountViewIdentity,
-		fields:       reconcileMountFields,
+		listMatcher: newMountMatcher(),
+		live:        view.Mounts,
+		unpack:      MountsFromList,
 		rebuild: func(mount domain.MountShape, _ types.Object) (types.Object, bool) {
 			return mountShapeToObject(mount)
 		},
 	})
 
 	reconcileModelList(ctx, &model.PortForwards, plain, listReconciler[domain.PortForwardShape, domain.PortForwardView]{
-		live:         view.PortForwards,
-		unpack:       PortForwardsFromList,
-		identityOf:   portForwardIdentity,
-		viewIdentity: portForwardViewIdentity,
-		fields:       reconcilePortForwardFields,
-		rebuild:      portForwardShapeToObject,
+		listMatcher: newPortForwardMatcher(),
+		live:        view.PortForwards,
+		unpack:      PortForwardsFromList,
+		rebuild:     portForwardShapeToObject,
 	})
 
 	// Additional disks are not affected by plain mode: Lima keeps them there.
 	reconcileModelList(ctx, &model.AdditionalDisks, false, listReconciler[domain.AdditionalDisk, domain.AdditionalDisk]{
-		live:         view.AdditionalDisks,
-		unpack:       AdditionalDisksFromList,
-		identityOf:   diskIdentity,
-		viewIdentity: diskIdentity,
-		fields:       reconcileDiskFields,
+		listMatcher: newDiskMatcher(),
+		live:        view.AdditionalDisks,
+		unpack:      AdditionalDisksFromList,
 		rebuild: func(disk domain.AdditionalDisk, _ types.Object) (types.Object, bool) {
 			return additionalDiskShapeToObject(disk)
 		},
@@ -202,9 +195,9 @@ func findLiveEntry[V any](live []V, viewIdentityOf func(V) string, identity stri
 	return nil
 }
 
-// reconcilePtr applies the reverse of the declared-pointer comparison: a
-// declared (non-nil) field whose live value differs is updated from live; a
-// declared-nil field stays nil (Lima defaults it).
+// reconcilePtr applies the declared-pointer rule: a declared (non-nil) field
+// whose live value differs is updated from live; a declared-nil field stays
+// nil (Lima defaults it).
 func reconcilePtr[T comparable](live *T, declared *T) (*T, bool) {
 	if declared == nil {
 		return nil, false
@@ -217,9 +210,9 @@ func reconcilePtr[T comparable](live *T, declared *T) (*T, bool) {
 	return live, true
 }
 
-// reconcileString applies the reverse of stringDrifted: a declared
-// (non-empty) string that differs is updated from live; an empty declared
-// string is not a declaration.
+// reconcileString applies the declared-string rule: a declared (non-empty)
+// string that differs is updated from live; an empty declared string is not a
+// declaration.
 func reconcileString(declared, live string) (string, bool) {
 	if declared == "" || declared == live {
 		return declared, false
@@ -228,8 +221,8 @@ func reconcileString(declared, live string) (string, bool) {
 	return live, true
 }
 
-// reconcileFlag applies the reverse of the flag rule: a flag declared true
-// that live lost is updated from live.
+// reconcileFlag applies the declared-flag rule: a flag declared true that
+// live lost is updated from live.
 func reconcileFlag(declared, live bool) (bool, bool) {
 	if !declared || live {
 		return declared, false
@@ -238,9 +231,11 @@ func reconcileFlag(declared, live bool) (bool, bool) {
 	return live, true
 }
 
-// reconcileMountFields updates every declared (non-null) mount field whose
-// live value differs. A declared option block against a nil live block keeps
-// the declared block (the comparison treats that as a match).
+// reconcileMountFields is the single source of truth for the mount
+// declared-vs-live comparison — the edit no-op guard derives from it through
+// listmatch.go. It updates every declared (non-null) mount field whose live
+// value differs. A declared option block against a nil live block keeps the
+// declared block (the comparison treats that as a match).
 func reconcileMountFields(declared domain.MountShape, live domain.MountView) (domain.MountShape, bool) {
 	out := declared
 	changed := false
@@ -325,9 +320,11 @@ func reconcileVirtiofs(declared *domain.VirtiofsShape, live *domain.VirtiofsShap
 	return &out, changed
 }
 
-// reconcilePortForwardFields updates every declared port-forward field whose
-// live value differs. Declared port ranges are never compared: Lima expands
-// ranges into individual entries.
+// reconcilePortForwardFields is the single source of truth for the
+// port-forward declared-vs-live comparison — the edit no-op guard derives
+// from it through listmatch.go. It updates every declared field whose live
+// value differs. Declared port ranges are never compared: Lima expands ranges
+// into individual entries.
 func reconcilePortForwardFields(declared domain.PortForwardShape,
 	live domain.PortForwardView,
 ) (domain.PortForwardShape, bool) {
@@ -394,6 +391,9 @@ func reconcilePortForwardProtoFlags(out *domain.PortForwardShape,
 	return changed
 }
 
+// reconcileDiskFields is the single source of truth for the additional-disk
+// declared-vs-live comparison — the edit no-op guard derives from it through
+// listmatch.go. It updates every declared field whose live value differs.
 func reconcileDiskFields(declared domain.AdditionalDisk, live domain.AdditionalDisk) (domain.AdditionalDisk, bool) {
 	out := declared
 	changed := false

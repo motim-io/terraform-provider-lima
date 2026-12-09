@@ -59,55 +59,69 @@ func NormalizeMountLocation(loc string) string {
 }
 
 func PreservedMounts(live []domain.MountView, previous []domain.MountShape) []domain.MountView {
-	return preservedMounts(live, previous)
+	return preservedEntries(newMountMatcher(), live, previous)
 }
 
 func PreservedPortForwards(live []domain.PortForwardView,
 	previous []domain.PortForwardShape,
 ) []domain.PortForwardView {
-	return preservedPortForwards(live, previous)
+	return preservedEntries(newPortForwardMatcher(), live, previous)
 }
 
 func PreservedDisks(live []domain.AdditionalDisk, previous []domain.AdditionalDisk) []domain.AdditionalDisk {
-	return preservedDisks(live, previous)
+	return preservedEntries(newDiskMatcher(), live, previous)
 }
 
 func MergeMountsForEdit(declared []domain.MountShape, preserved []domain.MountView) []domain.MountShape {
-	return mergeMountsForEdit(declared, preserved)
+	return mergeForEdit(newMountMatcher(), declared, preserved, toMountShape)
 }
 
 func MergePortForwardsForEdit(declared []domain.PortForwardShape,
 	preserved []domain.PortForwardView,
 ) []domain.PortForwardShape {
-	return mergePortForwardsForEdit(declared, preserved)
+	return mergeForEdit(newPortForwardMatcher(), declared, preserved, toPortForwardShape)
 }
 
 func MergeDisksForEdit(declared []domain.AdditionalDisk, preserved []domain.AdditionalDisk) []domain.AdditionalDisk {
-	return mergeDisksForEdit(declared, preserved)
+	return mergeForEdit(newDiskMatcher(), declared, preserved, toAdditionalDisk)
 }
 
 func MountMatchesLive(live domain.MountView, declared domain.MountShape) bool {
-	return mountMatchesLive(live, declared)
+	return matchesLive(newMountMatcher(), live, declared)
 }
 
 func PortForwardMatchesLive(live domain.PortForwardView, declared domain.PortForwardShape) bool {
-	return portForwardMatchesLive(live, declared)
+	return matchesLive(newPortForwardMatcher(), live, declared)
 }
 
 func DiskMatchesLive(live domain.AdditionalDisk, declared domain.AdditionalDisk) bool {
-	return diskMatchesLive(live, declared)
+	return matchesLive(newDiskMatcher(), live, declared)
+}
+
+func ReconcileMountFields(declared domain.MountShape, live domain.MountView) (domain.MountShape, bool) {
+	return reconcileMountFields(declared, live)
+}
+
+func ReconcilePortForwardFields(declared domain.PortForwardShape,
+	live domain.PortForwardView,
+) (domain.PortForwardShape, bool) {
+	return reconcilePortForwardFields(declared, live)
+}
+
+func ReconcileDiskFields(declared domain.AdditionalDisk, live domain.AdditionalDisk) (domain.AdditionalDisk, bool) {
+	return reconcileDiskFields(declared, live)
 }
 
 func MountsEditIsNoOp(final []domain.MountShape, live []domain.MountView) bool {
-	return mountsEditIsNoOp(final, live)
+	return editIsNoOp(newMountMatcher(), final, live)
 }
 
 func PortForwardsEditIsNoOp(final []domain.PortForwardShape, live []domain.PortForwardView) bool {
-	return portForwardsEditIsNoOp(final, live)
+	return editIsNoOp(newPortForwardMatcher(), final, live)
 }
 
 func DisksEditIsNoOp(final []domain.AdditionalDisk, live []domain.AdditionalDisk) bool {
-	return disksEditIsNoOp(final, live)
+	return editIsNoOp(newDiskMatcher(), final, live)
 }
 
 // ── Update-path list-edit symbols (resource_instance.go) exported for testing

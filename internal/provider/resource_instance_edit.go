@@ -619,126 +619,125 @@ func editListEntries(inst domain.Instance, state *InstanceModel, cfg *domain.Ins
 		return
 	}
 
-	applyMountListEdit(cfg, view, state.Mounts)
-	applyPortForwardListEdit(cfg, view, state.PortForwards)
-	applyDiskListEdit(cfg, view, state.AdditionalDisks)
+	applyListEdit(cfg, view, state.Mounts, newMountEditor())
+	applyListEdit(cfg, view, state.PortForwards, newPortForwardEditor())
+	applyListEdit(cfg, view, state.AdditionalDisks, newDiskEditor())
 }
 
-// applyMountListEdit finalizes cfg.Mounts: unchanged → nil; plain mode → nil;
-// otherwise declared entries plus preserved template entries, dropped when the
-// merged list already matches the live config.
-func applyMountListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
-	if cfg.Mounts == nil {
-		return
-	}
+// listEditor bundles the per-list in-place-edit callbacks applyListEdit
+// needs on top of the shared matcher: how to read the declared list out of
+// cfg, the live entries to compare against, the plain-mode gate (mounts and
+// port forwards drop in plain mode; disks do not) and the view→declared
+// conversion for preserved entries.
+type listEditor[E, V any] struct {
+	listMatcher[E, V]
 
-	previous, previousOK := declaredMounts(stateList)
-
-	if previousOK && !listsDiffer(cfg.Mounts, previous) {
-		cfg.Mounts = nil
-
-		return
-	}
-
-	if view.Plain != nil && *view.Plain {
-		cfg.Mounts = nil
-
-		return
-	}
-
-	final := mergeMountsForEdit(cfg.Mounts, preservedMounts(view.Mounts, previous))
-
-	if mountsEditIsNoOp(final, view.Mounts) {
-		cfg.Mounts = nil
-
-		return
-	}
-
-	cfg.Mounts = final
+	plainGated bool
+	declaredOf func(cfg *domain.InstanceConfig) *[]E
+	liveOf     func(view domain.InstanceConfigView) []V
+	toDeclared func(V) E
+	unpack     func(types.List) ([]E, error)
 }
 
-func applyPortForwardListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
-	if cfg.PortForwards == nil {
-		return
+// newMountEditor returns the mounts list editor.
+func newMountEditor() listEditor[domain.MountShape, domain.MountView] {
+	return listEditor[domain.MountShape, domain.MountView]{
+		listMatcher: newMountMatcher(),
+		plainGated:  true,
+		declaredOf: func(cfg *domain.InstanceConfig) *[]domain.MountShape {
+			return &cfg.Mounts
+		},
+		liveOf: func(view domain.InstanceConfigView) []domain.MountView {
+			return view.Mounts
+		},
+		toDeclared: toMountShape,
+		unpack:     MountsFromList,
 	}
-
-	previous, previousOK := declaredPortForwards(stateList)
-
-	if previousOK && !listsDiffer(cfg.PortForwards, previous) {
-		cfg.PortForwards = nil
-
-		return
-	}
-
-	if view.Plain != nil && *view.Plain {
-		cfg.PortForwards = nil
-
-		return
-	}
-
-	final := mergePortForwardsForEdit(cfg.PortForwards, preservedPortForwards(view.PortForwards, previous))
-
-	if portForwardsEditIsNoOp(final, view.PortForwards) {
-		cfg.PortForwards = nil
-
-		return
-	}
-
-	cfg.PortForwards = final
 }
 
-func applyDiskListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
-	if cfg.AdditionalDisks == nil {
-		return
+// newPortForwardEditor returns the port-forwards list editor.
+func newPortForwardEditor() listEditor[domain.PortForwardShape, domain.PortForwardView] {
+	return listEditor[domain.PortForwardShape, domain.PortForwardView]{
+		listMatcher: newPortForwardMatcher(),
+		plainGated:  true,
+		declaredOf: func(cfg *domain.InstanceConfig) *[]domain.PortForwardShape {
+			return &cfg.PortForwards
+		},
+		liveOf: func(view domain.InstanceConfigView) []domain.PortForwardView {
+			return view.PortForwards
+		},
+		toDeclared: toPortForwardShape,
+		unpack:     PortForwardsFromList,
 	}
-
-	previous, previousOK := declaredDisks(stateList)
-
-	if previousOK && !listsDiffer(cfg.AdditionalDisks, previous) {
-		cfg.AdditionalDisks = nil
-
-		return
-	}
-
-	final := mergeDisksForEdit(cfg.AdditionalDisks, preservedDisks(view.AdditionalDisks, previous))
-
-	if disksEditIsNoOp(final, view.AdditionalDisks) {
-		cfg.AdditionalDisks = nil
-
-		return
-	}
-
-	cfg.AdditionalDisks = final
 }
 
-// declaredMounts unpacks the state's declared mounts. A malformed state list
-// yields nil entries (preserve everything live) and previousOK=false (the
-// list counts as changed).
-func declaredMounts(stateList types.List) ([]domain.MountShape, bool) {
-	declared, err := MountsFromList(stateList)
+// newDiskEditor returns the additional-disks list editor. Disks are not
+// affected by plain mode: Lima keeps them there.
+func newDiskEditor() listEditor[domain.AdditionalDisk, domain.AdditionalDisk] {
+	return listEditor[domain.AdditionalDisk, domain.AdditionalDisk]{
+		listMatcher: newDiskMatcher(),
+		plainGated:  false,
+		declaredOf: func(cfg *domain.InstanceConfig) *[]domain.AdditionalDisk {
+			return &cfg.AdditionalDisks
+		},
+		liveOf: func(view domain.InstanceConfigView) []domain.AdditionalDisk {
+			return view.AdditionalDisks
+		},
+		toDeclared: toAdditionalDisk,
+		unpack:     AdditionalDisksFromList,
+	}
+}
+
+// applyListEdit finalizes one declared list of cfg: unchanged → nil; plain
+// mode (for gated lists) → nil; otherwise declared entries plus preserved
+// template entries, dropped when the merged list already matches the live
+// config.
+func applyListEdit[E, V any](cfg *domain.InstanceConfig, view domain.InstanceConfigView,
+	stateList types.List,
+	editor listEditor[E, V],
+) {
+	declared := editor.declaredOf(cfg)
+
+	if *declared == nil {
+		return
+	}
+
+	previous, previousOK := declaredEntries(stateList, editor.unpack)
+
+	if previousOK && !listsDiffer(*declared, previous) {
+		*declared = nil
+
+		return
+	}
+
+	if editor.plainGated && view.Plain != nil && *view.Plain {
+		*declared = nil
+
+		return
+	}
+
+	final := mergeForEdit(editor.listMatcher, *declared,
+		preservedEntries(editor.listMatcher, editor.liveOf(view), previous), editor.toDeclared)
+
+	if editIsNoOp(editor.listMatcher, final, editor.liveOf(view)) {
+		*declared = nil
+
+		return
+	}
+
+	*declared = final
+}
+
+// declaredEntries unpacks the state's declared entries for a list. A
+// malformed state list yields nil entries (preserve everything live) and
+// false (the list counts as changed).
+func declaredEntries[E any](stateList types.List, unpack func(types.List) ([]E, error)) ([]E, bool) {
+	entries, err := unpack(stateList)
 	if err != nil {
 		return nil, false
 	}
 
-	return declared, true
-}
-
-func declaredPortForwards(stateList types.List) ([]domain.PortForwardShape, bool) {
-	declared, err := PortForwardsFromList(stateList)
-	if err != nil {
-		return nil, false
-	}
-
-	return declared, true
-}
-
-func declaredDisks(stateList types.List) ([]domain.AdditionalDisk, bool) {
-	declared, err := AdditionalDisksFromList(stateList)
-	if err != nil {
-		return nil, false
-	}
-
-	return declared, true
+	return entries, true
 }
 
 // knownBool reports whether the value is neither null nor unknown.
