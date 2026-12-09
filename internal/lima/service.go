@@ -281,27 +281,14 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	var resolved *ResolvedConfig
-
-	if s.ConfigRouter != nil && cfg != nil {
-		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("resolve instance config: %w", err)
-		}
-
-		resolved = r
+	resolved, err := s.resolveConfig(ctx, cfg, "instance")
+	if err != nil {
+		return err
 	}
 
-	var err error
-
-	if s.KeyedLock != nil {
-		err = AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
-		})
-	} else {
-		err = s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
-	}
-
+	err = s.withLock(name, func() error {
+		return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
+	})
 	if err != nil {
 		return err
 	}
@@ -319,24 +306,14 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	var resolved *ResolvedConfig
-
-	if s.ConfigRouter != nil && cfg != nil {
-		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("resolve clone config: %w", err)
-		}
-
-		resolved = r
+	resolved, err := s.resolveConfig(ctx, cfg, "clone")
+	if err != nil {
+		return err
 	}
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
-		})
-	}
-
-	return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
+	return s.withLock(name, func() error {
+		return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
+	})
 }
 
 // DeleteInstance deletes a Lima instance and waits for it to disappear.
@@ -344,23 +321,14 @@ func (s *Service) DeleteInstance(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			err := s.wrap(s.Controller.DeleteInstance(ctx, name), "delete instance")
-			if err != nil {
-				return err
-			}
+	return s.withLock(name, func() error {
+		err := s.wrap(s.Controller.DeleteInstance(ctx, name), "delete instance")
+		if err != nil {
+			return err
+		}
 
-			return s.waitForAbsence(ctx, name)
-		})
-	}
-
-	err := s.wrap(s.Controller.DeleteInstance(ctx, name), "delete instance")
-	if err != nil {
-		return err
-	}
-
-	return s.waitForAbsence(ctx, name)
+		return s.waitForAbsence(ctx, name)
+	})
 }
 
 // ListInstance returns the named Lima instance.
@@ -420,17 +388,11 @@ func (s *Service) RenameInstance(ctx context.Context, oldName, newName string) e
 
 	msg := fmt.Sprintf("rename instance %q to %q", oldName, newName)
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, newName, func() error {
-			err := s.Controller.RenameInstance(ctx, oldName, newName)
+	return s.withLock(newName, func() error {
+		err := s.Controller.RenameInstance(ctx, oldName, newName)
 
-			return s.wrap(err, msg)
-		})
-	}
-
-	err := s.Controller.RenameInstance(ctx, oldName, newName)
-
-	return s.wrap(err, msg)
+		return s.wrap(err, msg)
+	})
 }
 
 // CreateDisk creates a Lima disk with concurrency and timeout.
@@ -438,23 +400,14 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			err := s.wrap(s.Controller.CreateDisk(ctx, name, sizeBytes, format), "create disk")
-			if err != nil {
-				return err
-			}
+	return s.withLock(name, func() error {
+		err := s.wrap(s.Controller.CreateDisk(ctx, name, sizeBytes, format), "create disk")
+		if err != nil {
+			return err
+		}
 
-			return s.waitForDiskPresence(ctx, name)
-		})
-	}
-
-	err := s.wrap(s.Controller.CreateDisk(ctx, name, sizeBytes, format), "create disk")
-	if err != nil {
-		return err
-	}
-
-	return s.waitForDiskPresence(ctx, name)
+		return s.waitForDiskPresence(ctx, name)
+	})
 }
 
 // ResizeDisk resizes a Lima disk with drift correction.
@@ -492,23 +445,14 @@ func (s *Service) DeleteDisk(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			err := s.wrap(s.Controller.DeleteDisk(ctx, name), "delete disk")
-			if err != nil {
-				return err
-			}
+	return s.withLock(name, func() error {
+		err := s.wrap(s.Controller.DeleteDisk(ctx, name), "delete disk")
+		if err != nil {
+			return err
+		}
 
-			return s.waitForDiskAbsence(ctx, name)
-		})
-	}
-
-	err := s.wrap(s.Controller.DeleteDisk(ctx, name), "delete disk")
-	if err != nil {
-		return err
-	}
-
-	return s.waitForDiskAbsence(ctx, name)
+		return s.waitForDiskAbsence(ctx, name)
+	})
 }
 
 // ImportDisk imports a Lima disk from a file.
@@ -573,15 +517,9 @@ func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceCo
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	var resolved *ResolvedConfig
-
-	if s.ConfigRouter != nil && cfg != nil {
-		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("resolve edit config: %w", err)
-		}
-
-		resolved = r
+	resolved, err := s.resolveConfig(ctx, cfg, "edit")
+	if err != nil {
+		return err
 	}
 
 	return s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
@@ -624,13 +562,9 @@ func (s *Service) CreateNetwork(ctx context.Context, name string, mode NetworkCr
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			return s.wrap(s.Controller.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
-		})
-	}
-
-	return s.wrap(s.Controller.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
+	return s.withLock(name, func() error {
+		return s.wrap(s.Controller.CreateNetwork(ctx, name, mode, bridgeAddress, interfaceName), "create network")
+	})
 }
 
 // DeleteNetwork deletes a Lima network and waits for it to disappear.
@@ -638,23 +572,14 @@ func (s *Service) DeleteNetwork(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, name, func() error {
-			err := s.wrap(s.Controller.DeleteNetwork(ctx, name), "delete network")
-			if err != nil {
-				return err
-			}
+	return s.withLock(name, func() error {
+		err := s.wrap(s.Controller.DeleteNetwork(ctx, name), "delete network")
+		if err != nil {
+			return err
+		}
 
-			return s.waitForNetworkAbsence(ctx, name)
-		})
-	}
-
-	err := s.wrap(s.Controller.DeleteNetwork(ctx, name), "delete network")
-	if err != nil {
-		return err
-	}
-
-	return s.waitForNetworkAbsence(ctx, name)
+		return s.waitForNetworkAbsence(ctx, name)
+	})
 }
 
 // ListNetwork returns the named Lima network.
@@ -689,11 +614,7 @@ func (s *Service) CreateSnapshot(ctx context.Context, instance, tag string) erro
 		return err
 	}
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, instance, create)
-	}
-
-	return create()
+	return s.withLock(instance, create)
 }
 
 // DeleteSnapshot deletes the snapshot with the given ID from the instance.
@@ -712,11 +633,7 @@ func (s *Service) DeleteSnapshot(ctx context.Context, instance, snapshotID strin
 		return err
 	}
 
-	if s.KeyedLock != nil {
-		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, instance, del)
-	}
-
-	return del()
+	return s.withLock(instance, del)
 }
 
 // ListSnapshots returns every snapshot of the instance.
@@ -828,6 +745,34 @@ func (s *Service) withStartTimeout(parent context.Context) (context.Context, con
 	return ctx, cancel
 }
 
+// withLock runs fn under the home-wide shared-setup lock when a KeyedLock is
+// configured; without one, fn runs directly.
+func (s *Service) withLock(key string, fn func() error) error {
+	if s.KeyedLock != nil {
+		return AwaitSharedSetup(s.KeyedLock, s.Options.KeyedLock.DefaultSharedSetupKey, key, fn)
+	}
+
+	return fn()
+}
+
+// resolveConfig resolves cfg through the ConfigRouter when both are available;
+// operation names the operation in the error message. The resolved config is
+// nil when resolution is not needed (no router or no config).
+func (s *Service) resolveConfig(ctx context.Context, cfg *InstanceConfig, operation string) (*ResolvedConfig, error) {
+	var resolved *ResolvedConfig
+
+	if s.ConfigRouter != nil && cfg != nil {
+		r, err := s.ConfigRouter.Resolve(ctx, *cfg)
+		if err != nil {
+			return nil, fmt.Errorf("resolve %s config: %w", operation, err)
+		}
+
+		resolved = r
+	}
+
+	return resolved, nil
+}
+
 // wrapWaitFor wraps a polling error with a descriptive context.
 func wrapWaitFor(err error) error {
 	if err == nil {
@@ -837,68 +782,46 @@ func wrapWaitFor(err error) error {
 	return fmt.Errorf("poll wait: %w", err)
 }
 
-// waitForAbsence polls until the instance no longer exists.
-func (s *Service) waitForAbsence(ctx context.Context, name string) error {
-	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
-		_, listErr := s.Controller.ListInstance(ctx, name)
+// waitForResource polls until the named resource reaches the desired existence
+// state: present waits for it to appear, absent for it to disappear. listFn
+// reports notFound when the resource is gone; kind names the resource in list
+// errors.
+func waitForResource[L any](
+	ctx context.Context, svc *Service, name, kind string, present bool,
+	notFound error, listFn func(context.Context, string) (L, error),
+) error {
+	return wrapWaitFor(svc.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
+		_, listErr := listFn(ctx, name)
 		if listErr != nil {
-			if errors.Is(listErr, ErrInstanceNotFound) {
-				return true, statusAbsent, nil
+			if errors.Is(listErr, notFound) {
+				return !present, statusAbsent, nil
 			}
 
-			return false, "", fmt.Errorf("list instance %q: %w", name, listErr)
+			return false, "", fmt.Errorf("list %s %q: %w", kind, name, listErr)
 		}
 
-		return false, statusPresent, nil
+		return present, statusPresent, nil
 	}))
+}
+
+// waitForAbsence polls until the instance no longer exists.
+func (s *Service) waitForAbsence(ctx context.Context, name string) error {
+	return waitForResource(ctx, s, name, "instance", false, ErrInstanceNotFound, s.Controller.ListInstance)
 }
 
 // waitForDiskAbsence polls until the disk no longer exists.
 func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
-	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
-		_, listErr := s.Controller.ListDisk(ctx, name)
-		if listErr != nil {
-			if errors.Is(listErr, ErrDiskNotFound) {
-				return true, statusAbsent, nil
-			}
-
-			return false, "", fmt.Errorf("list disk %q: %w", name, listErr)
-		}
-
-		return false, statusPresent, nil
-	}))
+	return waitForResource(ctx, s, name, "disk", false, ErrDiskNotFound, s.Controller.ListDisk)
 }
 
 // waitForDiskPresence polls until the disk exists.
 func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
-	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
-		_, listErr := s.Controller.ListDisk(ctx, name)
-		if listErr != nil {
-			if errors.Is(listErr, ErrDiskNotFound) {
-				return false, statusAbsent, nil
-			}
-
-			return false, "", fmt.Errorf("list disk %q: %w", name, listErr)
-		}
-
-		return true, statusPresent, nil
-	}))
+	return waitForResource(ctx, s, name, "disk", true, ErrDiskNotFound, s.Controller.ListDisk)
 }
 
 // waitForNetworkAbsence polls until the network no longer exists.
 func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error {
-	return wrapWaitFor(s.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
-		_, listErr := s.Controller.ListNetwork(ctx, name)
-		if listErr != nil {
-			if errors.Is(listErr, ErrNetworkNotFound) {
-				return true, statusAbsent, nil
-			}
-
-			return false, "", fmt.Errorf("list network %q: %w", name, listErr)
-		}
-
-		return false, statusPresent, nil
-	}))
+	return waitForResource(ctx, s, name, "network", false, ErrNetworkNotFound, s.Controller.ListNetwork)
 }
 
 // wrap wraps an error with an operation label for consistent error context.
