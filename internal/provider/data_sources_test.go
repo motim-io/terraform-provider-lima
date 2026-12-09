@@ -409,6 +409,40 @@ func TestDisksDataSourceRead(t *testing.T) {
 	}
 }
 
+// TestDisksDataSourceReadFaithfulSize pins the A6-A2 fix at the data source
+// boundary: lima_disks must report the exact size of a disk whose size is not
+// a whole number of GiB ("1536MiB"), never a rounded "2GiB".
+func TestDisksDataSourceReadFaithfulSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	disk := baseDisk()
+	disk.Name = "disk-faithful"
+	disk.Size = 1536 * 1024 * 1024 // 1536MiB: not a whole number of GiB
+
+	svc := newFakeDiskService()
+	svc.disks["disk-faithful"] = disk
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[2]()
+	configureDataSource(t, dataSource, newDiskClient(svc))
+
+	resp := emptyDataSourceResponse(t, dataSource)
+	dataSource.Read(context.Background(), dataSourceReadRequest(t, dataSource, nil), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model disksOutputModelForTest
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Disks[0].Size != testSizeFaithful {
+		t.Errorf("disks[0].size = %q, want %q (faithful, not rounded)", model.Disks[0].Size, testSizeFaithful)
+	}
+}
+
 func TestDisksDataSourceReadError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

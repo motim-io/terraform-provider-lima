@@ -205,4 +205,9 @@ const (
 	attrGuestSocket   = "guest_socket"
 	attrReverse       = "reverse"
 	attrFSArgs        = "fs_args"
+
+	// testSizeFaithful is a disk size that is not a whole number of GiB
+	// (1536MiB = 1.5GiB): a lossy formatter rounds it up to "2GiB", so the
+	// A6-A2 size tests pin it as the faithful representation.
+	testSizeFaithful = "1536MiB"
 )

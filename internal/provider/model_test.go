@@ -1,10 +1,12 @@
 package provider_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -483,5 +485,36 @@ func TestApplyDiskLeavesUndeclaredFormatNull(t *testing.T) {
 
 	if model.ActualFormat.ValueString() != diskFormatRaw {
 		t.Errorf("ActualFormat = %q, want %q", model.ActualFormat.ValueString(), diskFormatRaw)
+	}
+}
+
+// TestApplyDiskPreservesSizeNoFalseShrink pins the A6-A2 guard at the model
+// boundary: a live disk of 1536MiB must land in state as a size that parses
+// back to the same byte count, so the grow-only modifier does not report a
+// false "Size Cannot Shrink" on the next plan while the configuration still
+// declares the same size.
+func TestApplyDiskPreservesSizeNoFalseShrink(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	live := baseDisk()
+	live.Size = 1536 * 1024 * 1024 // 1536MiB: not a whole number of GiB
+
+	model := diskModelWithFormat(types.StringValue(diskFormatQcow2))
+	model.ApplyDisk(live)
+
+	if model.Size.ValueString() != testSizeFaithful {
+		t.Fatalf("Size = %q, want %q (faithful size, not a rounded one)",
+			model.Size.ValueString(), testSizeFaithful)
+	}
+
+	// The next plan compares the configured size against the state size with
+	// the grow-only modifier; equal byte counts must pass without error.
+	resp := &planmodifier.StringResponse{}
+	limaProvider.GrowOnlySize{}.PlanModifyString(context.Background(),
+		growOnlyRequest(model.Size, types.StringValue(testSizeFaithful)), resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("PlanModifyString() unexpected diagnostics for unchanged size: %v", resp.Diagnostics)
 	}
 }

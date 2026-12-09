@@ -8,6 +8,15 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+// Shared size strings across the ParseSize/FormatSize tests.
+const (
+	// testSize1GiB is the canonical "1GiB" size string.
+	testSize1GiB = "1GiB"
+	// testSize1536MiB is 1536MiB (1.5GiB): a size that is not a whole
+	// number of GiB, used by the lossless-format tests.
+	testSize1536MiB = "1536MiB"
+)
+
 func TestParseSize(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
@@ -64,6 +73,81 @@ func parseSizeTests() []struct {
 	}
 }
 
+// TestParseSizeDecimalCaseInsensitive pins the A6-A1 fix (audit 2026-12-09):
+// the case-insensitive regex accepts lowercase decimal suffixes like "50gb",
+// but decimalBytes switched on the raw suffix, so "50gb" silently returned
+// (0, nil) and created 0-byte disks. Decimal units must match
+// case-insensitively, and unknown suffixes must error instead of silently
+// returning zero.
+func TestParseSizeDecimalCaseInsensitive(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    int64
+		wantErr bool
+	}{
+		{"lowercase gb", "50gb", 50000000000, false},
+		{"mixed-case Gb", "50Gb", 50000000000, false},
+		{"uppercase GB", "50GB", 50000000000, false},
+		{"lowercase mb", "50mb", 50000000, false},
+		{"lowercase kb", "50kb", 50000, false},
+		{"unknown suffix", "50xx", 0, true},
+		// A bare number without a suffix is rejected: the size regex requires
+		// a unit. This is the existing contract, pinned here so it cannot
+		// drift silently (callers that accept bare numbers, like
+		// parseSizeToGiB, treat them as GiB upstream).
+		{"pure number without suffix", "50", 0, true},
+		// A6-A1 regression: "10gb" must never return (0, nil).
+		{"regression 10gb is not zero", "10gb", 10000000000, false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := helpers.ParseSize(test.input)
+			if test.wantErr {
+				if err == nil {
+					t.Error("ParseSize() expected error, got nil")
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ParseSize() unexpected error: %v", err)
+			}
+
+			if got != test.want {
+				t.Errorf("ParseSize() = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+// TestDecimalBytesUnknownSuffix pins the defense-in-depth default in
+// decimalBytes (audit A6-A1): an unknown unit suffix must error instead of
+// silently returning zero bytes. The public ParseSize regex gates suffixes
+// before they reach decimalBytes, so this branch is only reachable through
+// the export hook — which is exactly the point: even if the regex is loosened
+// in the future, an unknown suffix becomes an error, never a 0-byte disk.
+func TestDecimalBytesUnknownSuffix(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	got, err := helpers.DecimalBytesFunc(50, "xx")
+	if err == nil {
+		t.Errorf("decimalBytes(50, %q) = %d, want an error for the unknown suffix", "xx", got)
+	}
+
+	if got != 0 {
+		t.Errorf("decimalBytes(50, %q) = %d, want 0 alongside the error", "xx", got)
+	}
+}
+
 func TestFormatSize(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
@@ -91,7 +175,7 @@ func TestFormatSize(t *testing.T) {
 		{
 			name:  "1 GiB",
 			input: 1073741824,
-			want:  "1GiB",
+			want:  testSize1GiB,
 		},
 		{
 			name:  "1 TiB",
@@ -119,6 +203,61 @@ func TestFormatSize(t *testing.T) {
 				t.Errorf("FormatSize() = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// TestFormatSizeLossless pins the A6-A2 fix (audit 2026-12-09): FormatSize
+// used %.0f, which rounded 1536MiB up to "2GiB". State then disagreed with
+// the configuration, and the grow-only modifier reported a false "Size
+// Cannot Shrink" for an unchanged disk. The formatter must pick the largest
+// exactly representable IEC unit so ParseSize(FormatSize(n)) == n.
+func TestFormatSizeLossless(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	const (
+		mib = 1024 * 1024
+		gib = 1024 * mib
+		// 1.5GiB in bytes — the size %.0f used to round up to "2GiB".
+		oneFiveGiB = 1536 * mib
+	)
+
+	tests := []struct {
+		name  string
+		bytes int64
+		want  string
+	}{
+		{"1.5GiB in bytes", oneFiveGiB, testSize1536MiB},
+		{testSize1536MiB, 1536 * mib, testSize1536MiB},
+		{"20480MiB", 20480 * mib, "20GiB"},
+		{lima.Test1GiBName, gib, testSize1GiB},
+		{"500MiB", 500 * mib, "500MiB"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := helpers.FormatSize(test.bytes)
+			if got != test.want {
+				t.Errorf("FormatSize(%d) = %q, want %q", test.bytes, got, test.want)
+			}
+
+			roundTrip, err := helpers.ParseSize(got)
+			if err != nil {
+				t.Fatalf("ParseSize(%q) unexpected error: %v", got, err)
+			}
+
+			if roundTrip != test.bytes {
+				t.Errorf("ParseSize(FormatSize(%d)) = %d, want %d (lossy round-trip)",
+					test.bytes, roundTrip, test.bytes)
+			}
+		})
+	}
+
+	// Explicit A6-A2 regression: 1536MiB must not round up to "2GiB".
+	if got := helpers.FormatSize(1536 * mib); got == "2GiB" {
+		t.Errorf("FormatSize(%s) = %q, want a lossless representation", testSize1536MiB, got)
 	}
 }
 

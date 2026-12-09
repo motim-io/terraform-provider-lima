@@ -19,6 +19,8 @@ var errInvalidSizeFormat = errors.New("invalid size format, expected e.g. 50GiB"
 var errSizeOverflow = errors.New("size overflow")
 
 // ParseSize parses an IEC/decimal size string like "50GiB" and returns bytes.
+// Unit suffixes are matched case-insensitively ("50gb" equals "50GB"); a bare
+// number without a unit suffix is rejected.
 func ParseSize(s string) (int64, error) {
 	matches := sizePattern.FindStringSubmatch(s)
 	if matches == nil {
@@ -91,13 +93,16 @@ func iecScaled(value float64, bytesPerUnit int64) (int64, error) {
 	return int64(product), nil
 }
 
-// decimalBytes returns bytes for a decimal (SI) unit suffix.
+// decimalBytes returns bytes for a decimal (SI) unit suffix. The suffix is
+// matched case-insensitively ("gb" and "GB" are the same unit); unknown
+// suffixes are rejected instead of silently producing zero bytes, so a typo
+// can never create a 0-byte disk.
 func decimalBytes(value float64, unit string) (int64, error) {
 	var bytes int64
 
 	var err error
 
-	switch unit {
+	switch strings.ToUpper(unit) {
 	case "KB":
 		bytes, err = decimalScaled(value, kilo)
 	case "MB":
@@ -110,6 +115,8 @@ func decimalBytes(value float64, unit string) (int64, error) {
 		bytes, err = decimalScaled(value, peta)
 	case "EB":
 		bytes, err = decimalScaled(value, exa)
+	default:
+		return 0, errInvalidSizeFormat
 	}
 
 	if err != nil {
@@ -141,26 +148,32 @@ const (
 	exa  = peta * 1000
 )
 
-// FormatSize converts bytes to an IEC size string like "50GiB".
+// FormatSize converts bytes to the most compact exact IEC size string like
+// "50GiB".
+//
+// Only exactly representable units are used, so 1536MiB formats as "1536MiB"
+// rather than a rounded "2GiB" that would not parse back to the same byte
+// count: rounding here made the grow-only size guard reject unchanged
+// configurations with a false "Size Cannot Shrink" (audit A6-A2).
 func FormatSize(bytes int64) string {
 	if bytes == 0 {
 		return "0B"
 	}
 
-	if bytes >= tib {
-		return fmt.Sprintf("%.0fTiB", float64(bytes)/tib)
+	type sizeUnit struct {
+		name string
+		size int64
 	}
 
-	if bytes >= gib {
-		return fmt.Sprintf("%.0fGiB", float64(bytes)/gib)
-	}
-
-	if bytes >= mib {
-		return fmt.Sprintf("%.0fMiB", float64(bytes)/mib)
-	}
-
-	if bytes >= kib {
-		return fmt.Sprintf("%.0fKiB", float64(bytes)/kib)
+	for _, unit := range []sizeUnit{
+		{"TiB", tib},
+		{"GiB", gib},
+		{"MiB", mib},
+		{"KiB", kib},
+	} {
+		if bytes >= unit.size && bytes%unit.size == 0 {
+			return strconv.FormatInt(bytes/unit.size, 10) + unit.name
+		}
 	}
 
 	return fmt.Sprintf("%dB", bytes)

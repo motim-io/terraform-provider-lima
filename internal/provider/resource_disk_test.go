@@ -564,6 +564,39 @@ func TestDiskRead(t *testing.T) {
 	}
 }
 
+// TestDiskReadReportsFaithfulSize pins the A6-A2 fix end-to-end at the
+// resource level: reading a live 1536MiB disk must store the exact size in
+// state, never a rounded "2GiB" that would disagree with the configuration
+// on the next plan.
+func TestDiskReadReportsFaithfulSize(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	disk := baseDisk()
+	disk.Size = 1536 * 1024 * 1024 // 1536MiB: not a whole number of GiB
+	svc.disks[diskName] = disk
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	stateAttrs := diskAttrs(nil)
+	resp := readResponse(t, res, stateAttrs)
+	res.Read(context.Background(), readRequest(t, res, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.DiskModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Size.ValueString() != testSizeFaithful {
+		t.Errorf("state size = %q, want %q (faithful, not rounded)", model.Size.ValueString(), testSizeFaithful)
+	}
+}
+
 func TestDiskReadNotFound(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
