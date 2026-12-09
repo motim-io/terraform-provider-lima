@@ -700,28 +700,6 @@ func TestParseMapping_Scalar(t *testing.T) {
 	}
 }
 
-// ── HashDocument ─────────────────────────────────────────────────────
-
-func TestHashDocument(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	doc := []byte("cpus: 4\nmemory: 8GiB")
-	hash := lima.HashDocumentFunc(doc)
-
-	if hash == "" {
-		t.Error("lima.HashDocumentFunc() empty hash")
-	}
-
-	if len(hash) != len("sha256:")+64 {
-		t.Errorf("lima.HashDocumentFunc() length = %d, want %d", len(hash), len("sha256:")+64)
-	}
-
-	if hash[:7] != "sha256:" {
-		t.Errorf("lima.HashDocumentFunc() prefix = %q, want sha256:", hash[:7])
-	}
-}
-
 // ── ValidateYAML ─────────────────────────────────────────────────────
 
 func TestValidateYAML_Invalid(t *testing.T) {

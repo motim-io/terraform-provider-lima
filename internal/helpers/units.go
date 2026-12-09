@@ -1,8 +1,6 @@
 package helpers
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -250,13 +248,6 @@ func IsZero(value any) bool {
 	rv := reflect.ValueOf(value)
 
 	return rv.IsZero()
-}
-
-// HashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
-func HashDocument(doc []byte) string {
-	hash := sha256.Sum256(doc)
-
-	return "sha256:" + hex.EncodeToString(hash[:])
 }
 
 // SortedMap returns a sorted list of "key=value" strings from a map.

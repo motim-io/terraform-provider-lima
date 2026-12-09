@@ -57,10 +57,6 @@ func HasCommandErrorReasonFunc(err error, reason string) bool {
 	return hasCommandErrorReason(err, reason)
 }
 
-func HashDocumentFunc(doc []byte) string {
-	return helpers.HashDocument(doc)
-}
-
 func HasImagesFunc(doc map[string]any) bool {
 	return hasImages(doc)
 }

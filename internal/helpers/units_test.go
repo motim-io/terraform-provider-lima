@@ -353,39 +353,6 @@ func isZeroTests() []struct {
 	}
 }
 
-func TestHashDocument(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		input []byte
-		want  string
-	}{
-		{
-			name:  lima.TestEmpty,
-			input: []byte{},
-			want:  "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-		},
-		{
-			name:  "hello",
-			input: []byte("hello"),
-			want:  "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := helpers.HashDocument(test.input)
-			if got != test.want {
-				t.Errorf("HashDocument() = %q, want %q", got, test.want)
-			}
-		})
-	}
-}
-
 func TestSortedMap(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

@@ -808,26 +808,6 @@ func TestAccNormalizeValue(t *testing.T) {
 	}
 }
 
-// ── Acceptance Test: HashDocument ────────────────────────────────────────────
-
-// TestAccHashDocument verifies HashDocument produces SHA-256 hash.
-func TestAccHashDocument(t *testing.T) {
-	helpers.SkipTestAcc(t)
-	t.Parallel()
-
-	doc := []byte(`cpus: 2
-memory: 4GiB`)
-
-	hash := lima.HashDocumentFunc(doc)
-	if hash == "" {
-		t.Error("HashDocument() returned empty hash")
-	}
-
-	if len(hash) != 71 {
-		t.Errorf("HashDocument() hash length = %d, want 71", len(hash))
-	}
-}
-
 // ── Acceptance Test: ParseMapping ────────────────────────────────────────────
 
 // TestAccParseMapping verifies ParseMapping parses YAML into maps.
