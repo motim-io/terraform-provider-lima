@@ -181,6 +181,214 @@ func TestResolve_SetExpressionsSkipped(t *testing.T) {
 	})
 }
 
+// a4FullConfig returns a config declaring every attribute the 2026-12-09
+// audit (A4-1) made editable in place, for the full --set plan test.
+func a4FullConfig() lima.InstanceConfig {
+	cfg := makeTestConfig()
+	cfg.Config = testConfigCPUs2
+	cfg.Networks = []lima.InstanceNetwork{
+		{
+			Lima:       "lima-bridge",
+			Socket:     "/tmp/br.sock",
+			VZNAT:      new(true),
+			MACAddress: "52:54:00:12:34:56",
+			Interface:  "br0",
+			Metric:     new(uint32(10)),
+		},
+		{
+			Lima:       "lima-nat",
+			Socket:     "",
+			VZNAT:      nil,
+			MACAddress: "",
+			Interface:  "",
+			Metric:     nil,
+		},
+	}
+	cfg.DNS = []string{"8.8.8.8", "1.1.1.1"}
+	cfg.Video = &lima.VideoShape{
+		Display: new("qemu"),
+		VNC:     &lima.VNCShape{Display: new("0.0.0.0:51")},
+	}
+	cfg.VMOpts = &lima.VMOptsShape{
+		QEMU: &lima.QEMUOptsShape{
+			MinimumVersion: new("8.2.0"),
+			CPUType:        map[string]string{testArchX86_64: "qemu64"},
+		},
+		VZ: &lima.VZOptsShape{
+			Rosetta:         &lima.RosettaShape{Enabled: new(true), BinFmt: new(false)},
+			DiskImageFormat: new("raw"),
+		},
+	}
+	cfg.Param = map[string]string{"edition": "stable"}
+	cfg.SSH = &lima.SSHShape{
+		LocalPort:         new(2222),
+		LoadDotSSHPubKeys: new(false),
+		ForwardAgent:      new(true),
+		ForwardX11:        new(false),
+		ForwardX11Trusted: new(true),
+		OverVsock:         new(false),
+	}
+	cfg.MountInotify = new(true)
+	cfg.NestedVirtualization = new(false)
+	cfg.BlockDevices = []string{"/dev/disk4"}
+
+	return cfg
+}
+
+func TestResolve_SetExpressionsA4Attrs(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, routerErr := lima.NewConfigRouter(defaultRouterOptions())
+	if routerErr != nil {
+		t.Fatalf("NewConfigRouter() error = %v", routerErr)
+	}
+
+	resolved, err := router.Resolve(context.Background(), a4FullConfig())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	// The payloads must carry Lima's exact wire keys: vzNAT (not vznat),
+	// binfmt (not binFmt), loadDotSSHPubKeys (not loadDotSshPubKeys). Hand-rolled
+	// marshallers emit map keys alphabetically; plain struct tags marshal in
+	// field-declaration order. Declaring DNS must also disable the host
+	// resolver, or Lima rejects the edited config.
+	want := []string{
+		`.networks = [{"interface":"br0","lima":"lima-bridge","macAddress":"52:54:00:12:34:56",` +
+			`"metric":10,"socket":"/tmp/br.sock","vzNAT":true},{"lima":"lima-nat"}]`,
+		`.dns = ["8.8.8.8","1.1.1.1"]`,
+		`.video = {"display":"qemu","vnc":{"display":"0.0.0.0:51"}}`,
+		`.vmOpts = {"qemu":{"minimumVersion":"8.2.0","cpuType":{"x86_64":"qemu64"}},` +
+			`"vz":{"rosetta":{"binfmt":false,"enabled":true},"diskImageFormat":"raw"}}`,
+		`.param = {"edition":"stable"}`,
+		`.ssh = {"forwardAgent":true,"forwardX11":false,"forwardX11Trusted":true,` +
+			`"loadDotSSHPubKeys":false,"localPort":2222,"overVsock":false}`,
+		`.blockDevices = ["/dev/disk4"]`,
+		`.hostResolver.enabled = false`,
+		`.mountInotify = true`,
+		`.nestedVirtualization = false`,
+	}
+
+	if !slices.Equal(resolved.SetExpressions, want) {
+		t.Errorf("SetExpressions = %#v, want %#v", resolved.SetExpressions, want)
+	}
+}
+
+func TestResolve_SetExpressionsA4Partial(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, routerErr := lima.NewConfigRouter(defaultRouterOptions())
+	if routerErr != nil {
+		t.Fatalf("NewConfigRouter() error = %v", routerErr)
+	}
+
+	cfg := makeTestConfig()
+	cfg.Config = testConfigCPUs2
+	// Only the blocks the user declared; every other field stays unset and
+	// produces no expression, so Lima's defaults fill the rest.
+	cfg.DNS = []string{"9.9.9.9"}
+	cfg.SSH = &lima.SSHShape{
+		LocalPort:         new(3022),
+		LoadDotSSHPubKeys: nil,
+		ForwardAgent:      nil,
+		ForwardX11:        nil,
+		ForwardX11Trusted: nil,
+		OverVsock:         nil,
+	}
+	cfg.NestedVirtualization = new(true)
+
+	resolved, err := router.Resolve(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	want := []string{
+		`.dns = ["9.9.9.9"]`,
+		`.ssh = {"localPort":3022}`,
+		`.hostResolver.enabled = false`,
+		`.nestedVirtualization = true`,
+	}
+
+	if !slices.Equal(resolved.SetExpressions, want) {
+		t.Errorf("SetExpressions = %#v, want %#v", resolved.SetExpressions, want)
+	}
+}
+
+// emptySSHShape returns an SSHShape with every field nil: an explicitly empty
+// ssh block that still replaces the live one wholesale.
+func emptySSHShape() *lima.SSHShape {
+	return &lima.SSHShape{
+		LocalPort:         nil,
+		LoadDotSSHPubKeys: nil,
+		ForwardAgent:      nil,
+		ForwardX11:        nil,
+		ForwardX11Trusted: nil,
+		OverVsock:         nil,
+	}
+}
+
+func TestResolve_SetExpressionsA4Skipped(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, routerErr := lima.NewConfigRouter(defaultRouterOptions())
+	if routerErr != nil {
+		t.Fatalf("NewConfigRouter() error = %v", routerErr)
+	}
+
+	t.Run("empty lists and nil pointers", func(t *testing.T) {
+		t.Parallel()
+
+		cfg := makeTestConfig()
+		cfg.Config = testConfigCPUs2
+		cfg.Networks = []lima.InstanceNetwork{}
+		cfg.DNS = []string{}
+		cfg.BlockDevices = []string{}
+		cfg.Param = map[string]string{}
+		cfg.Video = nil
+		cfg.VMOpts = nil
+		cfg.SSH = nil
+		cfg.MountInotify = nil
+		cfg.NestedVirtualization = nil
+
+		resolved, err := router.Resolve(context.Background(), cfg)
+		if err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+
+		if len(resolved.SetExpressions) != 0 {
+			t.Errorf("SetExpressions = %#v, want empty", resolved.SetExpressions)
+		}
+	})
+
+	t.Run("empty video and ssh blocks", func(t *testing.T) {
+		t.Parallel()
+
+		cfg := makeTestConfig()
+		cfg.Config = testConfigCPUs2
+		cfg.Video = &lima.VideoShape{Display: nil, VNC: nil}
+		cfg.SSH = emptySSHShape()
+
+		resolved, err := router.Resolve(context.Background(), cfg)
+		if err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+
+		// An empty block still replaces the live one wholesale (an explicit
+		// "clear it" declaration), so it must produce an expression.
+		want := []string{
+			`.video = {}`,
+			`.ssh = {}`,
+		}
+
+		if !slices.Equal(resolved.SetExpressions, want) {
+			t.Errorf("SetExpressions = %#v, want %#v", resolved.SetExpressions, want)
+		}
+	})
+}
+
 func TestSetListExpression(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
