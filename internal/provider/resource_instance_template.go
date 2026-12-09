@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // ModifyPlan validates the planned template at plan time: a missing template
@@ -168,21 +168,11 @@ func catalogueContains(catalogue []domain.TemplateInfo, name string) bool {
 	})
 }
 
-// validateLocalTemplatePath checks that a local template file exists,
-// mirroring Lima's templateExists: a regular file OR a directory.
+// validateLocalTemplatePath checks that a local template file exists: a
+// regular file OR a directory, the shared helpers.FileExists contract.
 func validateLocalTemplatePath(templatePath string, diags *diag.Diagnostics) {
-	if !templateFileExists(templatePath) {
+	if !helpers.FileExists(templatePath) {
 		diags.AddError("Template File Not Found", fmt.Sprintf(
 			"template file %q does not exist on the host", templatePath))
 	}
-}
-
-// templateFileExists mirrors Lima's templateExists.
-func templateFileExists(templatePath string) bool {
-	info, err := os.Stat(templatePath)
-	if err != nil {
-		return false
-	}
-
-	return info.Mode().IsRegular() || info.IsDir()
 }

@@ -565,7 +565,7 @@ func (router *ConfigRouter) resolveTemplate(ctx context.Context, ref string) (ma
 
 // resolveLocalTemplate reads a local template file.
 func (router *ConfigRouter) resolveLocalTemplate(path string) (map[string]any, error) {
-	if !templateExists(path) {
+	if !helpers.FileExists(path) {
 		return nil, fmt.Errorf("%w: %q", ErrTemplateNotFound, path)
 	}
 
@@ -613,14 +613,4 @@ func (router *ConfigRouter) resolveLimaTemplate(ctx context.Context, ref string)
 	}
 
 	return doc, nil
-}
-
-// templateExists checks if a template file or directory exists.
-func templateExists(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-
-	return info.Mode().IsRegular() || info.IsDir()
 }

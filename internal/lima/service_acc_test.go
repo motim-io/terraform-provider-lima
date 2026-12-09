@@ -628,18 +628,6 @@ images:
 	}
 }
 
-// ── Acceptance Test: TemplateExists ──────────────────────────────────────────
-
-// TestAccTemplateExists verifies TemplateExists for known and unknown templates.
-func TestAccTemplateExists(t *testing.T) {
-	helpers.SkipTestAcc(t)
-	t.Parallel()
-
-	if lima.TemplateExistsFunc("/nonexistent/template.yaml") {
-		t.Error("TemplateExists('/nonexistent/template.yaml') = true, want false")
-	}
-}
-
 // ── Acceptance Test: ResolveBase with Lima template ──────────────────────────
 
 // TestAccResolveBaseLima verifies ResolveBase resolves Lima default template.

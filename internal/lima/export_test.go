@@ -101,10 +101,6 @@ func SortedMapFunc(entries map[string]string) []string {
 	return helpers.SortedMap(entries)
 }
 
-func TemplateExistsFunc(path string) bool {
-	return templateExists(path)
-}
-
 func UnquoteMessageFunc(raw string) string {
 	return unquoteMessage(raw)
 }
