@@ -20,13 +20,6 @@ _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
   is the first activity agents implement daily:
   `docs/superpowers/plans/2026-12-09-audit.md` (spec:
   `docs/superpowers/specs/2026-12-09-audit-design.md`).
-- **Audit remediation 2026-12-08** — 42 validated findings (2 critical, 16
-  medium, 24 low) from the daily repository audit: env precedence fix in
-  `LocalTransport.Run`, `minLimactlVersion` raised to 2.3.0 (snapshot flags),
-  stop timeout, docs/AGENTS.md sync, dead-code cleanup, disk `actual_format`,
-  and SRP/DRY refactors. This plan is the first activity agents implement
-  daily: `docs/superpowers/plans/2026-12-08-audit.md` (spec:
-  `docs/superpowers/specs/2026-12-08-audit-design.md`).
 
 ## Next
 
@@ -120,6 +113,17 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Audit remediation 2026-12-08** — 42 validated findings from the daily
+  repository audit fixed across the provider and Lima library: explicit
+  provider `environment` wins over inherited env in `LocalTransport.Run`,
+  `minLimactlVersion` raised to 2.3.0 for snapshot flags, stop-instance
+  timeout, structured not-found errors, README/CONTRIBUTING/AGENTS.md version
+  and target sync, dead-code and one-line-wrapper cleanup, disk
+  `actual_format` + `source` import, instance autostart flags +
+  `ssh_user`/`lima_version`, network-mode validation, stop `--force` retry,
+  socket-path validation on create/clone, provider `environment` attribute
+  end-to-end (incl. remote hosts), and SRP/DRY refactors (unified
+  declared-vs-live comparison, shared fake-command builder).
 - **Template discovery and pinning** — the `lima_templates` data source
   lists the host's template catalogue (remote-host aware) with moving-target
   classification: a bare name like `ubuntu` is flagged when a public
