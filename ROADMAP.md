@@ -86,7 +86,7 @@ Medium/low value with medium/high effort, or deferred by decision.
 - **Linux host support** — the current target is macOS, but Lima runs on
   Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
   Linux acceptance paths, binary-safety checks, and docs before claiming
-  support. (Supersedes the README claim that "Lima itself only runs on
+  support. (Supersedes the former README claim that "Lima itself only runs on
   macOS".) Strategic, high effort.
 
 ### Multi-host follow-ups
