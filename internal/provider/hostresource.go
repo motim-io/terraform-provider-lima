@@ -56,12 +56,30 @@ func refreshResource[M any, L any](
 	apply(model, live)
 }
 
-// resolveHostServices returns the services for the model's host attribute.
-// Unknown hosts produce an Invalid Host error diagnostic and ok is false.
+// resolveHostServices returns the services for a resource model's host
+// attribute. Unknown hosts produce an Invalid Host error diagnostic and ok is
+// false.
 func resolveHostServices(client *Client, host types.String, diags *diag.Diagnostics) (HostServices, bool) {
+	return resolveHostServicesFor(client, host, diags, true)
+}
+
+// resolveDataSourceHostServices returns the services for a data source's host
+// attribute. A data source has no state, so the unknown-host remedy omits the
+// terraform state rm hint that resolveHostServices appends for resources.
+func resolveDataSourceHostServices(client *Client, host types.String, diags *diag.Diagnostics) (HostServices, bool) {
+	return resolveHostServicesFor(client, host, diags, false)
+}
+
+// resolveHostServicesFor resolves the host's services, reporting failure as
+// an Invalid Host diagnostic on diags and returning ok=false. inState marks
+// callers that may still reference the host from state (resources); the
+// remedy then also offers terraform state rm. Data sources pass false.
+func resolveHostServicesFor(
+	client *Client, host types.String, diags *diag.Diagnostics, inState bool,
+) (HostServices, bool) {
 	services, err := client.ForHost(hostFromModel(host))
 	if err != nil {
-		diags.AddError("Invalid Host", unknownHostRemedy(err, true))
+		diags.AddError("Invalid Host", unknownHostRemedy(err, inState))
 
 		return HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil}, false
 	}
