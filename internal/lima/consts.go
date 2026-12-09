@@ -15,7 +15,7 @@ const (
 	defaultSSHBinary = "ssh"
 
 	// MinLimactlVersion is the minimum supported Lima version.
-	minLimactlVersion = "2.2.1"
+	minLimactlVersion = "2.3.0"
 
 	// MaxTestedLimactlVersion is the maximum tested Lima version.
 	maxTestedLimactlVersion = "2.3.1"

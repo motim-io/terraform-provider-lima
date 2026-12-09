@@ -274,6 +274,57 @@ func TestServiceStopInstance(t *testing.T) {
 	}
 }
 
+// TestStopInstanceHasTimeout verifies StopInstance applies the service
+// timeout: a hung limactl stop must fail with a deadline error instead of
+// blocking the apply indefinitely.
+func TestStopInstanceHasTimeout(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// exec keeps sleep as the process itself, so context cancellation kills
+	// it directly and cmd.Wait returns promptly.
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", "exec sleep 5\n")
+
+	controller := &lima.Controller{
+		Path:          fake,
+		Home:          tmpDir,
+		Environment:   nil,
+		NamePrefix:    testVMName,
+		VersionParser: testVersionFactory(),
+		WaitDelay:     30 * time.Second,
+		MinVersion:    nil,
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     1 * time.Second,
+	})
+
+	svc := lima.NewService(controller, nil, nil, poller,
+		100*time.Millisecond, 60*time.Second, testServiceOptions())
+
+	start := time.Now()
+	err := svc.StopInstance(t.Context(), testVMName)
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Fatal("StopInstance() expected timeout error, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "deadline exceeded") {
+		t.Errorf("StopInstance() error = %v, want deadline exceeded", err)
+	}
+
+	if elapsed >= time.Second {
+		t.Errorf("StopInstance() returned after %v, want well under 1s with a 100ms timeout", elapsed)
+	}
+}
+
 // TestServiceProtectInstance verifies ProtectInstance with fake limactl.
 func TestServiceProtectInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)

@@ -1055,6 +1055,60 @@ exit 1
 	}
 }
 
+// TestListInstanceNotFoundStructured verifies ListInstance classifies
+// ErrInstanceNotFound through the structured commandError message (the
+// sanitised reason) rather than a substring of the formatted error string,
+// so a reworded Lima message cannot silently break absence polling.
+func TestListInstanceNotFoundStructured(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("plain stderr reason", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo \"Error: unmatched instances: foo\" >&2\nexit 1\n")
+
+		client := newTestController(t, tmpDir, fake)
+
+		_, err := client.ListInstance(t.Context(), "foo")
+		if !errors.Is(err, lima.ErrInstanceNotFound) {
+			t.Errorf("ListInstance() error = %v, want ErrInstanceNotFound", err)
+		}
+	})
+
+	t.Run("logrus-decorated reason", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-08T10:00:00Z\" level=fatal msg=\"unmatched instances: foo\"' >&2\nexit 1\n")
+
+		client := newTestController(t, tmpDir, fake)
+
+		_, err := client.ListInstance(t.Context(), "foo")
+		if !errors.Is(err, lima.ErrInstanceNotFound) {
+			t.Errorf("ListInstance() error = %v, want ErrInstanceNotFound", err)
+		}
+	})
+
+	t.Run("reason case difference still classifies", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo \"Error: Unmatched instances: foo\" >&2\nexit 1\n")
+
+		client := newTestController(t, tmpDir, fake)
+
+		_, err := client.ListInstance(t.Context(), "foo")
+		if !errors.Is(err, lima.ErrInstanceNotFound) {
+			t.Errorf("ListInstance() error = %v, want ErrInstanceNotFound", err)
+		}
+	})
+}
+
 // ── Service CreateInstance/CloneInstance with KeyedLock=nil ────────────────
 
 func TestCreateInstance_RunWithStdinError(t *testing.T) {

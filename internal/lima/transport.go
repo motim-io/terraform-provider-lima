@@ -76,18 +76,18 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 
 	cmd := execLimactl(ctx, resolvedPath, args)
 
-	var env []string
-	if t.Home != "" {
-		env = append(env, "LIMA_HOME="+t.Home)
-	}
-
-	env = append(env, sortedMap(t.Environment)...)
-
-	if len(env) > 0 {
-		cmd.Env = append(cmd.Env, env...)
-	}
-
+	// Explicit configuration wins over the inherited environment: os/exec
+	// keeps the last value for duplicate keys, so the inherited environment
+	// goes first and the explicit entries are appended after it —
+	// attribute > environment map > inherited. The PATH line stays last so
+	// the resolved binary's directory always precedes the inherited PATH.
 	cmd.Env = append(cmd.Env, os.Environ()...)
+	cmd.Env = append(cmd.Env, sortedMap(t.Environment)...)
+
+	if t.Home != "" {
+		cmd.Env = append(cmd.Env, "LIMA_HOME="+t.Home)
+	}
+
 	cmd.Env = append(cmd.Env, "PATH="+filepath.Dir(path)+string(filepath.ListSeparator)+os.Getenv("PATH"))
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

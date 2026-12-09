@@ -722,7 +722,7 @@ func TestControllerViaSSHVersionCheck(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeSSH, record := createFakeSSH(t, tmpDir,
 		"case \"$REMOTE\" in\n"+
-			"  *\"--version\"*) echo \"Limactl version 2.2.1\" ;;\n"+
+			"  *\"--version\"*) echo \"Limactl version 2.3.0\" ;;\n"+
 			"  *) echo \"list-output\" ;;\n"+
 			"esac\n")
 

@@ -760,7 +760,7 @@ func TestControllerRunVersion(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version "+testMinVersion+"\n")
 
 	client := lima.Controller{
 		Path:          fakeLimactl,
@@ -1156,7 +1156,7 @@ func TestControllerCheckVersion(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.2.1\n")
+	fakeLimactl := createFakeLimactl(t, tmpDir, "limactl version 2.3.0\n")
 
 	client := lima.Controller{
 		Path:          fakeLimactl,
@@ -1277,6 +1277,52 @@ fi
 	_, err := client.CheckVersion(t.Context())
 	if err == nil {
 		t.Fatal("CheckVersion() expected error when Version() fails, got nil")
+	}
+}
+
+// TestValidateLimactlVersionGate verifies the production version bounds:
+// 2.2.x is rejected (the snapshot subcommands require 2.3.0+) and 2.3.x is
+// accepted without warning.
+func TestValidateLimactlVersionGate(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	minVersion := mustParseVersion(lima.MinLimactlVersion)
+	maxVersion := mustParseVersion(lima.MaxTestedLimactlVersion)
+
+	for _, testCase := range []struct {
+		installed string
+		wantErr   bool
+	}{
+		{installed: "2.2.0", wantErr: true},
+		{installed: "2.2.1", wantErr: true},
+		{installed: "2.3.0", wantErr: false},
+		{installed: "2.3.1", wantErr: false},
+	} {
+		t.Run(testCase.installed, func(t *testing.T) {
+			t.Parallel()
+
+			installed := mustParseVersion(testCase.installed)
+
+			warn, err := lima.ValidateLimactlVersionFunc(installed, minVersion, maxVersion)
+
+			if testCase.wantErr {
+				if !errors.Is(err, lima.ErrUnsupportedLimactlVersion) {
+					t.Errorf("ValidateLimactlVersion(%q) error = %v, want ErrUnsupportedLimactlVersion",
+						testCase.installed, err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Errorf("ValidateLimactlVersion(%q) error = %v, want nil", testCase.installed, err)
+			}
+
+			if warn != "" {
+				t.Errorf("ValidateLimactlVersion(%q) warning = %q, want empty", testCase.installed, warn)
+			}
+		})
 	}
 }
 

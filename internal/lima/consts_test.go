@@ -12,7 +12,7 @@ const (
 	testVMName = "test"
 
 	// testMinVersion is the minimum supported Lima CLI version.
-	testMinVersion = "2.2.1"
+	testMinVersion = "2.3.0"
 
 	// testArchX86_64 is the host architecture used in test data.
 	testArchX86_64 = "x86_64"
@@ -33,6 +33,11 @@ const (
 
 	// testLimaHome is the LIMA_HOME directory used in test data.
 	testLimaHome = "/Users/test/.lima"
+
+	// testExplicitHome and testMapHome are distinctive LIMA_HOME values used
+	// in the LocalTransport env precedence tests.
+	testExplicitHome = "/explicit"
+	testMapHome      = "/map"
 
 	// testLimaVersion is the Lima version string used in test data.
 	testLimaVersion = "2.2.1"
@@ -154,7 +159,7 @@ const (
 	testVersionFlag   = "--version"
 	testInfoCommand   = "info"
 	testProtectOutput = "protected"
-	testVersionOutput = "Limactl version 2.2.1"
+	testVersionOutput = "Limactl version 2.3.0"
 
 	// Fake limactl command keys and outputs used across transport tests.
 	testListCommand = "list"

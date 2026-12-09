@@ -74,7 +74,7 @@ Unit tests need no Lima installation and create no VMs.
 What you need:
 
 - Go 1.27.4+
-- [Lima](https://lima-vm.io/docs/installation/) 2.2.1+ (tested up to 2.3.0) with `limactl` on `PATH` — only for acceptance tests
+- [Lima](https://lima-vm.io/docs/installation/) 2.3.0+ (tested up to 2.3.0) with `limactl` on `PATH` — only for acceptance tests
 
 ## Make targets
 

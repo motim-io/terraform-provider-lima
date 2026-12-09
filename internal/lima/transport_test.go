@@ -157,6 +157,81 @@ func TestLocalTransportWorldWritable(t *testing.T) {
 	}
 }
 
+// runFakeLimaHomeEcho runs a fake limactl that echoes $LIMA_HOME through a
+// LocalTransport configured with the given Home/Environment, returning the
+// trimmed stdout.
+func runFakeLimaHomeEcho(t *testing.T, tmpDir, home string, environment map[string]string) string {
+	t.Helper()
+
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", "echo \"$LIMA_HOME\"\n")
+
+	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
+		Path:        fake,
+		Home:        home,
+		Environment: environment,
+		WaitDelay:   30 * time.Second,
+	})
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	return strings.TrimSpace(out)
+}
+
+// TestLocalTransportRun_ExplicitEnvWinsOverInherited verifies the env
+// precedence contract: explicit LIMA_HOME attribute > Environment map >
+// inherited environment. os/exec keeps the last value for duplicate keys, so
+// the explicit entries must be appended after os.Environ().
+func TestLocalTransportRun_ExplicitEnvWinsOverInherited(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+
+	tests := []struct {
+		name        string
+		home        string
+		environment map[string]string
+		want        string
+	}{
+		{
+			name:        "explicit home attribute wins over inherited",
+			home:        testExplicitHome,
+			environment: nil,
+			want:        testExplicitHome,
+		},
+		{
+			name:        "environment map wins over inherited",
+			home:        "",
+			environment: map[string]string{"LIMA_HOME": testMapHome},
+			want:        testMapHome,
+		},
+		{
+			name:        "explicit home attribute wins over environment map",
+			home:        testExplicitHome,
+			environment: map[string]string{"LIMA_HOME": testMapHome},
+			want:        testExplicitHome,
+		},
+		{
+			name:        "inherited home passes through without explicit entries",
+			home:        "",
+			environment: nil,
+			want:        "/inherited",
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Setenv("LIMA_HOME", "/inherited")
+
+			got := runFakeLimaHomeEcho(t, t.TempDir(), testCase.home, testCase.environment)
+			if got != testCase.want {
+				t.Errorf("Run output = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
 // ── Lazy version check (first production caller of CheckVersion logic) ──────
 
 func TestControllerVersionCheckOnce(t *testing.T) {

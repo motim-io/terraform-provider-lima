@@ -117,7 +117,7 @@ fallbacks — local environment values never leak into remote host resolution.
 | Requirement | Minimum version |
 |-------------|-----------------|
 | OpenTofu / Terraform | 1.x |
-| Lima | 2.2.1 (tested up to 2.3.0) |
+| Lima | 2.3.0 (tested up to 2.3.0) |
 
 The provider is built for macOS hosts; Lima itself only runs on macOS.
 

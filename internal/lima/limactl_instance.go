@@ -161,7 +161,7 @@ func (l Controller) UnprotectInstance(ctx context.Context, name string) error {
 func (l Controller) ListInstance(ctx context.Context, name string) (Instance, error) {
 	out, err := l.Run(ctx, "list", "--json", name)
 	if err != nil {
-		if strings.Contains(err.Error(), "unmatched instances") {
+		if isErrorReason(err, ErrInstanceNotFound, "unmatched instances") {
 			return Instance{}, ErrInstanceNotFound
 		}
 

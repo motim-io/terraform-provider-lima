@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
+	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
@@ -192,6 +193,10 @@ func SSHTransportWaitDelay(transport *SSHTransport) time.Duration {
 
 func RemoteLimactlProbesFunc() []string {
 	return remoteLimactlProbes()
+}
+
+func ValidateLimactlVersionFunc(installed abi.GoVersion, minVersion, maxVersion interfaces.Version) (string, error) {
+	return validateLimactlVersion(installed, minVersion, maxVersion)
 }
 
 // ── Types exported for testing ──────────────────────────────────────────────

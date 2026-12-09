@@ -400,8 +400,11 @@ func (s *Service) StartInstance(ctx context.Context, name string) error {
 	return s.wrap(s.Controller.StartInstance(ctx, name), "start instance")
 }
 
-// StopInstance stops a Lima instance.
+// StopInstance stops a Lima instance with timeout.
 func (s *Service) StopInstance(ctx context.Context, name string) error {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
 	return s.wrap(s.Controller.StopInstance(ctx, name), "stop instance")
 }
 
