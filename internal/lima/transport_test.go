@@ -232,6 +232,36 @@ func TestLocalTransportRun_ExplicitEnvWinsOverInherited(t *testing.T) {
 	}
 }
 
+// TestLocalTransportRun_EnvironmentVarEcho carries the payload of the provider
+// `environment` attribute through the transport: an arbitrary Environment map
+// key (not just LIMA_HOME) overrides a differently-valued inherited variable.
+// The provider attribute is merged into every limactl invocation, so this is
+// the behavior the attribute relies on (see the C1 precedence fix).
+func TestLocalTransportRun_EnvironmentVarEcho(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+
+	t.Setenv(testEnvKey, "inherited")
+
+	fake := helpers.CreateFakeScriptCommand(t, t.TempDir(), "limactl", "echo \"$FOO\"\n")
+
+	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
+		Path:        fake,
+		Home:        "",
+		Environment: map[string]string{testEnvKey: testEnvValue},
+		WaitDelay:   30 * time.Second,
+	})
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	if echoed := strings.TrimSpace(out); echoed != testEnvValue {
+		t.Errorf("Run output = %q, want %q (environment map must win over inherited)", echoed, testEnvValue)
+	}
+}
+
 // ── Lazy version check (first production caller of CheckVersion logic) ──────
 
 func TestControllerVersionCheckOnce(t *testing.T) {

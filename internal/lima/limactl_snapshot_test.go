@@ -19,7 +19,7 @@ func TestCreateSnapshot(t *testing.T) {
 		testSnapshotCmdCreate: testSnapshotOutputMade,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.CreateSnapshot(t.Context(), testInstanceName, "snap-1")
 	if err != nil {
@@ -34,7 +34,7 @@ func TestCreateSnapshot_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.CreateSnapshot(t.Context(), testInstanceName, "snap-1")
 	if err == nil {
@@ -53,7 +53,7 @@ func TestDeleteSnapshot(t *testing.T) {
 		testSnapshotCmdDelete: testSnapshotOutputGone,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.DeleteSnapshot(t.Context(), testInstanceName, "snap-id-1")
 	if err != nil {
@@ -68,7 +68,7 @@ func TestDeleteSnapshot_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.DeleteSnapshot(t.Context(), testInstanceName, "snap-id-1")
 	if err == nil {
@@ -89,7 +89,7 @@ func TestListSnapshots(t *testing.T) {
 		testSnapshotListKey: listJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	snapshots, err := client.ListSnapshots(t.Context(), testInstanceName)
 	if err != nil {
@@ -126,7 +126,7 @@ func TestListSnapshots_Empty(t *testing.T) {
 		testSnapshotListKey: "",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	snapshots, err := client.ListSnapshots(t.Context(), testInstanceName)
 	if err != nil {
@@ -147,7 +147,7 @@ func TestListSnapshots_InvalidJSON(t *testing.T) {
 		testSnapshotListKey: testInvalidJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListSnapshots(t.Context(), testInstanceName)
 	if err == nil {
@@ -166,7 +166,7 @@ func TestListSnapshots_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListSnapshots(t.Context(), testInstanceName)
 	if err == nil {

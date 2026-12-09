@@ -34,6 +34,11 @@ func validateYAMLConfig(yamlData []byte) error {
 
 // CreateInstance runs `Limactl create` for a new instance.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
+	err := validateSocketPath(name, l.Home)
+	if err != nil {
+		return err
+	}
+
 	if resolved != nil && len(resolved.YAML) > 0 {
 		err := validateYAMLConfig(resolved.YAML)
 		if err != nil {
@@ -149,13 +154,18 @@ func (l Controller) RenameInstance(ctx context.Context, oldName, newName string)
 
 // CloneInstance runs `Limactl clone <from> <name>` with optional edit config.
 func (l Controller) CloneInstance(ctx context.Context, from, name string, resolved *ResolvedConfig) error {
+	err := validateSocketPath(name, l.Home)
+	if err != nil {
+		return err
+	}
+
 	cmdArgs := []string{defaultSubCommandClone, defaultTtyFalseFlag, from, name}
 
 	if resolved != nil {
 		cmdArgs = append(cmdArgs, resolved.OverrideFlags...)
 	}
 
-	_, err := l.Run(ctx, cmdArgs...)
+	_, err = l.Run(ctx, cmdArgs...)
 
 	return err
 }

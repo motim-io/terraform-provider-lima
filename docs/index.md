@@ -100,6 +100,7 @@ touched automatically.
 | `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
 | `lima_home` | `string` | Lima home directory | `$LIMA_HOME`, else `~/.lima` |
 | `ssh_path` | `string` | Path to the `ssh` binary used for remote hosts | `ssh` on `PATH` |
+| `environment` | `map(string)` | Extra environment variables merged into every `limactl` invocation; the map wins over the inherited environment | none |
 | `hosts` | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only) |
 | `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
 | `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |

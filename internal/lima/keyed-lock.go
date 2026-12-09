@@ -88,14 +88,19 @@ func (km *KeyedLock) unlockHomeInstance(home, instance string) {
 // shared SSH keypair generation at <LIMA_HOME>/_config/user.
 //
 // Lock order: home → per-instance. The home lock is held for the entire
-// duration of the first create (which generates the keypair). Once it
-// completes, the home lock is released and all subsequent creates proceed
-// concurrently under their per-instance locks only.
+// duration of the operation, so every mutation that passes through
+// AwaitSharedSetup is serialized against every other one. Releasing the home
+// lock early (once the keypair exists, so later creates run concurrently
+// under their per-instance locks) was considered and rejected: full
+// serialization is the simple, correct behavior, and no measured contention
+// justified the added complexity. The per-instance lock still prevents
+// concurrent operations on the same instance.
 func AwaitSharedSetup(mutex SharedSetupLock, sharedKey, name string, operation func() error) error {
 	// Acquire the home-wide lock first to protect SSH keypair generation.
 	mutex.Lock(sharedKey)
-	// Release the home lock after the first create completes (see unlock
-	// below). Meanwhile, acquire the per-instance lock.
+	// The home lock is held for the entire operation — the defer below
+	// releases it only when the operation completes. Meanwhile, acquire the
+	// per-instance lock.
 	defer func() {
 		mutex.Unlock(sharedKey)
 	}()

@@ -620,6 +620,62 @@ func TestProviderConfigureAttributeBeatsEnv(t *testing.T) {
 	}
 }
 
+// TestProviderConfigureEnvironment verifies the provider `environment`
+// attribute is decoded and handed to the factory as a plain map, ready to be
+// merged into every limactl invocation.
+func TestProviderConfigureEnvironment(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var gotInput limaProvider.FactoryInput
+
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
+		attrEnvironment: map[string]any{testEnvKey: testEnvValue, "BAZ": "qux"},
+	}), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	want := map[string]string{testEnvKey: testEnvValue, "BAZ": "qux"}
+	if !maps.Equal(gotInput.Environment, want) {
+		t.Errorf("factory Environment = %v, want %v", gotInput.Environment, want)
+	}
+}
+
+// TestProviderConfigureEnvironmentUnset verifies an unset `environment`
+// attribute yields a nil map (no environment injected).
+func TestProviderConfigureEnvironmentUnset(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var gotInput limaProvider.FactoryInput
+
+	prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+		gotInput = input
+
+		return emptyClient(), nil
+	}, "0.1.0")
+
+	resp := &provider.ConfigureResponse{}
+	prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{}), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if gotInput.Environment != nil {
+		t.Errorf("factory Environment = %v, want nil (unset)", gotInput.Environment)
+	}
+}
+
 func TestProviderConfigureInvalidEnvTimeout(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	// Not parallel: uses t.Setenv.

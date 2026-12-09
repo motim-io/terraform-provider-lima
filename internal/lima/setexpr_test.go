@@ -239,7 +239,7 @@ func TestEditInstance_SetExpressions(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		YAML:           []byte("edited config"),
@@ -272,7 +272,7 @@ func TestEditInstance_NoSetExpressions(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		YAML:           []byte("edited config"),

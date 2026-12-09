@@ -177,6 +177,11 @@ type NewDefaultServiceOptions struct {
 	Timeout time.Duration
 	// StartTimeout is the StartInstance timeout. Defaults to defaultStartInstanceTimeout.
 	StartTimeout time.Duration
+	// Environment is additional environment variables merged into every
+	// limactl invocation by the local transport (the provider's `environment`
+	// attribute). Ignored when Transport is set: a remote transport carries
+	// its own environment.
+	Environment map[string]string
 	// Transport, when non-nil, executes limactl through it (e.g. an
 	// SSHTransport for a remote host) instead of the default local exec.
 	// Path/Home still configure the Controller; the transport owns exec.
@@ -213,7 +218,7 @@ func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 	optsController := ControllerOptions{
 		Path:          opts.Path,
 		Home:          opts.Home,
-		Environment:   nil,
+		Environment:   opts.Environment,
 		NamePrefix:    "",
 		WaitDelay:     limactlWaitDelay,
 		MinVersion:    minVer,

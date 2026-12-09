@@ -89,6 +89,7 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 		Home:         input.LimaHome,
 		Timeout:      input.Timeout,
 		StartTimeout: input.StartTimeout,
+		Environment:  input.Environment,
 		Transport:    nil,
 	})
 
@@ -103,7 +104,7 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 			IdentityFile: host.IdentityFile,
 			LimactlPath:  host.LimactlPath,
 			Home:         host.LimaHome,
-			Environment:  nil,
+			Environment:  input.Environment,
 			WaitDelay:    0,
 		})
 		if err != nil {
@@ -111,12 +112,14 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 		}
 
 		// Remote exec is owned by the transport; Path/Home stay empty and
-		// normalizeDefaultServiceOptions fills harmless defaults.
+		// normalizeDefaultServiceOptions fills harmless defaults. The
+		// environment rides on the SSH transport, not on these options.
 		svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
 			Path:         "",
 			Home:         "",
 			Timeout:      input.Timeout,
 			StartTimeout: input.StartTimeout,
+			Environment:  nil,
 			Transport:    transport,
 		})
 

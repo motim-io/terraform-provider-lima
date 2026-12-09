@@ -28,7 +28,7 @@ func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *li
 
 	return &lima.Controller{
 		Path:          path,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
@@ -48,7 +48,7 @@ func newFakeFailingLimactl(t *testing.T, tmpDir string) *lima.Controller {
 
 	return &lima.Controller{
 		Path:          path,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
@@ -69,7 +69,7 @@ func newFakeLimactlWithExit(t *testing.T, tmpDir string, commands map[string]hel
 
 	return &lima.Controller{
 		Path:          path,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
@@ -167,6 +167,7 @@ func TestNewDefaultServiceWith(t *testing.T) {
 		Home:         "",
 		Timeout:      0,
 		StartTimeout: 0,
+		Environment:  nil,
 		Transport:    nil,
 	})
 
@@ -295,7 +296,7 @@ func TestStopInstanceHasTimeout(t *testing.T) {
 
 	controller := &lima.Controller{
 		Path:          fake,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		VersionParser: testVersionFactory(),
@@ -449,7 +450,7 @@ func runStopRetryCase(t *testing.T, testCase stopRetryCase) {
 
 	controller := &lima.Controller{
 		Path:          fake,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		VersionParser: testVersionFactory(),
@@ -1166,7 +1167,7 @@ func newStderrFakeController(t *testing.T, tmpDir, message string) *lima.Control
 
 	return &lima.Controller{
 		Path:          binaryPath,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
@@ -2132,7 +2133,7 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          path,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,
 		MinVersion:    testParsedMinVersion(),
@@ -2543,7 +2544,7 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
@@ -2580,7 +2581,7 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		WaitDelay:     5 * time.Second,
 		Environment:   nil,
@@ -2630,7 +2631,7 @@ func TestService_waitForDiskAbsence_MultiPoll(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    "",
 		VersionParser: testVersionFactory(),
@@ -2676,7 +2677,7 @@ func TestService_waitForDiskPresence_MultiPoll(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    "",
 		VersionParser: testVersionFactory(),
@@ -2714,7 +2715,7 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		Environment:   nil,
 		VersionParser: testVersionFactory(),
@@ -2754,7 +2755,7 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		WaitDelay:     5 * time.Second,
 		Environment:   nil,
@@ -2790,7 +2791,7 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		WaitDelay:     5 * time.Second,
 		Environment:   nil,
@@ -2840,7 +2841,7 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 
 	ctrl := &lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		NamePrefix:    testVMName,
 		WaitDelay:     5 * time.Second,
 		Environment:   nil,
@@ -3090,6 +3091,7 @@ func TestServiceViaSSHTransport(t *testing.T) {
 		Home:         "",
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
+		Environment:  nil,
 		Transport:    sshTransport,
 	})
 
@@ -3138,6 +3140,7 @@ func TestServiceLocalDefaultUnchanged(t *testing.T) {
 		Home:         "",
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
+		Environment:  nil,
 		Transport:    nil,
 	})
 

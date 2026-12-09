@@ -11,6 +11,11 @@ const (
 	// testVMName is the short instance name used for limactl NamePrefix.
 	testVMName = "test"
 
+	// testEnvKey and testEnvValue are an environment variable name/value pair
+	// used in tests that exercise the Environment map.
+	testEnvKey   = "FOO"
+	testEnvValue = "bar"
+
 	// testMinVersion is the minimum supported Lima CLI version.
 	testMinVersion = "2.3.0"
 

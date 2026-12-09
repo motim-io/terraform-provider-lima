@@ -71,7 +71,7 @@ func TestCreateDisk(t *testing.T) {
 		testDiskSubcommand: "disk created",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.CreateDisk(t.Context(), "mydisk", 1073741824, lima.DiskFormatQcow2)
 	if err != nil {
@@ -88,7 +88,7 @@ func TestCreateDisk_NoFormat(t *testing.T) {
 		testDiskSubcommand: "disk created",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.CreateDisk(t.Context(), "mydisk", 536870912, "")
 	if err != nil {
@@ -107,7 +107,7 @@ func TestResizeDisk(t *testing.T) {
 		testDiskSubcommand: "disk resized",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.ResizeDisk(t.Context(), "mydisk", 2147483648)
 	if err != nil {
@@ -126,7 +126,7 @@ func TestDeleteDisk(t *testing.T) {
 		testDiskSubcommand: "disk deleted",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.DeleteDisk(t.Context(), "mydisk")
 	if err != nil {
@@ -145,7 +145,7 @@ func TestImportDisk(t *testing.T) {
 		testDiskSubcommand: "disk imported",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.ImportDisk(t.Context(), "mydisk", "/path/to/disk.img")
 	if err != nil {
@@ -169,7 +169,7 @@ func TestListAllDisks(t *testing.T) {
 		testDiskListKey: diskListJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	disks, err := client.ListAllDisks(t.Context())
 	if err != nil {
@@ -202,7 +202,7 @@ func TestListAllDisks_Empty(t *testing.T) {
 		testDiskListKey: "",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	disks, err := client.ListAllDisks(t.Context())
 	if err != nil {
@@ -223,7 +223,7 @@ func TestListAllDisks_InvalidJSON(t *testing.T) {
 		testDiskListKey: testInvalidJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListAllDisks(t.Context())
 	if err == nil {
@@ -251,7 +251,7 @@ func TestListDisk(t *testing.T) {
 		testDiskListKey: diskListJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	disk, err := client.ListDisk(t.Context(), "target-disk")
 	if err != nil {
@@ -275,7 +275,7 @@ func TestListDisk_NotFound(t *testing.T) {
 		testDiskListKey: diskListJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListDisk(t.Context(), "nonexistent-disk")
 	if err == nil {
@@ -365,7 +365,7 @@ func TestListAllDisks_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListAllDisks(t.Context())
 	if err == nil {
@@ -382,7 +382,7 @@ func TestListDisk_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListDisk(t.Context(), "any-disk")
 	if err == nil {

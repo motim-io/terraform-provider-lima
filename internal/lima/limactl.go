@@ -601,7 +601,7 @@ func redactArgs(args []string) []string {
 // inside UNIX_PATH_MAX for the given LIMA_HOME.
 //
 // Lima only discovers this at create time and fails mid-apply; checking it up
-// front turns a confusing failure into an actionable plan-time error.
+// front turns a confusing failure into an actionable create-time error.
 func validateSocketPath(name, home string) error {
 	// Expand "~" and "~/..." to the real home directory. "~user" and any
 	// other form is treated as a literal path — Lima does not expand them.

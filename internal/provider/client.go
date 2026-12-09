@@ -40,6 +40,7 @@ type FactoryInput struct {
 	Timeout      time.Duration
 	StartTimeout time.Duration
 	SSHPath      string
+	Environment  map[string]string
 	Hosts        []HostConfig
 }
 

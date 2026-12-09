@@ -75,6 +75,11 @@ const (
 	hostNameCI    = "ci"
 	hostNameLocal = "local"
 
+	// testEnvKey and testEnvValue are an environment variable name/value pair
+	// used in tests that exercise the provider `environment` attribute.
+	testEnvKey   = "FOO"
+	testEnvValue = "bar"
+
 	// Remote host configuration attribute names and values shared across
 	// provider hosts configuration tests.
 	attrHost         = "host"
@@ -86,6 +91,7 @@ const (
 
 	attrTimeoutSecs      = "timeout_seconds"
 	attrStartTimeoutSecs = "start_timeout_seconds"
+	attrEnvironment      = "environment"
 	hostWebTarget        = "web.example.com"
 	hostCITarget         = "ci.example.com"
 	sshUserDeploy        = "deploy"

@@ -1631,7 +1631,7 @@ func TestNewController(t *testing.T) {
 	opts := lima.ControllerOptions{
 		Path:          "/usr/local/bin/limactl",
 		Home:          "/tmp/lima-home",
-		Environment:   map[string]string{"FOO": "bar"},
+		Environment:   map[string]string{testEnvKey: testEnvValue},
 		NamePrefix:    "test-",
 		VersionParser: testVersionFactory(),
 		WaitDelay:     10 * time.Second,
@@ -1667,8 +1667,8 @@ func TestNewController(t *testing.T) {
 		t.Errorf("Controller.MaxVersion = %q, want %q", ctrl.MaxVersion, opts.MaxVersion)
 	}
 
-	if ctrl.Environment["FOO"] != "bar" {
-		t.Errorf("Controller.Environment[FOO] = %q, want %q", ctrl.Environment["FOO"], "bar")
+	if ctrl.Environment[testEnvKey] != testEnvValue {
+		t.Errorf("Controller.Environment[%s] = %q, want %q", testEnvKey, ctrl.Environment[testEnvKey], testEnvValue)
 	}
 }
 
@@ -2254,12 +2254,15 @@ func TestRunWithStdin_AbsolutePathNotFound(t *testing.T) {
 }
 
 // newTestController creates a Controller configured for fake limactl tests.
-func newTestController(t *testing.T, tmpDir, fakeLimactl string) lima.Controller {
+// Home is a short fixed value: t.TempDir() paths exceed the UNIX socket path
+// budget that validateSocketPath enforces, and the fake binary never reads
+// LIMA_HOME, so the home need only be a short string.
+func newTestController(t *testing.T, fakeLimactl string) lima.Controller {
 	t.Helper()
 
 	return lima.Controller{
 		Path:          fakeLimactl,
-		Home:          tmpDir,
+		Home:          testLimaHome,
 		Environment:   nil,
 		NamePrefix:    testVMName,
 		WaitDelay:     30 * time.Second,

@@ -25,7 +25,7 @@ func TestCreateInstance(t *testing.T) {
 		testSubCommandCreate: "instance created",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
@@ -51,7 +51,7 @@ func TestCreateInstance_NoConfig(t *testing.T) {
 		testSubCommandCreate: "instance created",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.CreateInstance(t.Context(), "test-instance", nil)
 	if err == nil {
@@ -70,7 +70,7 @@ func TestCreateInstance_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		YAML:           []byte("config"),
@@ -81,6 +81,51 @@ func TestCreateInstance_Error(t *testing.T) {
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error for failing limactl, got nil")
+	}
+}
+
+// TestCreateInstance_SocketPathTooLong verifies CreateInstance fails fast with
+// an actionable ErrSocketPathTooLong when the instance name and LIMA_HOME
+// would push the SSH socket path past UNIX_PATH_MAX. The check runs before any
+// limactl command, so no fake binary or resolved config is needed (the binary
+// path is a non-existent placeholder: it must never be reached).
+func TestCreateInstance_SocketPathTooLong(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	opts := testControllerOptions()
+	opts.Path = "/nonexistent-binary-tf-lima-test"
+	opts.Home = strings.Repeat("/segment", 20)
+
+	controller := lima.NewController(opts)
+
+	err := controller.CreateInstance(t.Context(),
+		"this-is-a-very-long-instance-name-that-exceeds-reasonable-limits", nil)
+	if !errors.Is(err, lima.ErrSocketPathTooLong) {
+		t.Fatalf("CreateInstance() error = %v, want ErrSocketPathTooLong", err)
+	}
+
+	if !strings.Contains(err.Error(), "limit") {
+		t.Errorf("CreateInstance() error = %v, want an actionable message naming the limit", err)
+	}
+}
+
+// TestCloneInstance_SocketPathTooLong verifies CloneInstance applies the same
+// socket-path guard to the clone target name before running any command.
+func TestCloneInstance_SocketPathTooLong(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	opts := testControllerOptions()
+	opts.Path = "/nonexistent-binary-tf-lima-test"
+	opts.Home = strings.Repeat("/segment", 20)
+
+	controller := lima.NewController(opts)
+
+	err := controller.CloneInstance(t.Context(), "source-instance",
+		"this-is-a-very-long-instance-name-that-exceeds-reasonable-limits", nil)
+	if !errors.Is(err, lima.ErrSocketPathTooLong) {
+		t.Fatalf("CloneInstance() error = %v, want ErrSocketPathTooLong", err)
 	}
 }
 
@@ -147,7 +192,7 @@ func TestStartInstance(t *testing.T) {
 		"start": "instance started",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.StartInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -166,7 +211,7 @@ func TestStopInstance(t *testing.T) {
 		"stop": "instance stopped",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.StopInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -185,7 +230,7 @@ func TestEditInstance(t *testing.T) {
 		"edit": "instance edited",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		YAML:           []byte("edited config"),
@@ -208,7 +253,7 @@ func TestEditInstance_NoConfig(t *testing.T) {
 		"edit": "instance edited",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.EditInstance(t.Context(), "test-instance", nil)
 	if err != nil {
@@ -227,7 +272,7 @@ func TestDeleteInstance(t *testing.T) {
 		testDeleteSubcommand: "instance deleted",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.DeleteInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -246,7 +291,7 @@ func TestEnableAutostart(t *testing.T) {
 		testAutostartSubcommand: "autostart enabled",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.EnableAutostart(t.Context(), "test-instance", "login", true)
 	if err != nil {
@@ -265,7 +310,7 @@ func TestEnableAutostartFlags(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false)
 	if err != nil {
@@ -290,7 +335,7 @@ func TestEnableAutostartEmptyConditionDefaults(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.EnableAutostart(t.Context(), "test-instance", "", true)
 	if err != nil {
@@ -316,7 +361,7 @@ func TestForceStopInstance(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.ForceStopInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -342,7 +387,7 @@ func TestDisableAutostart(t *testing.T) {
 		testAutostartSubcommand: "autostart disabled",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.DisableAutostart(t.Context(), "test-instance")
 	if err != nil {
@@ -361,7 +406,7 @@ func TestRenameInstance(t *testing.T) {
 		"rename": "instance renamed",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.RenameInstance(t.Context(), "old-name", "new-name")
 	if err != nil {
@@ -380,7 +425,7 @@ func TestCloneInstance(t *testing.T) {
 		testSubCommandCreate: "instance cloned",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", nil)
 	if err != nil {
@@ -397,7 +442,7 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 		testSubCommandCreate: "instance cloned",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
 		YAML:           []byte("cloned config"),
@@ -422,7 +467,7 @@ func TestExecInInstance(t *testing.T) {
 		"shell --tty=false my-instance -- sh -c echo": "output",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.ExecInInstance(t.Context(), "my-instance", "echo")
 	if err != nil {
@@ -437,7 +482,7 @@ func TestExecInInstance_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.ExecInInstance(t.Context(), "my-instance", "false")
 	if err == nil {
@@ -456,7 +501,7 @@ func TestProtectInstance(t *testing.T) {
 		"protect": "instance protected",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.ProtectInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -475,7 +520,7 @@ func TestUnprotectInstance(t *testing.T) {
 		"unprotect": "instance unprotected",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	err := client.UnprotectInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -500,7 +545,7 @@ func TestListInstance(t *testing.T) {
 		testListJSONKey: instanceJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	inst, err := client.ListInstance(t.Context(), "test-instance")
 	if err != nil {
@@ -525,7 +570,7 @@ func TestListInstance_NotFound(t *testing.T) {
 		testListJSONKey: "",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListInstance(t.Context(), "nonexistent")
 	if err == nil {
@@ -546,7 +591,7 @@ func TestListInstance_InvalidJSON(t *testing.T) {
 		testListJSONKey: `not valid json {`,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListInstance(t.Context(), "test-instance")
 	if err == nil {
@@ -565,7 +610,7 @@ func TestListInstance_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListInstance(t.Context(), "test-instance")
 	if err == nil {
@@ -593,7 +638,7 @@ func TestListAllInstances(t *testing.T) {
 		testListJSONKey: instancesJSON,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
@@ -626,7 +671,7 @@ func TestListAllInstances_Empty(t *testing.T) {
 		testListJSONKey: "",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
@@ -647,7 +692,7 @@ func TestListAllInstances_InvalidJSON(t *testing.T) {
 		testListJSONKey: `not valid json {`,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListAllInstances(t.Context())
 	if err == nil {
@@ -670,7 +715,7 @@ func TestListAllInstances_EmptyLines(t *testing.T) {
 {"name":"b","status":"stopped"}` + "\n",
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	instances, err := client.ListAllInstances(t.Context())
 	if err != nil {
@@ -695,7 +740,7 @@ func TestListAllInstances_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ListAllInstances(t.Context())
 	if err == nil {
@@ -864,7 +909,7 @@ func TestResolveTemplate(t *testing.T) {
 		"template": yamlOutput,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	tmpl, err := client.ResolveTemplate(t.Context(), "ubuntu")
 	if err != nil {
@@ -893,7 +938,7 @@ func TestResolveTemplate_InvalidYAML(t *testing.T) {
 		"template": `not valid yaml: [`,
 	})
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ResolveTemplate(t.Context(), "ubuntu")
 	if err == nil {
@@ -912,7 +957,7 @@ func TestResolveTemplate_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	_, err := client.ResolveTemplate(t.Context(), "ubuntu")
 	if err == nil {
@@ -1139,7 +1184,7 @@ func TestListInstanceNotFoundStructured(t *testing.T) {
 		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
 			"echo \"Error: unmatched instances: foo\" >&2\nexit 1\n")
 
-		client := newTestController(t, tmpDir, fake)
+		client := newTestController(t, fake)
 
 		_, err := client.ListInstance(t.Context(), "foo")
 		if !errors.Is(err, lima.ErrInstanceNotFound) {
@@ -1154,7 +1199,7 @@ func TestListInstanceNotFoundStructured(t *testing.T) {
 		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
 			"echo 'time=\"2026-12-08T10:00:00Z\" level=fatal msg=\"unmatched instances: foo\"' >&2\nexit 1\n")
 
-		client := newTestController(t, tmpDir, fake)
+		client := newTestController(t, fake)
 
 		_, err := client.ListInstance(t.Context(), "foo")
 		if !errors.Is(err, lima.ErrInstanceNotFound) {
@@ -1169,7 +1214,7 @@ func TestListInstanceNotFoundStructured(t *testing.T) {
 		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
 			"echo \"Error: Unmatched instances: foo\" >&2\nexit 1\n")
 
-		client := newTestController(t, tmpDir, fake)
+		client := newTestController(t, fake)
 
 		_, err := client.ListInstance(t.Context(), "foo")
 		if !errors.Is(err, lima.ErrInstanceNotFound) {
@@ -1187,7 +1232,7 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFailingCommand(t, tmpDir, "limactl")
 
-	client := newTestController(t, tmpDir, fakeLimactl)
+	client := newTestController(t, fakeLimactl)
 
 	// YAML passes validateYAMLConfig (non-empty + images) but the binary fails.
 	resolved := &lima.ResolvedConfig{

@@ -79,7 +79,7 @@ make automation-worktree-remove # Removes the automation worktree
 - **Service** adds timeouts, keyed locking (per-resource), config resolution, and existence polling.
 - **ConfigRouter** resolves templates → YAML overlay → typed field merge → SHA-256 hash.
 - **Poller** uses exponential backoff to wait for resource presence/absence.
-- **KeyedLock** serializes concurrent creates/edits per resource. `AwaitSharedSetup` serializes SSH keypair generation at the home level.
+- **KeyedLock** serializes concurrent creates/edits per resource. `AwaitSharedSetup` holds the home lock for the whole operation, serializing every mutation that passes through it (no early unlock).
 - **CommandError** wraps `limactl` failures with redacted args and sanitized stderr (logrus parsing, progress bar filtering).
 
 ## Gotchas

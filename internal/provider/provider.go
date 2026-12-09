@@ -41,6 +41,7 @@ type providerModel struct {
 	TimeoutSeconds  types.Int64                `tfsdk:"timeout_seconds"`
 	StartTimeoutSec types.Int64                `tfsdk:"start_timeout_seconds"`
 	SSHPath         types.String               `tfsdk:"ssh_path"`
+	Environment     types.Map                  `tfsdk:"environment"`
 	Hosts           map[string]hostConfigModel `tfsdk:"hosts"`
 }
 
@@ -86,38 +87,50 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 				Optional:    true,
 				Description: "Path to the ssh binary used for remote hosts. Defaults to `ssh`.",
 			},
-			attrHosts: schema.MapNestedAttribute{
-				Optional: true,
-				Description: "Remote hosts managed over SSH, keyed by host name (referenced by resource `host` attributes). " +
-					"The implicit local host needs no entry. " +
-					"Each value: host (required), user, port, identity_file, limactl_path, lima_home.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						attrHost: schema.StringAttribute{
-							Required:    true,
-							Description: "Hostname or `user@host`.",
-						},
-						attrUser: schema.StringAttribute{
-							Optional:    true,
-							Description: "SSH user, overriding the ssh configuration.",
-						},
-						attrPort: schema.Int64Attribute{
-							Optional:    true,
-							Description: "SSH port. Defaults to 22.",
-						},
-						attrIdentityFile: schema.StringAttribute{
-							Optional:    true,
-							Description: "SSH identity file (`ssh -i`).",
-						},
-						attrLimactlPath: schema.StringAttribute{
-							Optional:    true,
-							Description: "Fixed remote limactl path; omit for auto-discovery.",
-						},
-						attrLimaHome: schema.StringAttribute{
-							Optional:    true,
-							Description: "Remote LIMA_HOME. Defaults to `~/.lima` on the remote.",
-						},
-					},
+			attrEnvironment: schema.MapAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Description: "Extra environment variables merged into every limactl invocation. " +
+					"Attributes and this map win over the inherited environment.",
+			},
+			attrHosts: hostsAttribute(),
+		},
+	}
+}
+
+// hostsAttribute returns the `hosts` provider attribute: remote hosts managed
+// over SSH, keyed by host name and referenced by resource `host` attributes.
+func hostsAttribute() schema.MapNestedAttribute {
+	return schema.MapNestedAttribute{
+		Optional: true,
+		Description: "Remote hosts managed over SSH, keyed by host name (referenced by resource `host` attributes). " +
+			"The implicit local host needs no entry. " +
+			"Each value: host (required), user, port, identity_file, limactl_path, lima_home.",
+		NestedObject: schema.NestedAttributeObject{
+			Attributes: map[string]schema.Attribute{
+				attrHost: schema.StringAttribute{
+					Required:    true,
+					Description: "Hostname or `user@host`.",
+				},
+				attrUser: schema.StringAttribute{
+					Optional:    true,
+					Description: "SSH user, overriding the ssh configuration.",
+				},
+				attrPort: schema.Int64Attribute{
+					Optional:    true,
+					Description: "SSH port. Defaults to 22.",
+				},
+				attrIdentityFile: schema.StringAttribute{
+					Optional:    true,
+					Description: "SSH identity file (`ssh -i`).",
+				},
+				attrLimactlPath: schema.StringAttribute{
+					Optional:    true,
+					Description: "Fixed remote limactl path; omit for auto-discovery.",
+				},
+				attrLimaHome: schema.StringAttribute{
+					Optional:    true,
+					Description: "Remote LIMA_HOME. Defaults to `~/.lima` on the remote.",
 				},
 			},
 		},
@@ -175,13 +188,11 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		Timeout:      timeout,
 		StartTimeout: startTimeout,
 		SSHPath:      sshPath,
+		Environment:  stringMapFromMap(model.Environment),
 		Hosts:        hosts,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to Configure the Lima Provider",
-			err.Error(),
-		)
+		resp.Diagnostics.AddError("Unable to Configure the Lima Provider", err.Error())
 
 		return
 	}

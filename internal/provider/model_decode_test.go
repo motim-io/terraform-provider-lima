@@ -2818,7 +2818,7 @@ func fullModelFixture() limaProvider.InstanceModel {
 	model.DNS = strList("1.1.1.1", "8.8.8.8")
 	model.BlockDevices = strList("sda")
 	model.MountTypesUnsupported = strList(attrSshfs)
-	model.Env = strMap(map[string]string{"FOO": "bar"})
+	model.Env = strMap(map[string]string{testEnvKey: testEnvValue})
 	model.Param = strMap(map[string]string{"key": "value"})
 	model.Protected = types.BoolValue(true)
 	model.Autostart = types.BoolValue(true)
@@ -2896,7 +2896,7 @@ func assertFullModelListParamChecks(t *testing.T, cfg *domain.InstanceConfig) {
 		"DNS":         len(cfg.DNS) == 2 && cfg.DNS[0] == "1.1.1.1" && cfg.DNS[1] == "8.8.8.8",
 		"BlockDevs":   len(cfg.BlockDevices) == 1 && cfg.BlockDevices[0] == "sda",
 		"MtSupported": len(cfg.MountTypesUnsupported) == 1 && cfg.MountTypesUnsupported[0] == attrSshfs,
-		"Env":         cfg.Env != nil && cfg.Env["FOO"] == "bar",
+		"Env":         cfg.Env != nil && cfg.Env[testEnvKey] == testEnvValue,
 		"Param":       cfg.Param != nil && cfg.Param["key"] == "value",
 	}
 
