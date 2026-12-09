@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // SSHTransportOptions configures SSHTransport.
@@ -233,7 +235,7 @@ func (t *SSHTransport) buildRemoteCommand(args []string) string {
 	parts := make([]string, 0, len(env)+len(args)+fixedParts)
 	parts = append(parts, "env")
 
-	for _, assignment := range sortedMap(env) {
+	for _, assignment := range helpers.SortedMap(env) {
 		parts = append(parts, sshQuote(assignment))
 	}
 

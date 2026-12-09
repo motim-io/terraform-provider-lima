@@ -27,18 +27,8 @@ func NewKeyedLock() *KeyedLock {
 	}
 }
 
-// LockHomeInstance locks home and instance keys in order.
-func (km *KeyedLock) LockHomeInstance(home, instance string) {
-	km.Lock(LockKey(home, instance))
-}
-
-// UnlockHomeInstance unlocks in reverse order.
-func (km *KeyedLock) UnlockHomeInstance(home, instance string) {
-	km.Unlock(LockKey(home, instance))
-}
-
-// LockKey combines home and name into a single lock key.
-func LockKey(home, name string) string {
+// lockKey combines home and name into a single lock key.
+func lockKey(home, name string) string {
 	if home == "" {
 		return name
 	}
@@ -82,6 +72,16 @@ func (km *KeyedLock) Unlock(key string) {
 	if exists {
 		childLock.Unlock()
 	}
+}
+
+// lockHomeInstance locks home and instance keys in order.
+func (km *KeyedLock) lockHomeInstance(home, instance string) {
+	km.Lock(lockKey(home, instance))
+}
+
+// unlockHomeInstance unlocks in reverse order.
+func (km *KeyedLock) unlockHomeInstance(home, instance string) {
+	km.Unlock(lockKey(home, instance))
 }
 
 // AwaitSharedSetup serializes concurrent creates that race on Lima's

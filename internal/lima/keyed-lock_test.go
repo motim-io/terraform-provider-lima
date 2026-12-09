@@ -40,7 +40,7 @@ func TestNewKeyedLock(t *testing.T) {
 	}
 }
 
-// ── LockHomeInstance ────────────────────────────────────────────────────────
+// ── lockHomeInstance ────────────────────────────────────────────────────────
 
 func TestLockHomeInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -48,8 +48,8 @@ func TestLockHomeInstance(t *testing.T) {
 
 	mutex := lima.NewKeyedLock()
 
-	mutex.LockHomeInstance("home1", testLockInstance)
-	mutex.UnlockHomeInstance("home1", testLockInstance)
+	lima.LockHomeInstanceFunc(mutex, "home1", testLockInstance)
+	lima.UnlockHomeInstanceFunc(mutex, "home1", testLockInstance)
 }
 
 func TestLockHomeInstance_EmptyHome(t *testing.T) {
@@ -58,8 +58,8 @@ func TestLockHomeInstance_EmptyHome(t *testing.T) {
 
 	mutex := lima.NewKeyedLock()
 
-	mutex.LockHomeInstance("", testLockInstance)
-	mutex.UnlockHomeInstance("", testLockInstance)
+	lima.LockHomeInstanceFunc(mutex, "", testLockInstance)
+	lima.UnlockHomeInstanceFunc(mutex, "", testLockInstance)
 }
 
 func TestLockHomeInstance_MultipleKeys(t *testing.T) {
@@ -68,11 +68,11 @@ func TestLockHomeInstance_MultipleKeys(t *testing.T) {
 
 	mutex := lima.NewKeyedLock()
 
-	mutex.LockHomeInstance("home1", testLockInstance)
-	mutex.UnlockHomeInstance("home1", testLockInstance)
+	lima.LockHomeInstanceFunc(mutex, "home1", testLockInstance)
+	lima.UnlockHomeInstanceFunc(mutex, "home1", testLockInstance)
 
-	mutex.LockHomeInstance("home2", "instance2")
-	mutex.UnlockHomeInstance("home2", "instance2")
+	lima.LockHomeInstanceFunc(mutex, "home2", "instance2")
+	lima.UnlockHomeInstanceFunc(mutex, "home2", "instance2")
 }
 
 func TestLockHomeInstance_SeparateKeys(t *testing.T) {
@@ -82,11 +82,11 @@ func TestLockHomeInstance_SeparateKeys(t *testing.T) {
 	mutex := lima.NewKeyedLock()
 
 	// Lock/unlock key A, then lock/unlock key B — no interference.
-	mutex.LockHomeInstance("homeA", testLockInstance)
-	mutex.UnlockHomeInstance("homeA", testLockInstance)
+	lima.LockHomeInstanceFunc(mutex, "homeA", testLockInstance)
+	lima.UnlockHomeInstanceFunc(mutex, "homeA", testLockInstance)
 
-	mutex.LockHomeInstance("homeB", testLockInstance)
-	mutex.UnlockHomeInstance("homeB", testLockInstance)
+	lima.LockHomeInstanceFunc(mutex, "homeB", testLockInstance)
+	lima.UnlockHomeInstanceFunc(mutex, "homeB", testLockInstance)
 }
 
 // ── Concurrency ─────────────────────────────────────────────────────────────
@@ -110,7 +110,7 @@ func TestKeyedLock_MutualExclusion(t *testing.T) {
 	for range goroutines {
 		waitGroup.Go(func() {
 			for range iterations {
-				mutex.LockHomeInstance("home1", testLockInstance)
+				lima.LockHomeInstanceFunc(mutex, "home1", testLockInstance)
 
 				c := current.Add(1)
 
@@ -122,7 +122,7 @@ func TestKeyedLock_MutualExclusion(t *testing.T) {
 
 				current.Add(-1)
 
-				mutex.UnlockHomeInstance("home1", testLockInstance)
+				lima.UnlockHomeInstanceFunc(mutex, "home1", testLockInstance)
 			}
 		})
 	}
@@ -160,7 +160,7 @@ func testKeyExclusive(t *testing.T, mutex *lima.KeyedLock, home, name string,
 	for range 5 {
 		waitGroup.Go(func() {
 			for range 20 {
-				mutex.LockHomeInstance(home, name)
+				lima.LockHomeInstanceFunc(mutex, home, name)
 
 				c := curr.Add(1)
 
@@ -172,7 +172,7 @@ func testKeyExclusive(t *testing.T, mutex *lima.KeyedLock, home, name string,
 
 				curr.Add(-1)
 
-				mutex.UnlockHomeInstance(home, name)
+				lima.UnlockHomeInstanceFunc(mutex, home, name)
 			}
 		})
 	}
@@ -196,13 +196,13 @@ func TestKeyedLock_RefcountReuse(t *testing.T) {
 
 	for range 5 {
 		waitGroup.Go(func() {
-			mutex.LockHomeInstance("home1", testLockInstance)
+			lima.LockHomeInstanceFunc(mutex, "home1", testLockInstance)
 
 			lockCount.Add(1)
 
 			time.Sleep(10 * time.Millisecond)
 
-			mutex.UnlockHomeInstance("home1", testLockInstance)
+			lima.UnlockHomeInstanceFunc(mutex, "home1", testLockInstance)
 		})
 	}
 
@@ -214,7 +214,7 @@ func TestKeyedLock_RefcountReuse(t *testing.T) {
 	}
 }
 
-// ── LockKey ─────────────────────────────────────────────────────────────────
+// ── lockKey ─────────────────────────────────────────────────────────────────
 
 func TestLockKey(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -231,10 +231,10 @@ func TestLockKey(t *testing.T) {
 	}
 
 	for _, testCase := range tests {
-		got := lima.LockKey(testCase.home, testCase.name)
+		got := lima.LockKeyFunc(testCase.home, testCase.name)
 
 		if got != testCase.expect {
-			t.Errorf("LockKey(%q, %q) = %q, want %q",
+			t.Errorf("LockKeyFunc(%q, %q) = %q, want %q",
 				testCase.home, testCase.name, got, testCase.expect)
 		}
 	}

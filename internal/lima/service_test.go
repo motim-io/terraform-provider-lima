@@ -156,15 +156,22 @@ func TestNewService(t *testing.T) {
 	}
 }
 
-// TestNewDefaultService verifies default Service creation.
-func TestNewDefaultService(t *testing.T) {
+// TestNewDefaultServiceWith verifies default Service creation through the
+// zero-value options path.
+func TestNewDefaultServiceWith(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	svc := lima.NewDefaultService()
+	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
+		Path:         "",
+		Home:         "",
+		Timeout:      0,
+		StartTimeout: 0,
+		Transport:    nil,
+	})
 
 	if svc == nil {
-		t.Fatal("NewDefaultService() returned nil")
+		t.Fatal("NewDefaultServiceWith() returned nil")
 	}
 
 	if svc.Controller == nil {

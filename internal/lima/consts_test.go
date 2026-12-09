@@ -42,9 +42,6 @@ const (
 	// testLimaVersion is the Lima version string used in test data.
 	testLimaVersion = "2.2.1"
 
-	// testConfigHash is an arbitrary hash string used in test data.
-	testConfigHash = "abc123"
-
 	// testRedactedArg is the expected redacted form of a sensitive CLI argument.
 	testRedactedArg = "--token=(redacted)"
 

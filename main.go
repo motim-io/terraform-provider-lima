@@ -32,6 +32,9 @@ var errMissingLimaHome = errors.New(
 // protocolVersion is the protocol version the provider serves to Terraform.
 const protocolVersion = 6
 
+// registryAddress is the OpenTofu registry address the provider serves.
+const registryAddress = "registry.opentofu.org/motim/lima"
+
 // defaultLimactlPath is used when the provider configuration leaves
 // `limactl_path` empty.
 const defaultLimactlPath = "limactl"
@@ -52,7 +55,7 @@ func main() {
 	}
 
 	opts := providerserver.ServeOpts{
-		Address:         "registry.opentofu.org/motim/lima",
+		Address:         registryAddress,
 		Debug:           debug,
 		ProtocolVersion: protocolVersion,
 	}

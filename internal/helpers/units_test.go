@@ -432,63 +432,6 @@ func TestSortedMap(t *testing.T) {
 	}
 }
 
-func TestImageLocations(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		images   []struct{ Location string }
-		location func(struct{ Location string }) string
-		want     []string
-	}{
-		{
-			name:     "empty",
-			images:   []struct{ Location string }{},
-			location: func(s struct{ Location string }) string { return s.Location },
-			want:     []string{},
-		},
-		{
-			name: "mixed",
-			images: []struct{ Location string }{
-				{Location: "url1"},
-				{Location: ""},
-				{Location: "url2"},
-			},
-			location: func(s struct{ Location string }) string { return s.Location },
-			want:     []string{"url1", "url2"},
-		},
-		{
-			name: "all empty",
-			images: []struct{ Location string }{
-				{Location: ""},
-				{Location: ""},
-			},
-			location: func(s struct{ Location string }) string { return s.Location },
-			want:     []string{},
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := helpers.ImageLocations(test.images, test.location)
-			if len(got) != len(test.want) {
-				t.Errorf("ImageLocations() length = %d, want %d", len(got), len(test.want))
-
-				return
-			}
-
-			for i, w := range test.want {
-				if got[i] != w {
-					t.Errorf("ImageLocations()[%d] = %q, want %q", i, got[i], w)
-				}
-			}
-		})
-	}
-}
-
 func TestParseSizeLargeIECUnits(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

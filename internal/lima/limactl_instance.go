@@ -44,7 +44,6 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 	cmdArgs := []string{defaultSubCommandCreate, defaultTtyFalseFlag, "--name=" + name}
 
 	if resolved != nil {
-		cmdArgs = append(cmdArgs, resolved.RequiredFlags...)
 		cmdArgs = append(cmdArgs, "-")
 
 		_, err := l.RunWithStdin(ctx, cmdArgs, bytes.NewReader(resolved.YAML))

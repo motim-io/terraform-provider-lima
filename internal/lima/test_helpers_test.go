@@ -44,15 +44,6 @@ func testSSHTransportOptions() lima.SSHTransportOptions {
 	}
 }
 
-// testConfigRouterOptions returns an initialized ConfigRouterOptions with zero values.
-func testConfigRouterOptions() lima.ConfigRouterOptions {
-	return lima.ConfigRouterOptions{
-		Controller: nil,
-		YAML:       nil,
-		Indent:     0,
-	}
-}
-
 // testKeyedLockOptions returns an initialized KeyedLockOptions with zero values.
 func testKeyedLockOptions() lima.KeyedLockOptions {
 	return lima.KeyedLockOptions{
@@ -60,22 +51,9 @@ func testKeyedLockOptions() lima.KeyedLockOptions {
 	}
 }
 
-// testPollerOptions returns an initialized PollerOptions with zero values.
-func testPollerOptions() lima.PollerOptions {
-	return lima.PollerOptions{
-		Timeout:      0,
-		MaxRetries:   0,
-		InitialDelay: 0,
-		MaxDelay:     0,
-	}
-}
-
 // testServiceOptions returns an initialized ServiceOptions with zero values.
 func testServiceOptions() lima.ServiceOptions {
 	return lima.ServiceOptions{
-		Controller:   testControllerOptions(),
-		ConfigRouter: testConfigRouterOptions(),
-		KeyedLock:    testKeyedLockOptions(),
-		Poller:       testPollerOptions(),
+		KeyedLock: testKeyedLockOptions(),
 	}
 }

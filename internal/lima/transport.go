@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // Transport executes a logical limactl command on a host. Implementations
@@ -82,7 +84,7 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 	// attribute > environment map > inherited. The PATH line stays last so
 	// the resolved binary's directory always precedes the inherited PATH.
 	cmd.Env = append(cmd.Env, os.Environ()...)
-	cmd.Env = append(cmd.Env, sortedMap(t.Environment)...)
+	cmd.Env = append(cmd.Env, helpers.SortedMap(t.Environment)...)
 
 	if t.Home != "" {
 		cmd.Env = append(cmd.Env, "LIMA_HOME="+t.Home)

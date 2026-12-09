@@ -720,7 +720,7 @@ func TestControllerSortedEnvironment(t *testing.T) {
 		Transport:     nil,
 	}
 
-	// sortedMap must produce deterministic output regardless of Go map
+	// helpers.SortedMap must produce deterministic output regardless of Go map
 	// iteration order. Run twice and compare.
 	out1, err := client.Run(t.Context(), "--version")
 	if err != nil {
@@ -1946,6 +1946,18 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 		t.Fatalf("UserHomeDir() error = %v", err)
 	}
 
+	// Exact "~" expands to the home directory itself — must not panic.
+	err = lima.ValidateSocketPathFunc(testInstanceName, "~")
+	if err != nil {
+		t.Errorf("ValidateSocketPath(~) error = %v, want nil", err)
+	}
+
+	// "~/x" expands under the home directory.
+	err = lima.ValidateSocketPathFunc(testInstanceName, "~/x")
+	if err != nil {
+		t.Errorf("ValidateSocketPath(~/x) error = %v, want nil", err)
+	}
+
 	// Test with ~ in home path - should expand to actual home dir
 	err = lima.ValidateSocketPathFunc(testInstanceName, "~/some/lima/home")
 
@@ -1955,6 +1967,12 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 		t.Errorf("ValidateSocketPath(~ expansion) error = %v, want nil", err)
 	}
 
+	// Absolute paths are used as-is — no expansion.
+	err = lima.ValidateSocketPathFunc(testInstanceName, "/tmp/lima")
+	if err != nil {
+		t.Errorf("ValidateSocketPath(absolute) error = %v, want nil", err)
+	}
+
 	// Test with ~ that expands to a very long home path scenario
 	// Use a long instance name with ~ expansion to trigger the path-too-long branch
 	longName := "this-is-a-very-long-instance-name-that-exceeds-reasonable-limits-and-should-fail-validation"
@@ -1962,6 +1980,20 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 	err = lima.ValidateSocketPathFunc(longName, "~/")
 	if err == nil {
 		t.Error("ValidateSocketPath(~ expansion with long name) expected error, got nil")
+	}
+
+	// "~user" is treated as a literal path — Lima does not expand it. The
+	// error message must show the unexpanded home, proving no expansion
+	// happened.
+	longUserHome := "~user/" + strings.Repeat("segment/", 12)
+
+	err = lima.ValidateSocketPathFunc(longName, longUserHome)
+	if err == nil {
+		t.Fatal("ValidateSocketPath(~user with long name) expected error, got nil")
+	}
+
+	if !strings.Contains(err.Error(), longUserHome) {
+		t.Errorf("ValidateSocketPath(~user) error = %v, want it to contain literal %q", err, longUserHome)
 	}
 }
 

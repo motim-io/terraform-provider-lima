@@ -47,35 +47,6 @@ func TestNewPoller(t *testing.T) {
 	}
 }
 
-func TestNewPoller_WithOptions(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	poller := lima.NewPoller(
-		lima.PollerOptions{
-			Timeout:      5 * time.Second,
-			MaxRetries:   3,
-			InitialDelay: 100 * time.Millisecond,
-			MaxDelay:     1 * time.Second,
-		},
-		lima.WithTimeout(10*time.Second),
-		lima.WithRetries(10),
-		lima.WithInitialDelay(200*time.Millisecond),
-	)
-
-	if poller.Options.Timeout != 10*time.Second {
-		t.Errorf("lima.NewPoller() Timeout = %v, want %v", poller.Options.Timeout, 10*time.Second)
-	}
-
-	if poller.Options.MaxRetries != 10 {
-		t.Errorf("lima.NewPoller() MaxRetries = %d, want %d", poller.Options.MaxRetries, 10)
-	}
-
-	if poller.Options.InitialDelay != 200*time.Millisecond {
-		t.Errorf("lima.NewPoller() InitialDelay = %v, want %v", poller.Options.InitialDelay, 200*time.Millisecond)
-	}
-}
-
 // ── Poller.Poll ──────────────────────────────────────────────────────────────
 
 func TestPollerPoll_Success(t *testing.T) {
@@ -259,75 +230,6 @@ func TestPollLoop_InvalidRetries(t *testing.T) {
 	}
 }
 
-// ── WithTimeout ──────────────────────────────────────────────────────────────
-
-func TestWithTimeout(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	opts := lima.PollerOptions{
-		Timeout:      1 * time.Second,
-		MaxRetries:   1,
-		InitialDelay: 10 * time.Millisecond,
-		MaxDelay:     1 * time.Second,
-	}
-	result := lima.WithTimeout(10 * time.Second)(opts)
-
-	if result.Timeout != 10*time.Second {
-		t.Errorf("lima.WithTimeout() Timeout = %v, want %v", result.Timeout, 10*time.Second)
-	}
-
-	if result.MaxRetries != opts.MaxRetries {
-		t.Errorf("lima.WithTimeout() MaxRetries changed = %d, want %d", result.MaxRetries, opts.MaxRetries)
-	}
-}
-
-// ── WithRetries ──────────────────────────────────────────────────────────────
-
-func TestWithRetries(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	opts := lima.PollerOptions{
-		Timeout:      1 * time.Second,
-		MaxRetries:   1,
-		InitialDelay: 10 * time.Millisecond,
-		MaxDelay:     1 * time.Second,
-	}
-	result := lima.WithRetries(5)(opts)
-
-	if result.MaxRetries != 5 {
-		t.Errorf("lima.WithRetries() MaxRetries = %d, want %d", result.MaxRetries, 5)
-	}
-
-	if result.Timeout != opts.Timeout {
-		t.Errorf("lima.WithRetries() Timeout changed = %v, want %v", result.Timeout, opts.Timeout)
-	}
-}
-
-// ── WithInitialDelay ─────────────────────────────────────────────────────────
-
-func TestWithInitialDelay(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	opts := lima.PollerOptions{
-		Timeout:      1 * time.Second,
-		MaxRetries:   1,
-		InitialDelay: 10 * time.Millisecond,
-		MaxDelay:     1 * time.Second,
-	}
-	result := lima.WithInitialDelay(100 * time.Millisecond)(opts)
-
-	if result.InitialDelay != 100*time.Millisecond {
-		t.Errorf("lima.WithInitialDelay() InitialDelay = %v, want %v", result.InitialDelay, 100*time.Millisecond)
-	}
-
-	if result.Timeout != opts.Timeout {
-		t.Errorf("lima.WithInitialDelay() Timeout changed = %v, want %v", result.Timeout, opts.Timeout)
-	}
-}
-
 // ── PollError.Error ──────────────────────────────────────────────────────────
 
 func TestPollErrorError(t *testing.T) {
@@ -357,15 +259,15 @@ func TestPollErrorError(t *testing.T) {
 	}
 }
 
-// ── Poll (standalone) ────────────────────────────────────────────────────────
+// ── PollLoop final state ─────────────────────────────────────────────────────
 
-func TestPoll(t *testing.T) {
+func TestPollLoop_FinalState(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	done := false
 
-	result, err := lima.Poll(t.Context(), func(_ context.Context) (bool, string, error) {
+	result, err := lima.PollLoopFunc(t.Context(), func(_ context.Context) (bool, string, error) {
 		if !done {
 			done = true
 
@@ -380,19 +282,19 @@ func TestPoll(t *testing.T) {
 		MaxDelay:     1 * time.Second,
 	})
 	if err != nil {
-		t.Fatalf("Poll() error = %v", err)
+		t.Fatalf("PollLoop() error = %v", err)
 	}
 
 	if result != testPollReady {
-		t.Errorf("Poll() result = %q, want %q", result, testPollReady)
+		t.Errorf("PollLoop() result = %q, want %q", result, testPollReady)
 	}
 }
 
-func TestPoll_Error(t *testing.T) {
+func TestPollLoop_CheckError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := lima.Poll(t.Context(), func(_ context.Context) (bool, string, error) {
+	_, err := lima.PollLoopFunc(t.Context(), func(_ context.Context) (bool, string, error) {
 		return false, "error state", lima.ErrInvalidRetries
 	}, lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -401,15 +303,15 @@ func TestPoll_Error(t *testing.T) {
 		MaxDelay:     1 * time.Second,
 	})
 	if err == nil {
-		t.Fatal("Poll() expected error, got nil")
+		t.Fatal("PollLoop() expected error, got nil")
 	}
 }
 
-func TestPoll_MaxRetriesExhausted(t *testing.T) {
+func TestPollLoop_MaxRetriesExhausted(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	_, err := lima.Poll(t.Context(), func(_ context.Context) (bool, string, error) {
+	_, err := lima.PollLoopFunc(t.Context(), func(_ context.Context) (bool, string, error) {
 		return false, testPollWaiting, nil
 	}, lima.PollerOptions{
 		Timeout:      5 * time.Second,
@@ -418,7 +320,7 @@ func TestPoll_MaxRetriesExhausted(t *testing.T) {
 		MaxDelay:     1 * time.Second,
 	})
 	if err == nil {
-		t.Fatal("Poll() expected timeout error, got nil")
+		t.Fatal("PollLoop() expected timeout error, got nil")
 	}
 
 	pollError := &lima.PollError{
@@ -429,7 +331,7 @@ func TestPoll_MaxRetriesExhausted(t *testing.T) {
 		LastAttemptAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
 	}
 	if !errors.As(err, &pollError) {
-		t.Errorf("Poll() error = %T, want *lima.PollError", err)
+		t.Errorf("PollLoop() error = %T, want *lima.PollError", err)
 	}
 }
 

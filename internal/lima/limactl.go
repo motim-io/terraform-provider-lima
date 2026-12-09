@@ -18,7 +18,6 @@ import (
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
-	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // unsupportedLimactlVersionError returns a version mismatch error.
@@ -598,23 +597,18 @@ func redactArgs(args []string) []string {
 	return out
 }
 
-// sortedMap returns a sorted list of "key=value" strings from a map.
-// This ensures deterministic environment variable ordering.
-func sortedMap(entries map[string]string) []string {
-	return helpers.SortedMap(entries)
-}
-
 // validateSocketPath checks that an instance name's SSH socket path will fit
 // inside UNIX_PATH_MAX for the given LIMA_HOME.
 //
 // Lima only discovers this at create time and fails mid-apply; checking it up
 // front turns a confusing failure into an actionable plan-time error.
 func validateSocketPath(name, home string) error {
-	// Expand ~ to the real home directory if present.
-	if strings.HasPrefix(home, "~") {
+	// Expand "~" and "~/..." to the real home directory. "~user" and any
+	// other form is treated as a literal path — Lima does not expand them.
+	if home == "~" || strings.HasPrefix(home, "~/") {
 		expanded, err := os.UserHomeDir()
 		if err == nil {
-			home = filepath.Join(expanded, home[2:])
+			home = filepath.Join(expanded, strings.TrimPrefix(home, "~"))
 		}
 	}
 

@@ -66,9 +66,9 @@ func NewConfigRouter(opts ConfigRouterOptions) (*ConfigRouter, error) {
 //  3. Typed fields — typed fields from InstanceConfig (CPUs, Memory, etc.).
 //     Override template and config. Always applied.
 //
-//  4. YAML validation + SHA-256 hash.
+//  4. YAML validation.
 //
-//  5. Returns ResolvedConfig with final YAML, CLI flags, and hash.
+//  5. Returns ResolvedConfig with final YAML and CLI flags.
 func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*ResolvedConfig, error) {
 	doc, err := router.ResolveBase(ctx, cfg)
 	if err != nil {
@@ -97,10 +97,8 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 	return &ResolvedConfig{
 		YAML:           out,
-		RequiredFlags:  buildFlags(cfg),
 		OverrideFlags:  buildOverrideFlags(cfg),
 		SetExpressions: setExpressions,
-		Hash:           hashDocument(out),
 	}, nil
 }
 
@@ -144,14 +142,6 @@ func (router *ConfigRouter) ApplyOverrides(cfg InstanceConfig, doc *map[string]a
 
 	*doc = mergeMaps(*doc, typedTree)
 
-	return nil
-}
-
-// buildFlags produces CLI flags that limactl needs but are not represented in YAML.
-// No flags are produced: Protected/Autostart are applied as side effects
-// (`limactl protect`/`autostart enable`) rather than through the YAML document —
-// limactl create/edit/clone reject --protected and --autostart as unknown flags.
-func buildFlags(_ InstanceConfig) []string {
 	return nil
 }
 
@@ -271,13 +261,7 @@ func (router *ConfigRouter) ToTypedTree(input any) (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 
-	return filterZeroValues(decodedMap), nil
-}
-
-// filterZeroValues removes entries whose value is the zero value for its type.
-// This ensures typed overlays only touch fields the user explicitly set.
-func filterZeroValues(m map[string]any) map[string]any {
-	return helpers.FilterZeroValues(m)
+	return helpers.FilterZeroValues(decodedMap), nil
 }
 
 // NormalizeValue converts any map[any]any produced by the YAML decoder into
@@ -324,7 +308,7 @@ func normalizeValue(value any) any {
 func mergeMaps(dst, src map[string]any) map[string]any {
 	out := make(map[string]any, len(dst)+len(src))
 	for key, value := range dst {
-		out[key] = deepCopy(value)
+		out[key] = helpers.DeepCopy(value)
 	}
 
 	for key, value := range src {
@@ -336,7 +320,7 @@ func mergeMaps(dst, src map[string]any) map[string]any {
 
 		existing, ok := out[key]
 		if !ok {
-			out[key] = deepCopy(value)
+			out[key] = helpers.DeepCopy(value)
 
 			continue
 		}
@@ -359,7 +343,7 @@ func mergeMaps(dst, src map[string]any) map[string]any {
 			continue
 		}
 
-		out[key] = deepCopy(value)
+		out[key] = helpers.DeepCopy(value)
 	}
 
 	return out
@@ -381,7 +365,7 @@ func mergeSlice(dst, src []any) []any {
 		}
 
 		if _, hasName := elemMap["name"]; !hasName {
-			copied, _ := deepCopy(src).([]any)
+			copied, _ := helpers.DeepCopy(src).([]any)
 
 			return copied
 		}
@@ -399,7 +383,7 @@ func mergeSlice(dst, src []any) []any {
 	// Append any unmatched src elements.
 	for _, name := range orderedNames {
 		if !matched[name] {
-			result = append(result, deepCopy(srcByName[name]))
+			result = append(result, helpers.DeepCopy(srcByName[name]))
 		}
 	}
 
@@ -413,7 +397,7 @@ func mergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]boo
 	for _, elem := range dst {
 		elemMap, isMap := elem.(map[string]any)
 		if !isMap {
-			out = append(out, deepCopy(elem))
+			out = append(out, helpers.DeepCopy(elem))
 
 			continue
 		}
@@ -424,7 +408,7 @@ func mergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]boo
 
 			srcMap, ok := srcElem.(map[string]any)
 			if !ok {
-				out = append(out, deepCopy(elem))
+				out = append(out, helpers.DeepCopy(elem))
 
 				continue
 			}
@@ -432,7 +416,7 @@ func mergeDstOverSrc(dst []any, srcByName map[string]any, matched map[string]boo
 			merged := mergeMaps(elemMap, srcMap)
 			out = append(out, merged)
 		} else {
-			out = append(out, deepCopy(elem))
+			out = append(out, helpers.DeepCopy(elem))
 		}
 	}
 
@@ -510,11 +494,6 @@ func configuresAnything(doc map[string]any) bool {
 	return false
 }
 
-// deepCopy creates a deep copy of a YAML tree.
-func deepCopy(input any) any {
-	return helpers.DeepCopy(input)
-}
-
 // MarshalDeterministic serialises a tree with sorted keys at every level.
 func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, error) {
 	ordered := router.ToOrdered(doc)
@@ -556,11 +535,6 @@ func docImages(doc map[string]any) []any {
 	}
 
 	return nil
-}
-
-// hashDocument computes the SHA-256 hash of a document, prefixed with "sha256:".
-func hashDocument(doc []byte) string {
-	return helpers.HashDocument(doc)
 }
 
 // ValidateYAML checks that the document is valid YAML and is a mapping.

@@ -227,11 +227,8 @@ const summaryInvalidProviderConfig = "Invalid Lima Provider Configuration"
 
 // defaults applied to provider configuration when the user does not set them.
 const (
-	defaultTimeout       = 20 * time.Minute
-	defaultStartTimeout  = 5 * time.Minute
-	defaultLimactlPath   = "limactl"
-	defaultLimaHomeDir   = ".lima"
-	defaultTerraformAddr = "registry.opentofu.org/motim/lima"
+	defaultTimeout      = 20 * time.Minute
+	defaultStartTimeout = 5 * time.Minute
 
 	// localHostName is the reserved host name of the implicit local host.
 	// Resources referencing it (or the empty name) run against the local host.

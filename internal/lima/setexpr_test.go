@@ -242,11 +242,9 @@ func TestEditInstance_SetExpressions(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags:  nil,
 		YAML:           []byte("edited config"),
 		OverrideFlags:  []string{testCpus4Flag},
 		SetExpressions: []string{".mounts = []", ".portForwards = []"},
-		Hash:           testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), testEditTargetName, resolved)
@@ -277,11 +275,9 @@ func TestEditInstance_NoSetExpressions(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags:  nil,
 		YAML:           []byte("edited config"),
 		OverrideFlags:  []string{testCpus4Flag},
 		SetExpressions: nil,
-		Hash:           testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), testEditTargetName, resolved)

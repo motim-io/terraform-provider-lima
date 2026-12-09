@@ -92,10 +92,9 @@ func TestAccControllerLinkedResources(t *testing.T) {
 	yamlContent := buildLinkedResourcesYAML(suffix)
 	resolvedCfg := &lima.ResolvedConfig{
 		YAML:           []byte(yamlContent),
-		RequiredFlags:  []string{"--tty=false"},
 		OverrideFlags:  nil,
 		SetExpressions: nil,
-		Hash:           ""}
+	}
 
 	err = client.CreateInstance(t.Context(), instanceName, resolvedCfg)
 	if err != nil {

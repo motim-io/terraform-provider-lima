@@ -13,8 +13,6 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-const testCpusFlag = "--cpus=2"
-
 // ── CreateInstance ───────────────────────────────────────────────────────────
 
 func TestCreateInstance(t *testing.T) {
@@ -29,14 +27,12 @@ func TestCreateInstance(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{testCpusFlag, "--memory=4"},
 		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
 			"    digest: sha256:abc123\n"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
-		Hash:           testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -76,11 +72,9 @@ func TestCreateInstance_Error(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags:  []string{testCpusFlag},
 		YAML:           []byte("config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
-		Hash:           testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)
@@ -193,11 +187,9 @@ func TestEditInstance(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags:  []string{"--cpus=4"},
 		YAML:           []byte("edited config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
-		Hash:           testConfigHash,
 	}
 
 	err := client.EditInstance(t.Context(), "test-instance", resolved)
@@ -330,11 +322,9 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	client := newTestController(t, tmpDir, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags:  []string{"--cpus=8"},
 		YAML:           []byte("cloned config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
-		Hash:           testConfigHash,
 	}
 
 	err := client.CloneInstance(t.Context(), "source-instance", "clone-name", resolved)
@@ -1122,14 +1112,12 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 
 	// YAML passes validateYAMLConfig (non-empty + images) but the binary fails.
 	resolved := &lima.ResolvedConfig{
-		RequiredFlags: []string{testCpusFlag},
 		YAML: []byte("cpus: 2\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
 			"    digest: sha256:abc123\n"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
-		Hash:           testConfigHash,
 	}
 
 	err := client.CreateInstance(t.Context(), "test-instance", resolved)

@@ -824,8 +824,6 @@ type InstanceConfig struct {
 type ResolvedConfig struct {
 	// YAML is the final rendered Lima configuration document.
 	YAML []byte
-	// RequiredFlags are CLI flags that must be passed (e.g. --name, --tty=false).
-	RequiredFlags []string
 	// OverrideFlags are CLI flags that can override the base config (e.g. --cpus, --memory).
 	// Used for clone operations where we don't provide a full YAML.
 	OverrideFlags []string
@@ -833,6 +831,4 @@ type ResolvedConfig struct {
 	// values that have no dedicated edit flags (mounts, portForwards,
 	// additionalDisks). Empty for create operations.
 	SetExpressions []string
-	// Hash is the SHA-256 digest of the rendered YAML for drift detection.
-	Hash string
 }

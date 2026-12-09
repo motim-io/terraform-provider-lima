@@ -25,10 +25,6 @@ func BuildCommandErrorFunc(ctx context.Context, binary string, args []string,
 	return buildCommandError(ctx, binary, args, stdout, stderr, runErr)
 }
 
-func BuildFlagsFunc(cfg InstanceConfig) []string {
-	return buildFlags(cfg)
-}
-
 func BuildOverrideFlagsFunc(cfg InstanceConfig) []string {
 	return buildOverrideFlags(cfg)
 }
@@ -151,6 +147,18 @@ func IsInstanceProtectedFunc(err error) bool {
 
 func IsNetworkReservedFunc(err error) bool {
 	return isNetworkReserved(err)
+}
+
+func LockHomeInstanceFunc(km *KeyedLock, home, instance string) {
+	km.lockHomeInstance(home, instance)
+}
+
+func UnlockHomeInstanceFunc(km *KeyedLock, home, instance string) {
+	km.unlockHomeInstance(home, instance)
+}
+
+func LockKeyFunc(home, name string) string {
+	return lockKey(home, name)
 }
 
 func PollLoopFunc(ctx context.Context, check func(ctx context.Context) (bool, string, error),

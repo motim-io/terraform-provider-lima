@@ -122,13 +122,11 @@ var _ Client = (*Service)(nil)
 
 // ServiceOptions holds sub-module configuration for the Service.
 //
-// Timeout-related values live on the Service as time.Duration.
-// This struct owns only the dependency configuration.
+// Timeout-related values live on the Service as time.Duration. The injected
+// sub-modules are Service fields; this struct carries only the configuration
+// that cannot ride on them: the home-wide lock key for shared setup.
 type ServiceOptions struct {
-	Controller   ControllerOptions
-	ConfigRouter ConfigRouterOptions
-	KeyedLock    KeyedLockOptions
-	Poller       PollerOptions
+	KeyedLock KeyedLockOptions
 }
 
 // Service wraps Lima CLI operations with concurrency, timeouts, polling, and
@@ -183,19 +181,6 @@ type NewDefaultServiceOptions struct {
 	Transport Transport
 }
 
-// NewDefaultService creates a Service with default Lima configuration.
-// Use for CLI tools and utilities that need a fully configured Service
-// without exposing Controller to external packages.
-func NewDefaultService() *Service {
-	return NewDefaultServiceWith(NewDefaultServiceOptions{
-		Path:         "",
-		Home:         "",
-		Timeout:      0,
-		StartTimeout: 0,
-		Transport:    nil,
-	})
-}
-
 // normalizeDefaultServiceOptions applies zero-value defaults to the options.
 func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultServiceOptions {
 	if opts.Path == "" {
@@ -218,7 +203,7 @@ func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultSer
 }
 
 // newDefaultController builds a Controller from the normalized options.
-func newDefaultController(opts NewDefaultServiceOptions) (*Controller, ControllerOptions) {
+func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 	versionFactory := abi.VersionFactory{GoVersion: abi.GoVersion{}}
 	minVer, _ := versionFactory.Parse(minLimactlVersion)
 	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
@@ -235,7 +220,7 @@ func newDefaultController(opts NewDefaultServiceOptions) (*Controller, Controlle
 		Transport:     opts.Transport,
 	}
 
-	return NewController(optsController), optsController
+	return NewController(optsController)
 }
 
 // newDefaultPollerOptions returns the default polling configuration.
@@ -248,14 +233,15 @@ func newDefaultPollerOptions() PollerOptions {
 	}
 }
 
-// NewDefaultServiceWith is NewDefaultService with optional overrides.
+// NewDefaultServiceWith creates a Service with default Lima configuration,
+// customized by opts. Zero values in opts keep the built-in defaults.
 func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 	opts = normalizeDefaultServiceOptions(opts)
 
 	optsPoller := newDefaultPollerOptions()
 	poller := NewPoller(optsPoller)
 
-	controller, optsController := newDefaultController(opts)
+	controller := newDefaultController(opts)
 
 	optsConfigRouter := ConfigRouterOptions{
 		Controller: controller,
@@ -272,10 +258,7 @@ func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 	keyedLock := NewKeyedLock()
 
 	serviceOpts := ServiceOptions{
-		Controller:   optsController,
-		KeyedLock:    optsKeyedLock,
-		ConfigRouter: optsConfigRouter,
-		Poller:       optsPoller,
+		KeyedLock: optsKeyedLock,
 	}
 
 	return NewService(
@@ -779,9 +762,11 @@ func newestSnapshot(matches []Snapshot, instance, tag string) (Snapshot, error) 
 	return newest, nil
 }
 
-// withTimeout creates a context with the configured service timeout.
-// applyCreateControls applies the protection and autostart side effects that
-// cannot be expressed in the YAML document. Safe to call with a nil cfg.
+// applyCreateControls applies protection and autostart side effects after
+// create: Protected/Autostart are applied as side effects
+// (`limactl protect`/`autostart enable`) rather than through the YAML
+// document — limactl create/edit/clone reject --protected and --autostart as
+// unknown flags. Safe to call with a nil cfg.
 func (s *Service) applyCreateControls(ctx context.Context, name string, cfg *InstanceConfig) error {
 	if cfg == nil {
 		return nil
@@ -804,6 +789,7 @@ func (s *Service) applyCreateControls(ctx context.Context, name string, cfg *Ins
 	return nil
 }
 
+// withTimeout creates a context with the configured service timeout.
 func (s *Service) withTimeout(parent context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(parent, s.Timeout)
 

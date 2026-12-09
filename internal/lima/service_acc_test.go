@@ -1306,7 +1306,7 @@ func newKeyedLockService(t *testing.T, controller lima.CLIExecutor) *lima.Servic
 // ── Acceptance Test: Service with KeyedLock ──────────────────────────────────
 
 // TestAccServiceWithKeyedLock verifies Service works with explicit KeyedLock,
-// covering LockHomeInstance, UnlockHomeInstance, LockKey paths.
+// covering lockHomeInstance, unlockHomeInstance, lockKey paths.
 func TestAccServiceWithKeyedLock(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()

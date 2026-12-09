@@ -83,10 +83,6 @@ func TestResolve_TemplateOnly(t *testing.T) {
 	if len(resolved.YAML) == 0 {
 		t.Error("Resolve() empty YAML")
 	}
-
-	if resolved.Hash == "" {
-		t.Error("Resolve() empty hash")
-	}
 }
 
 func TestResolve_ConfigOnly(t *testing.T) {
@@ -167,10 +163,6 @@ func TestResolve_TypedOnly(t *testing.T) {
 	if len(resolved.YAML) == 0 {
 		t.Error("Resolve() empty YAML")
 	}
-
-	if resolved.Hash == "" {
-		t.Error("Resolve() empty hash")
-	}
 }
 
 func TestResolve_MergeArraysByName(t *testing.T) {
@@ -230,12 +222,8 @@ func TestResolve_BuildFlags(t *testing.T) {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 
-	// Protected/autostart are applied as CLI side effects, not as YAML or
-	// flags — limactl rejects --protected and --autostart.
-	if len(resolved.RequiredFlags) != 0 {
-		t.Errorf("Resolve() RequiredFlags = %v, want empty", resolved.RequiredFlags)
-	}
-
+	// Protected/autostart are applied as CLI side effects after create, not
+	// as flags — Resolve only emits the override flags for the typed fields.
 	if len(resolved.OverrideFlags) == 0 {
 		t.Error("Resolve() empty OverrideFlags")
 	}
@@ -709,39 +697,6 @@ func TestParseMapping_Scalar(t *testing.T) {
 	_, err := testRouter().ParseMapping("just a string", "test")
 	if err == nil {
 		t.Fatal("ParseMapping() expected error for scalar, got nil")
-	}
-}
-
-// ── BuildFlags ───────────────────────────────────────────────────────
-
-func TestBuildFlags_NoFlags(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	cfg := makeTestConfig()
-	cfg.Config = testConfigCPUs
-
-	flags := lima.BuildFlagsFunc(cfg)
-	if len(flags) != 0 {
-		t.Errorf("lima.BuildFlagsFunc() = %v, want empty", flags)
-	}
-}
-
-func TestBuildFlags_AllFlags(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	cfg := makeTestConfig()
-	cfg.Config = testConfigCPUs
-	cfg.Protected = true
-	cfg.Autostart = true
-	cfg.Plain = new(true)
-
-	// No flags are emitted: protected/autostart are CLI side effects and
-	// --plain is not an accepted CLI flag.
-	flags := lima.BuildFlagsFunc(cfg)
-	if len(flags) != 0 {
-		t.Errorf("lima.BuildFlagsFunc() = %v, want empty", flags)
 	}
 }
 
