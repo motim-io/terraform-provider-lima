@@ -14,7 +14,7 @@ Lima runs lightweight Linux virtual machines on macOS using [Virtualization.fram
 | Go | 1.27.4+ (for development) |
 | Lima | 2.3.0 (tested up to 2.3.1) |
 
-The provider is built for macOS hosts. Lima itself only runs on macOS.
+The provider is built for macOS hosts. Lima primarily targets macOS.
 
 ## Quick Start
 
@@ -140,6 +140,7 @@ touched automatically.
 | `lima_disks` | List all Lima disks on the host |
 | `lima_networks` | List all Lima networks on the host |
 | `lima_hosts` | List the hosts configured in the provider (local + remotes), for `for_each` |
+| `lima_templates` | List the host's Lima template catalogue with moving-target classification |
 
 ## Provider Configuration
 
@@ -157,7 +158,7 @@ touched automatically.
 ### Prerequisites
 
 - Go 1.27.4+
-- Lima 2.3.0+ (tested up to 2.3.0) with `limactl` on `PATH` (required for acceptance tests)
+- Lima 2.3.0+ (tested up to 2.3.1) with `limactl` on `PATH` (required for acceptance tests)
 
 ### Getting set up
 
@@ -177,13 +178,17 @@ Unit tests require no Lima installation and create no VMs.
 | `make build` | Build binary to `bin/terraform-provider-lima` |
 | `make lint` | `gofmt` + `golangci-lint` (checks only, no auto-fix) |
 | `make fix` | `go mod tidy` + `gofmt -w` + `golangci-lint --fix` |
+| `make update` | Update dev tooling (Homebrew bundle, mise, Go modules) |
+| `make version-sync` | Sync pinned versions (Go, Lima's `maxTestedLimactlVersion`, submodule tags) |
 | `make test_unit` | Unit tests (race detector + coverage, fakes only, no VM required) |
 | `make test_acc` | Acceptance tests only (spins up real VMs in isolated per-test Lima homes) |
 | `make test` | Full suite: unit + acceptance |
 | `make docs` | Regenerate `docs/` from `templates/` and the provider schema |
 | `make docs-check` | Fail if `docs/` is not what `templates/` and the schema produce |
 | `make coverage_view` | Open coverage report in browser |
+| `make inspect` | List `tf-lima-*` VMs, disks, and networks |
 | `make install` | Build and copy to OpenTofu plugin directory |
+| `make uninstall` | Clean, then remove the installed provider binary |
 | `make clean_lima` | Delete all `tf-lima-*` VMs/disks/networks |
 | `make clean` | Full clean (bin + Lima test artifacts) |
 

@@ -74,7 +74,7 @@ Unit tests need no Lima installation and create no VMs.
 What you need:
 
 - Go 1.27.4+
-- [Lima](https://lima-vm.io/docs/installation/) 2.3.0+ (tested up to 2.3.0) with `limactl` on `PATH` — only for acceptance tests
+- [Lima](https://lima-vm.io/docs/installation/) 2.3.0+ (tested up to 2.3.1) with `limactl` on `PATH` — only for acceptance tests
 
 ## Make targets
 
@@ -82,11 +82,15 @@ What you need:
 $ make build         # build the binary to bin/terraform-provider-lima
 $ make lint          # gofmt + golangci-lint (checks only, no auto-fix)
 $ make fix           # go mod tidy + gofmt -w + golangci-lint --fix
+$ make update        # update dev tooling (brew, mise, Go modules)
+$ make version-sync  # sync pinned versions (Go, Lima, submodules)
 $ make test_unit     # unit tests (race detector + coverage), no VM required
 $ make test_acc      # acceptance tests only, spins up real VMs
 $ make test          # full suite: unit + acceptance
-$ make cover_view    # open coverage report in browser
+$ make coverage_view # open coverage report in browser
+$ make inspect       # list tf-lima-* VMs, disks, and networks
 $ make install       # build and copy to OpenTofu plugin directory
+$ make uninstall     # clean + remove the installed provider binary
 $ make clean_lima    # delete all tf-lima-* VMs/disks/networks
 $ make clean         # full clean (bin + Lima test artifacts)
 ```

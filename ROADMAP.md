@@ -215,8 +215,9 @@ Newest first.
   qcow2 is the supported backend. Restore (`snapshot apply`) is an operational
   action and is deliberately not modeled.
 - **Example expansions** — `examples/basic`, `mounts`, `provisioning`,
-  `data-sources`, `disks`, and `snapshot`, each a self-contained subdirectory
-  validated with `tofu validate` against the locally built provider.
+  `data-sources`, `disks`, `snapshot`, `k8s`, and `multi-host`, each a
+  self-contained subdirectory validated with `tofu validate` against the
+  locally built provider.
 - **Registry documentation pipeline** — `tfplugindocs` pinned as a Go tool
   dependency, hand-written `templates/index.md.tmpl`, `make docs` /
   `make docs-check` anti-drift targets, `terraform-registry-manifest.json`,
@@ -262,9 +263,9 @@ Newest first.
   images on import and update.
 - **YAML render layer** — `HashDocument()` for config hash, template/raw
   config resolution, and overlay merge in the ConfigRouter.
-- **Nested typed blocks** — `mounts`, `port_forwards`, `provisions` as
+- **Nested typed blocks** — `mounts`, `port_forwards`, `provision` as
   `ListNestedAttribute` instead of string lists.
-- **`provisions` support** — Lima provisioning scripts with mode, script,
+- **`provision` support** — Lima provisioning scripts with mode, script,
   and rerun_token.
 - **`protect` writeable** — toggle deletion protection at resource level.
 
