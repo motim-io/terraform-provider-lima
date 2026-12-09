@@ -377,7 +377,7 @@ func diskCreateAttributes() map[string]schema.Attribute {
 		},
 		attrFormat: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description: "Disk format (`qcow2` or `raw`). Defaults to `qcow2`. " +
 				"Lima may store a different format than requested (the vz driver requires " +
 				"raw images); see `actual_format` for what Lima reports. " +

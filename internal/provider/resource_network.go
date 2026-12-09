@@ -51,17 +51,17 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			attrMode: schema.StringAttribute{
 				Optional:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 				Description:   "Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.",
 			},
 			attrGateway: schema.StringAttribute{
 				Optional:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 				Description:   "Gateway, e.g. `192.168.42.1/24`.",
 			},
 			attrInterface: schema.StringAttribute{
 				Optional:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 				Description:   "Interface for bridged mode.",
 			},
 			attrNetmask: schema.StringAttribute{

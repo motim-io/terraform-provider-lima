@@ -177,3 +177,11 @@ var (
 
 // GrowOnlySize exposes the grow-only size plan modifier for testing.
 type GrowOnlySize = growOnlySize
+
+// ReplaceOnRealChange* expose the replace-on-real-change plan modifiers (one
+// per attribute type) for testing. See plan_modifiers.go (A5-CRIT).
+type ReplaceOnRealChangeString = replaceOnRealChangeString
+type ReplaceOnRealChangeBool = replaceOnRealChangeBool
+type ReplaceOnRealChangeList = replaceOnRealChangeList
+type ReplaceOnRealChangeMap = replaceOnRealChangeMap
+type ReplaceOnRealChangeObject = replaceOnRealChangeObject

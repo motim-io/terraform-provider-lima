@@ -7,10 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	booldefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	boolplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	listplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
-	mapplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
-	objectplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	planmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -55,18 +51,18 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 		},
 		attrTemplate: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description: "Lima template reference (e.g. `template:ubuntu`) or a local template file path. " +
 				"Mutually exclusive with `images`.",
 		},
 		attrConfig: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description:   "Full Lima YAML document. Overlays on top of `template` when both are set.",
 		},
 		attrImages: schema.ListNestedAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
 			Description:   "Disk images for the instance. Mutually exclusive with `template`.",
 			NestedObject: schema.NestedAttributeObject{
 				Attributes: imageAttributes(),
@@ -74,7 +70,7 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 		},
 		attrCloneFrom: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description: "Source Lima instance name to clone from. Mutually exclusive with `template`, " +
 				"`config`, and `images`. Uses `limactl clone` under the hood.",
 		},
@@ -132,27 +128,27 @@ func instanceScalarReplaceStringAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrArch: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description:   "Machine architecture (e.g. `x86_64`, `aarch64`).",
 		},
 		attrTimezone: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description:   "Timezone (e.g. `America/Sao_Paulo`).",
 		},
 		attrMinimumLimaVersion: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description:   "Minimum required Lima version.",
 		},
 		attrOS: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description:   "Guest OS (e.g. `macOS`, `Linux`, `Windows`).",
 		},
 		attrGuestInstallPrefix: schema.StringAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 			Description:   "Prefix for guest-side installs.",
 		},
 		attrMessage: schema.StringAttribute{
@@ -169,32 +165,32 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrMountInotify: schema.BoolAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
 			Description:   "Enable inotify for host-guest mounts.",
 		},
 		attrUpgradePackages: schema.BoolAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
 			Description:   "Upgrade installed packages during the first boot.",
 		},
 		attrPropagateProxyEnv: schema.BoolAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
 			Description:   "Propagate proxy environment variables into the guest.",
 		},
 		attrTPM: schema.BoolAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
 			Description:   "Enable /dev/tpm in the guest.",
 		},
 		attrNestedVirtualization: schema.BoolAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
 			Description:   "Enable nested virtualization.",
 		},
 		attrPlain: schema.BoolAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
 			Description:   "Disable Lima extra features (containerd, DNS, etc.).",
 		},
 		attrProtected: schema.BoolAttribute{
@@ -244,13 +240,13 @@ func instanceListMapAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrDNS: schema.ListAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
 			ElementType:   types.StringType,
 			Description:   "DNS servers to use inside the guest.",
 		},
 		attrBlockDevices: schema.ListAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
 			ElementType:   types.StringType,
 			Description: "Host block devices to attach to the instance (e.g. `/dev/disk4`); " +
 				"Lima attaches them to the guest rather than excluding them. Requires the " +
@@ -260,19 +256,19 @@ func instanceListMapAttributes() map[string]schema.Attribute {
 		},
 		attrMountTypesUnsupported: schema.ListAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
 			ElementType:   types.StringType,
 			Description:   "Unsupported mount types.",
 		},
 		attrEnv: schema.MapAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Map{mapplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Map{replaceOnRealChangeMap{}},
 			ElementType:   types.StringType,
 			Description:   "Environment variables exported to the guest.",
 		},
 		attrParam: schema.MapAttribute{
 			Optional:      true,
-			PlanModifiers: []planmodifier.Map{mapplanmodifier.RequiresReplace()},
+			PlanModifiers: []planmodifier.Map{replaceOnRealChangeMap{}},
 			ElementType:   types.StringType,
 			Description:   "Guest-side parameters.",
 		},
@@ -450,7 +446,7 @@ func optionalMapString(desc string) schema.MapAttribute {
 func nestedListReplaceAttr(desc string, attrs map[string]schema.Attribute) schema.ListNestedAttribute {
 	return schema.ListNestedAttribute{
 		Optional:      true,
-		PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+		PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
 		Description:   desc,
 		NestedObject: schema.NestedAttributeObject{
 			Attributes: attrs,
@@ -462,7 +458,7 @@ func nestedListReplaceAttr(desc string, attrs map[string]schema.Attribute) schem
 func nestedObjectReplaceAttr(desc string, attrs map[string]schema.Attribute) schema.SingleNestedAttribute {
 	return schema.SingleNestedAttribute{
 		Optional:      true,
-		PlanModifiers: []planmodifier.Object{objectplanmodifier.RequiresReplace()},
+		PlanModifiers: []planmodifier.Object{replaceOnRealChangeObject{}},
 		Description:   desc,
 		Attributes:    attrs,
 	}

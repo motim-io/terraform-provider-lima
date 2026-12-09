@@ -22,6 +22,7 @@ const (
 	attrLimaHome            = "lima_home"
 	attrSize                = "size"
 	attrTemplate            = "template"
+	attrCloneFrom           = "clone_from"
 	attrID                  = "id"
 	attrInstance            = "instance"
 	attrTag                 = "tag"
