@@ -9,10 +9,17 @@ where it does, so the boundary is a decision rather than an omission.
 
 High/medium value, low effort — quick wins.
 
-_All Now items are done (see Done). The first **Next** item — in-place edits
-for `mounts`, `port_forwards`, `additional_disks` with drift reconciliation —
-shipped 2026-12-08 (see Done)._
+_The first **Next** item — in-place edits for `mounts`, `port_forwards`,
+`additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
+- **Audit remediation 2026-12-09** — 42 validated findings (3 critical, 16
+  medium, 23 low) from the daily repository audit: lossless disk size
+  parsing/formatting (`ParseSize`/`FormatSize`), non-destructive replace on
+  null transitions (import adoption / attribute removal), in-place-edit parity
+  with `limactl edit`, docs/examples correctness, and DRY cleanups. This plan
+  is the first activity agents implement daily:
+  `docs/superpowers/plans/2026-12-09-audit.md` (spec:
+  `docs/superpowers/specs/2026-12-09-audit-design.md`).
 - **Audit remediation 2026-12-08** — 42 validated findings (2 critical, 16
   medium, 24 low) from the daily repository audit: env precedence fix in
   `LocalTransport.Run`, `minLimactlVersion` raised to 2.3.0 (snapshot flags),
