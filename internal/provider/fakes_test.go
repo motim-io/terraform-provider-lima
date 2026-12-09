@@ -378,6 +378,7 @@ type fakeDiskService struct {
 	calls      []string
 	lastCreate *diskCreateCall
 	lastResize *diskResizeCall
+	lastImport *diskImportCall
 }
 
 type diskCreateCall struct {
@@ -389,6 +390,11 @@ type diskCreateCall struct {
 type diskResizeCall struct {
 	name      string
 	sizeBytes int64
+}
+
+type diskImportCall struct {
+	name string
+	path string
 }
 
 func newFakeDiskService() *fakeDiskService {
@@ -403,6 +409,7 @@ func newFakeDiskService() *fakeDiskService {
 		calls:      nil,
 		lastCreate: nil,
 		lastResize: nil,
+		lastImport: nil,
 	}
 }
 
@@ -430,12 +437,14 @@ func (f *fakeDiskService) CreateDisk(
 	return nil
 }
 
-func (f *fakeDiskService) ImportDisk(_ context.Context, name, _ string) error {
+func (f *fakeDiskService) ImportDisk(_ context.Context, name, sourcePath string) error {
 	f.calls = append(f.calls, "ImportDisk")
 
 	if f.importErr != nil {
 		return f.importErr
 	}
+
+	f.lastImport = &diskImportCall{name: name, path: sourcePath}
 
 	d := baseDisk()
 	d.Name = name

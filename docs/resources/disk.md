@@ -4,11 +4,14 @@ page_title: "lima_disk Resource - lima"
 subcategory: ""
 description: |-
   Manages a Lima disk.
+  If an instance was force stopped, it may leave a disk locked while not actually using it. Such disks are recovered manually with limactl disk unlock <name>; unlocking is outside this provider's declarative scope.
 ---
 
 # lima_disk (Resource)
 
 Manages a Lima disk.
+
+If an instance was force stopped, it may leave a disk locked while not actually using it. Such disks are recovered manually with `limactl disk unlock <name>`; unlocking is outside this provider's declarative scope.
 
 
 
@@ -18,15 +21,17 @@ Manages a Lima disk.
 ### Required
 
 - `name` (String) Lima disk name.
-- `size` (String) Disk size, e.g. `20GiB` or `1024MiB`.
 
 ### Optional
 
-- `format` (String) Disk format (`qcow2` or `raw`). Defaults to `qcow2`.
+- `format` (String) Disk format (`qcow2` or `raw`). Defaults to `qcow2`. Lima may store a different format than requested (the vz driver requires raw images); see `actual_format` for what Lima reports. Mutually exclusive with `source`.
 - `host` (String) Host where the resource lives. Defaults to the implicit local host.
+- `size` (String) Disk size, e.g. `20GiB` or `1024MiB`. Required unless `source` is set.
+- `source` (String) Path of an existing disk image to import via `limactl disk import`. Create-only: changing it replaces the resource. The imported disk takes its size and format from the source file, so `size` and `format` must not be set.
 
 ### Read-Only
 
+- `actual_format` (String) Format actually stored by Lima (may differ from requested on vz hosts).
 - `dir` (String) Lima disk directory.
 - `fs_type` (String) Filesystem type of the disk, if any.
 - `id` (String) Host-qualified disk identifier <host>/<name>. This is the resource identifier.

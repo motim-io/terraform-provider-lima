@@ -77,16 +77,18 @@ type InstanceModel struct {
 
 // DiskModel holds the Terraform-visible state for a lima_disk resource.
 type DiskModel struct {
-	ID          types.String `tfsdk:"id"`
-	Name        types.String `tfsdk:"name"`
-	Host        types.String `tfsdk:"host"`
-	Size        types.String `tfsdk:"size"`
-	Format      types.String `tfsdk:"format"`
-	Dir         types.String `tfsdk:"dir"`
-	Instance    types.String `tfsdk:"instance"`
-	InstanceDir types.String `tfsdk:"instance_dir"`
-	MountPoint  types.String `tfsdk:"mount_point"`
-	FSType      types.String `tfsdk:"fs_type"`
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	Host         types.String `tfsdk:"host"`
+	Size         types.String `tfsdk:"size"`
+	Format       types.String `tfsdk:"format"`
+	Source       types.String `tfsdk:"source"`
+	ActualFormat types.String `tfsdk:"actual_format"`
+	Dir          types.String `tfsdk:"dir"`
+	Instance     types.String `tfsdk:"instance"`
+	InstanceDir  types.String `tfsdk:"instance_dir"`
+	MountPoint   types.String `tfsdk:"mount_point"`
+	FSType       types.String `tfsdk:"fs_type"`
 }
 
 // NetworkModel holds the Terraform-visible state for a lima_network resource.
@@ -133,6 +135,13 @@ func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 }
 
 // ApplyDisk copies live disk state into the Terraform model.
+//
+// Format records the user's declaration and is NEVER overwritten by the live
+// value: on vz hosts Lima converts qcow2 → raw, and overwriting the declared
+// format would diverge from the configuration and force a RequiresReplace
+// plan that destroys the disk content. The live format goes to ActualFormat.
+// When the user declared no format, Format stays null (null config vs null
+// state produces no diff), and ActualFormat carries the live value.
 func (model *DiskModel) ApplyDisk(disk domain.Disk) {
 	model.Dir = types.StringValue(disk.Dir)
 	model.Instance = types.StringValue(disk.Instance)
@@ -146,7 +155,7 @@ func (model *DiskModel) ApplyDisk(disk domain.Disk) {
 	}
 
 	if disk.Format != "" {
-		model.Format = types.StringValue(string(disk.Format))
+		model.ActualFormat = types.StringValue(string(disk.Format))
 	}
 }
 

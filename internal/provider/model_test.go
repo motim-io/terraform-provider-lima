@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
@@ -413,5 +414,74 @@ func TestLifecycleCommandFromObjectBothSet(t *testing.T) {
 
 	if lifecycle.OnUpdate != "echo updated" {
 		t.Errorf("OnUpdate = %q, want %q", lifecycle.OnUpdate, "echo updated")
+	}
+}
+
+// diskModelWithFormat builds a DiskModel whose format attribute holds the
+// given value, for ApplyDisk refresh tests.
+func diskModelWithFormat(format types.String) limaProvider.DiskModel {
+	return limaProvider.DiskModel{
+		ID:           types.StringNull(),
+		Name:         types.StringValue(diskName),
+		Host:         types.StringNull(),
+		Size:         types.StringValue("20GiB"),
+		Format:       format,
+		Source:       types.StringNull(),
+		ActualFormat: types.StringNull(),
+		Dir:          types.StringNull(),
+		Instance:     types.StringNull(),
+		InstanceDir:  types.StringNull(),
+		MountPoint:   types.StringNull(),
+		FSType:       types.StringNull(),
+	}
+}
+
+// TestApplyDiskDoesNotOverwriteRequestedFormat pins the M5 data-loss guard:
+// on vz hosts Lima converts qcow2 → raw, and the live format must NOT
+// overwrite the user's declared format in state — a divergent format would
+// force a RequiresReplace plan that destroys the disk content. The live
+// format belongs in ActualFormat instead.
+func TestApplyDiskDoesNotOverwriteRequestedFormat(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	model := diskModelWithFormat(types.StringValue(diskFormatQcow2))
+
+	live := baseDisk()
+	live.Format = domain.DiskFormatRaw
+
+	model.ApplyDisk(live)
+
+	if model.Format.ValueString() != diskFormatQcow2 {
+		t.Errorf("Format = %q, want %q (the user-requested format must survive refresh)",
+			model.Format.ValueString(), diskFormatQcow2)
+	}
+
+	if model.ActualFormat.ValueString() != diskFormatRaw {
+		t.Errorf("ActualFormat = %q, want %q", model.ActualFormat.ValueString(), diskFormatRaw)
+	}
+}
+
+// TestApplyDiskLeavesUndeclaredFormatNull pins the null-format edge case:
+// when the user declared no format, Format stays null across refresh (null
+// config vs null state produces no diff, hence no spurious replace), while
+// ActualFormat carries the live format so state is not empty.
+func TestApplyDiskLeavesUndeclaredFormatNull(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	model := diskModelWithFormat(types.StringNull())
+
+	live := baseDisk()
+	live.Format = domain.DiskFormatRaw
+
+	model.ApplyDisk(live)
+
+	if !model.Format.IsNull() {
+		t.Errorf("Format = %q, want null (undeclared format must stay null)", model.Format.ValueString())
+	}
+
+	if model.ActualFormat.ValueString() != diskFormatRaw {
+		t.Errorf("ActualFormat = %q, want %q", model.ActualFormat.ValueString(), diskFormatRaw)
 	}
 }

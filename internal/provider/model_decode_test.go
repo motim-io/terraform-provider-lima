@@ -2080,7 +2080,7 @@ func TestVMOptsFromObjectValid(t *testing.T) {
 			"cpu_type":         strMap(map[string]string{archAarch64: "Neoverse-N1", "x86_64": networkModeHost}),
 		}),
 		"vz": obj(t, vzTypes, map[string]attr.Value{
-			"disk_image_format": types.StringValue("raw"),
+			"disk_image_format": types.StringValue(diskFormatRaw),
 			"rosetta": obj(t, rosettaTypes, map[string]attr.Value{
 				attrEnabled: types.BoolValue(true),
 				"binfmt":    types.BoolValue(false),
@@ -2120,8 +2120,8 @@ func assertVMOptsVZ(t *testing.T, result *domain.VMOptsShape) {
 		t.Fatal("VZ = nil, want populated")
 	}
 
-	if result.VZ.DiskImageFormat == nil || *result.VZ.DiskImageFormat != "raw" {
-		t.Errorf("VZ.DiskImageFormat = %v, want %q", result.VZ.DiskImageFormat, "raw")
+	if result.VZ.DiskImageFormat == nil || *result.VZ.DiskImageFormat != diskFormatRaw {
+		t.Errorf("VZ.DiskImageFormat = %v, want %q", result.VZ.DiskImageFormat, diskFormatRaw)
 	}
 
 	if result.VZ.Rosetta == nil {

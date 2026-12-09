@@ -310,6 +310,18 @@ func malformedState(t *testing.T, res resource.Resource) tfsdk.State {
 	return tfsdk.State{Schema: schemaResp.Schema, Raw: raw}
 }
 
+// malformedConfig builds a Config value that cannot be decoded into the model.
+func malformedConfig(t *testing.T, res resource.Resource) tfsdk.Config {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	raw := tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, nil)
+
+	return tfsdk.Config{Schema: schemaResp.Schema, Raw: raw}
+}
+
 // createRequest builds a CreateRequest with the given plan attributes.
 func createRequest(t *testing.T, res resource.Resource, attrs map[string]any) resource.CreateRequest {
 	t.Helper()

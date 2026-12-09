@@ -388,8 +388,8 @@ func TestDisksDataSourceRead(t *testing.T) {
 		t.Errorf("disks[0].name = %q, want %q", entry.Name, "disk-a")
 	}
 
-	if entry.Format != "qcow2" {
-		t.Errorf("disks[0].format = %q, want %q", entry.Format, "qcow2")
+	if entry.Format != diskFormatQcow2 {
+		t.Errorf("disks[0].format = %q, want %q", entry.Format, diskFormatQcow2)
 	}
 
 	if entry.Instance != instanceOther {

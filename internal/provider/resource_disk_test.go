@@ -8,8 +8,13 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -20,7 +25,7 @@ func diskAttrs(overrides map[string]any) map[string]any {
 	attrs := map[string]any{
 		attrName:   diskName,
 		attrSize:   "20GiB",
-		attrFormat: "qcow2",
+		attrFormat: diskFormatQcow2,
 	}
 
 	maps.Copy(attrs, overrides)
@@ -54,7 +59,8 @@ func TestDiskSchema(t *testing.T) {
 	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
 
 	for _, name := range []string{
-		attrName, attrSize, attrFormat, "dir", "instance", "instance_dir", "mount_point", attrFsType, attrHost,
+		attrName, attrSize, attrFormat, attrActualFormat, attrSource,
+		"dir", "instance", "instance_dir", "mount_point", attrFsType, attrHost,
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
 			t.Errorf("schema missing attribute %q", name)
@@ -64,6 +70,11 @@ func TestDiskSchema(t *testing.T) {
 	host := resp.Schema.Attributes[attrHost]
 	if !host.IsOptional() || !host.IsComputed() {
 		t.Errorf("host must be Optional+Computed: terraform rejects Default on non-Computed attributes")
+	}
+
+	actualFormat := resp.Schema.Attributes[attrActualFormat]
+	if !actualFormat.IsComputed() || actualFormat.IsOptional() || actualFormat.IsRequired() {
+		t.Error("actual_format must be Computed only")
 	}
 }
 
@@ -78,7 +89,7 @@ func checkCreateDiskConfig(t *testing.T, svc *fakeDiskService) {
 	case svc.lastCreate.sizeBytes != 20*1024*1024*1024:
 		t.Errorf("CreateDisk sizeBytes = %d, want %d", svc.lastCreate.sizeBytes, int64(20*1024*1024*1024))
 	case svc.lastCreate.format != domain.DiskFormatQcow2:
-		t.Errorf("CreateDisk format = %q, want %q", svc.lastCreate.format, "qcow2")
+		t.Errorf("CreateDisk format = %q, want %q", svc.lastCreate.format, diskFormatQcow2)
 	}
 }
 
@@ -123,7 +134,7 @@ func TestDiskCreateFormatRaw(t *testing.T) {
 	configureResource(t, res, newDiskClient(svc))
 
 	resp := createResponse(t, res)
-	res.Create(context.Background(), createRequest(t, res, diskAttrs(map[string]any{attrFormat: "raw"})), resp)
+	res.Create(context.Background(), createRequest(t, res, diskAttrs(map[string]any{attrFormat: diskFormatRaw})), resp)
 
 	for _, diag := range resp.Diagnostics {
 		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
@@ -132,7 +143,272 @@ func TestDiskCreateFormatRaw(t *testing.T) {
 	if svc.lastCreate == nil {
 		t.Fatal("CreateDisk was not called")
 	} else if svc.lastCreate.format != domain.DiskFormatRaw {
-		t.Errorf("CreateDisk format = %q, want %q", svc.lastCreate.format, "raw")
+		t.Errorf("CreateDisk format = %q, want %q", svc.lastCreate.format, diskFormatRaw)
+	}
+}
+
+// validateDiskConfigWith runs the resource's ValidateConfig with the given
+// config value and returns the response.
+func validateDiskConfigWith(t *testing.T, res resource.Resource, config tfsdk.Config) *resource.ValidateConfigResponse {
+	t.Helper()
+
+	withValidate, ok := res.(resource.ResourceWithValidateConfig)
+	if !ok {
+		t.Fatalf("resource %T does not implement ResourceWithValidateConfig", res)
+	}
+
+	resp := &resource.ValidateConfigResponse{}
+	withValidate.ValidateConfig(context.Background(), resource.ValidateConfigRequest{Config: config}, resp)
+
+	return resp
+}
+
+// validateDiskConfig runs the resource's ValidateConfig against attrs and
+// returns the response.
+func validateDiskConfig(t *testing.T, res resource.Resource, attrs map[string]any) *resource.ValidateConfigResponse {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	config := tfsdk.Config{Schema: schemaResp.Schema, Raw: planValue(t, res, attrs)}
+
+	return validateDiskConfigWith(t, res, config)
+}
+
+// TestDiskSourceImports pins the M6 import path: a configured `source` routes
+// Create to ImportDisk with the source path, and the normal CreateDisk path
+// is not taken.
+func TestDiskSourceImports(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	source := diskSourcePath
+	attrs := diskAttrs(map[string]any{attrSource: source, attrSize: nil, attrFormat: nil})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if svc.lastImport == nil {
+		t.Fatal("ImportDisk was not called")
+	}
+
+	if svc.lastImport.name != diskName {
+		t.Errorf("ImportDisk name = %q, want %q", svc.lastImport.name, diskName)
+	}
+
+	if svc.lastImport.path != source {
+		t.Errorf("ImportDisk path = %q, want %q", svc.lastImport.path, source)
+	}
+
+	if svc.lastCreate != nil {
+		t.Error("CreateDisk should not be called when source is set")
+	}
+}
+
+func TestDiskSourceImportMissingName(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	attrs := diskAttrs(map[string]any{
+		attrSource: diskSourcePath, attrSize: nil, attrFormat: nil, attrName: nil,
+	})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected error for missing name with source, got none")
+	}
+
+	if svc.lastImport != nil {
+		t.Error("ImportDisk should not be called without a name")
+	}
+}
+
+func TestDiskSourceImportError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	svc.importErr = errFakeOp
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	attrs := diskAttrs(map[string]any{attrSource: diskSourcePath, attrSize: nil, attrFormat: nil})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("Create() expected error diagnostic for failed import, got none")
+	}
+}
+
+// TestDiskSourceRequiresReplace pins source as a create-only attribute: the
+// schema attaches RequiresReplace, and the attached modifier actually forces
+// replacement when the source changes.
+func TestDiskSourceRequiresReplace(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+
+	var resp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	attr, ok := resp.Schema.Attributes[attrSource].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("source attribute is %T, want schema.StringAttribute", resp.Schema.Attributes[attrSource])
+	}
+
+	if !attr.IsOptional() || attr.IsComputed() || attr.IsRequired() {
+		t.Error("source must be Optional (create-only input)")
+	}
+
+	if len(attr.PlanModifiers) != 1 {
+		t.Fatalf("source has %d plan modifiers, want 1 (RequiresReplace)", len(attr.PlanModifiers))
+	}
+
+	mod := attr.PlanModifiers[0]
+
+	changedReq := planmodifier.StringRequest{
+		State:      tfsdk.State{Raw: tftypes.NewValue(tftypes.String, "/old.qcow2")},
+		Plan:       tfsdk.Plan{Raw: tftypes.NewValue(tftypes.String, "/new.qcow2")},
+		StateValue: types.StringValue("/old.qcow2"),
+		PlanValue:  types.StringValue("/new.qcow2"),
+	}
+
+	var changedResp planmodifier.StringResponse
+	mod.PlanModifyString(context.Background(), changedReq, &changedResp)
+
+	if !changedResp.RequiresReplace {
+		t.Error("changed source must require replacement")
+	}
+
+	sameReq := planmodifier.StringRequest{
+		State:      tfsdk.State{Raw: tftypes.NewValue(tftypes.String, "/same.qcow2")},
+		Plan:       tfsdk.Plan{Raw: tftypes.NewValue(tftypes.String, "/same.qcow2")},
+		StateValue: types.StringValue("/same.qcow2"),
+		PlanValue:  types.StringValue("/same.qcow2"),
+	}
+
+	var sameResp planmodifier.StringResponse
+	mod.PlanModifyString(context.Background(), sameReq, &sameResp)
+
+	if sameResp.RequiresReplace {
+		t.Error("unchanged source must not require replacement")
+	}
+}
+
+// assertDiskValidateConfig runs ValidateConfig against attrs and asserts the
+// expected outcome: wantErrAttr "" means no error is expected; otherwise an
+// error diagnostic on that attribute path is required.
+func assertDiskValidateConfig(t *testing.T, res resource.Resource, attrs map[string]any, wantErrAttr string) {
+	t.Helper()
+
+	resp := validateDiskConfig(t, res, attrs)
+
+	if wantErrAttr == "" {
+		if resp.Diagnostics.HasError() {
+			t.Errorf("ValidateConfig() unexpected diagnostics: %v", resp.Diagnostics)
+		}
+
+		return
+	}
+
+	found := false
+
+	for _, item := range resp.Diagnostics {
+		withPath, ok := item.(diag.DiagnosticWithPath)
+		if !ok {
+			continue
+		}
+
+		if item.Severity() == diag.SeverityError && withPath.Path().Equal(path.Root(wantErrAttr)) {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Errorf("ValidateConfig() diagnostics = %v, want an error on attribute %q",
+			resp.Diagnostics, wantErrAttr)
+	}
+}
+
+// TestDiskValidateConfigSourceExclusive pins the source/size/format mutual
+// exclusion with precise attribute paths: `source` imports an existing image
+// (size and format come from the source file), while the normal create path
+// requires `size`.
+func TestDiskValidateConfigSourceExclusive(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+
+	tests := []struct {
+		name        string
+		attrs       map[string]any
+		wantErrAttr string // attribute path of the expected error; "" means none
+	}{
+		{
+			name:        "source alone is valid",
+			attrs:       diskAttrs(map[string]any{attrSource: diskSourcePath, attrSize: nil, attrFormat: nil}),
+			wantErrAttr: "",
+		},
+		{
+			name:        "source with size is rejected on size",
+			attrs:       diskAttrs(map[string]any{attrSource: diskSourcePath, attrFormat: nil}),
+			wantErrAttr: attrSize,
+		},
+		{
+			name:        "source with format is rejected on format",
+			attrs:       diskAttrs(map[string]any{attrSource: diskSourcePath, attrSize: nil}),
+			wantErrAttr: attrFormat,
+		},
+		{
+			name:        "normal create with size is valid",
+			attrs:       diskAttrs(nil),
+			wantErrAttr: "",
+		},
+		{
+			name:        "missing size without source is rejected on size",
+			attrs:       diskAttrs(map[string]any{attrSize: nil}),
+			wantErrAttr: attrSize,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertDiskValidateConfig(t, res, testCase.attrs, testCase.wantErrAttr)
+		})
+	}
+}
+
+func TestDiskValidateConfigDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+
+	resp := validateDiskConfigWith(t, res, malformedConfig(t, res))
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("ValidateConfig() expected diagnostic for undecodable config, got none")
 	}
 }
 
@@ -301,6 +577,45 @@ func TestDiskReadNotFound(t *testing.T) {
 
 	if resp.Diagnostics.HasError() {
 		t.Errorf("Read() should not report error for not-found disk, got %v", resp.Diagnostics)
+	}
+}
+
+// TestDiskReadKeepsRequestedFormat pins the M5 data-loss guard end-to-end at
+// the resource level: after a refresh on a vz host (Lima reports raw for a
+// converted qcow2 disk), the state keeps the user-declared format — a
+// divergent format would force a RequiresReplace plan that destroys the disk
+// content — while actual_format carries the live value.
+func TestDiskReadKeepsRequestedFormat(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	disk := baseDisk()
+	disk.Format = domain.DiskFormatRaw // vz converted the requested qcow2
+	svc.disks[diskName] = disk
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	stateAttrs := diskAttrs(nil) // declares the default qcow2 format
+	resp := readResponse(t, res, stateAttrs)
+	res.Read(context.Background(), readRequest(t, res, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.DiskModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.Format.ValueString() != diskFormatQcow2 {
+		t.Errorf("state format = %q, want %q (refresh must not force a replace plan)",
+			model.Format.ValueString(), diskFormatQcow2)
+	}
+
+	if model.ActualFormat.ValueString() != diskFormatRaw {
+		t.Errorf("state actual_format = %q, want %q", model.ActualFormat.ValueString(), diskFormatRaw)
 	}
 }
 

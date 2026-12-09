@@ -179,6 +179,8 @@ const (
 	attrOnUpdate              = "on_update"
 	// disk/network resource.
 	attrSize             = "size"
+	attrActualFormat     = "actual_format"
+	attrSource           = "source"
 	attrInstance         = "instance"
 	attrInstanceDir      = "instance_dir"
 	attrGateway          = "gateway"
@@ -224,6 +226,10 @@ const templateExprMarker = "{{"
 // summaryInvalidProviderConfig is the diagnostic summary for invalid
 // provider configuration (bad hosts, malformed env values).
 const summaryInvalidProviderConfig = "Invalid Lima Provider Configuration"
+
+// summaryInvalidDiskConfig is the diagnostic summary for invalid lima_disk
+// configuration (create input validation and source exclusivity).
+const summaryInvalidDiskConfig = "Invalid Disk Configuration"
 
 // defaults applied to provider configuration when the user does not set them.
 const (
