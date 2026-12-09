@@ -562,30 +562,29 @@ func TestInstanceSchemaReplaceOnRealChange(t *testing.T) {
 
 	// Bools.
 	for _, name := range []string{
-		"mount_inotify", "upgrade_packages", "propagate_proxy_env",
-		"tpm", "nested_virtualization", "plain",
+		"upgrade_packages", "propagate_proxy_env", "tpm", "plain",
 	} {
 		checkBoolModifier(t, sch, name, true)
 	}
 
 	// Lists (plain and nested).
-	for _, name := range []string{"dns", "block_devices", "mount_types_unsupported", attrImages} {
+	for _, name := range []string{"mount_types_unsupported", attrImages} {
 		checkListModifier(t, sch, name, true)
 	}
 
-	for _, name := range []string{"provision", "probes", "copy_to_host", "networks"} {
+	for _, name := range []string{"provision", "probes", "copy_to_host"} {
 		checkListModifier(t, sch, name, true)
 	}
 
 	// Maps.
-	for _, name := range []string{"env", "param"} {
+	for _, name := range []string{"env"} {
 		checkMapModifier(t, sch, name, true)
 	}
 
 	// Single-nested objects.
 	for _, name := range []string{
-		"firmware", "audio", "video", "containerd", "host_resolver",
-		"network_opts", "ca_certs", attrUser, "vm_opts", "os_opts", "ssh",
+		"firmware", "audio", "containerd", "host_resolver",
+		"network_opts", "ca_certs", attrUser, "os_opts",
 	} {
 		checkObjectModifier(t, sch, name, true)
 	}
@@ -598,6 +597,18 @@ func TestInstanceSchemaReplaceOnRealChange(t *testing.T) {
 	checkListModifier(t, sch, "mounts", false)
 	checkListModifier(t, sch, "port_forwards", false)
 	checkListModifier(t, sch, "additional_disks", false)
+
+	// A4-1 audit (2026-12-09): these attributes are editable in place via
+	// `limactl edit`, so they carry no replacement modifier.
+	checkBoolModifier(t, sch, "mount_inotify", false)
+	checkBoolModifier(t, sch, "nested_virtualization", false)
+	checkListModifier(t, sch, "dns", false)
+	checkListModifier(t, sch, "block_devices", false)
+	checkListModifier(t, sch, "networks", false)
+	checkMapModifier(t, sch, "param", false)
+	checkObjectModifier(t, sch, "video", false)
+	checkObjectModifier(t, sch, "vm_opts", false)
+	checkObjectModifier(t, sch, "ssh", false)
 }
 
 func TestDiskSchemaReplaceOnRealChange(t *testing.T) {

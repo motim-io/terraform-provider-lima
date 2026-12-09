@@ -453,6 +453,19 @@ func TestEditConfigFromPlanMalformedLists(t *testing.T) {
 			t.Error("EditConfigFromPlan() error = nil, want error (malformed additional_disks)")
 		}
 	})
+
+	t.Run("malformed networks error", func(t *testing.T) {
+		t.Parallel()
+
+		var plan provider.InstanceModel
+
+		plan.Networks = types.ListValueMust(types.StringType, []attr.Value{types.StringValue(networkBridge)})
+
+		_, err := provider.EditConfigFromPlan(&plan)
+		if err == nil {
+			t.Error("EditConfigFromPlan() error = nil, want error (malformed networks)")
+		}
+	})
 }
 
 // ── Update-driven applyEdit tests ────────────────────────────────────────────

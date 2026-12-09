@@ -159,14 +159,14 @@ func instanceScalarReplaceStringAttributes() map[string]schema.Attribute {
 	}
 }
 
-// instanceScalarReplaceBoolAttributes returns the bool attributes that require
-// replacement when they change, plus the CLI-applied protected flag.
+// instanceScalarReplaceBoolAttributes returns the bool attributes. Most require
+// replacement when they change; mount_inotify and nested_virtualization are
+// editable in place (see applyEdit). Also carries the CLI-applied protected flag.
 func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrMountInotify: schema.BoolAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
-			Description:   "Enable inotify for host-guest mounts.",
+			Optional:    true,
+			Description: "Enable inotify for host-guest mounts. Editable in place.",
 		},
 		attrUpgradePackages: schema.BoolAttribute{
 			Optional:      true,
@@ -184,9 +184,8 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 			Description:   "Enable /dev/tpm in the guest.",
 		},
 		attrNestedVirtualization: schema.BoolAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
-			Description:   "Enable nested virtualization.",
+			Optional:    true,
+			Description: "Enable nested virtualization. Editable in place.",
 		},
 		attrPlain: schema.BoolAttribute{
 			Optional:      true,
@@ -234,23 +233,23 @@ func instanceAutostartAttributes() map[string]schema.Attribute {
 	}
 }
 
-// instanceListMapAttributes returns the list/map attributes that require
-// replacement when they change.
+// instanceListMapAttributes returns the list/map attributes. Most require
+// replacement when they change; dns, block_devices and param are editable in
+// place (see applyEdit).
 func instanceListMapAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrDNS: schema.ListAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
-			ElementType:   types.StringType,
-			Description:   "DNS servers to use inside the guest.",
+			Optional:    true,
+			ElementType: types.StringType,
+			Description: "DNS servers to use inside the guest. Editable in place; declaring DNS " +
+				"disables Lima's host resolver (the two are mutually exclusive).",
 		},
 		attrBlockDevices: schema.ListAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.List{replaceOnRealChangeList{}},
-			ElementType:   types.StringType,
+			Optional:    true,
+			ElementType: types.StringType,
 			Description: "Host block devices to attach to the instance (e.g. `/dev/disk4`); " +
-				"Lima attaches them to the guest rather than excluding them. Requires the " +
-				"`vz` backend and a privileged sudoers helper — generate it with " +
+				"Lima attaches them to the guest rather than excluding them. Editable in place. " +
+				"Requires the `vz` backend and a privileged sudoers helper — generate it with " +
 				"`limactl sudoers --block-device=<device>` and install it under " +
 				"`/etc/sudoers.d/`; without it, starting the instance fails.",
 		},
@@ -267,17 +266,17 @@ func instanceListMapAttributes() map[string]schema.Attribute {
 			Description:   "Environment variables exported to the guest.",
 		},
 		attrParam: schema.MapAttribute{
-			Optional:      true,
-			PlanModifiers: []planmodifier.Map{replaceOnRealChangeMap{}},
-			ElementType:   types.StringType,
-			Description:   "Guest-side parameters.",
+			Optional:    true,
+			ElementType: types.StringType,
+			Description: "Guest-side parameters. Editable in place; the declared map replaces " +
+				"the live one wholesale.",
 		},
 	}
 }
 
 // instanceNestedAttributes returns the nested/list-of-object attributes. Most
-// require replacement when they change; mounts, port_forwards and
-// additional_disks are editable in place (see applyEdit).
+// require replacement when they change; mounts, port_forwards, additional_disks,
+// video, networks, vm_opts and ssh are editable in place (see applyEdit).
 func instanceNestedAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrAdditionalDisks: nestedListAttr(
@@ -292,9 +291,12 @@ func instanceNestedAttributes() map[string]schema.Attribute {
 				"made outside Terraform are reconciled into state on refresh.",
 			mountAttributes(),
 		),
-		attrFirmware:   nestedObjectReplaceAttr("UEFI firmware configuration.", firmwareAttributes()),
-		attrAudio:      nestedObjectReplaceAttr("Audio configuration.", audioAttributes()),
-		attrVideo:      nestedObjectReplaceAttr("Video configuration.", videoAttributes()),
+		attrFirmware: nestedObjectReplaceAttr("UEFI firmware configuration.", firmwareAttributes()),
+		attrAudio:    nestedObjectReplaceAttr("Audio configuration.", audioAttributes()),
+		attrVideo: nestedSingleAttr(
+			"Video configuration. Editable in place; the declared block replaces the live one wholesale.",
+			videoAttributes(),
+		),
 		attrProvision:  nestedListReplaceAttr("Provisioning steps.", provisionAttributes()),
 		attrContainerd: nestedObjectReplaceAttr("Built-in containerd installer configuration.", containerdAttributes()),
 		attrProbes:     nestedListReplaceAttr("Guest readiness probes.", probeAttributes()),
@@ -305,17 +307,24 @@ func instanceNestedAttributes() map[string]schema.Attribute {
 			portForwardAttributes(),
 		),
 		attrCopyToHost: nestedListReplaceAttr("Copy-to-host entries.", copyToHostAttributes()),
-		attrNetworks: nestedListReplaceAttr(
-			"Named networks for the instance. `name` refers to a managed lima_network resource or a Lima-known network.",
+		attrNetworks: nestedListAttr(
+			"Named networks for the instance. `name` refers to a managed lima_network resource or a "+
+				"Lima-known network. Editable in place; the declared list replaces the live one wholesale.",
 			networkAttributes(),
 		),
 		attrHostResolver: nestedObjectReplaceAttr("Host resolver configuration.", hostResolverAttributes()),
 		attrNetworkOpts:  nestedObjectReplaceAttr("Network options.", networkOptsAttributes()),
 		attrCACerts:      nestedObjectReplaceAttr("CA certificate configuration.", caCertsAttributes()),
 		attrUserAccount:  nestedObjectReplaceAttr("Guest user configuration.", userAttributes()),
-		attrVMOpts:       nestedObjectReplaceAttr("VM options (QEMU/VZ).", vmOptsAttributes()),
-		attrOsOpts:       nestedObjectReplaceAttr("OS-specific options (macOS/Windows).", osOptsAttributes()),
-		attrSSH:          nestedObjectReplaceAttr("SSH configuration.", sshAttributes()),
+		attrVMOpts: nestedSingleAttr(
+			"VM options (QEMU/VZ). Editable in place; the declared block replaces the live one wholesale.",
+			vmOptsAttributes(),
+		),
+		attrOsOpts: nestedObjectReplaceAttr("OS-specific options (macOS/Windows).", osOptsAttributes()),
+		attrSSH: nestedSingleAttr(
+			"SSH configuration. Editable in place; the declared block replaces the live one wholesale.",
+			sshAttributes(),
+		),
 	}
 }
 

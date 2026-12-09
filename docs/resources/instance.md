@@ -27,7 +27,7 @@ Manages a Lima VM instance.
 - `autostart` (Boolean) Start the instance at boot.
 - `autostart_condition` (String) Autostart trigger: `login` starts the instance when a user session opens; `boot` starts it at system boot (headless). Only relevant when `autostart = true`.
 - `autostart_keep_alive` (Boolean) Let Lima restart the instance when the host agent exits unexpectedly. Only relevant when `autostart = true`.
-- `block_devices` (List of String) Host block devices to attach to the instance (e.g. `/dev/disk4`); Lima attaches them to the guest rather than excluding them. Requires the `vz` backend and a privileged sudoers helper — generate it with `limactl sudoers --block-device=<device>` and install it under `/etc/sudoers.d/`; without it, starting the instance fails.
+- `block_devices` (List of String) Host block devices to attach to the instance (e.g. `/dev/disk4`); Lima attaches them to the guest rather than excluding them. Editable in place. Requires the `vz` backend and a privileged sudoers helper — generate it with `limactl sudoers --block-device=<device>` and install it under `/etc/sudoers.d/`; without it, starting the instance fails.
 - `ca_certs` (Attributes) CA certificate configuration. (see [below for nested schema](#nestedatt--ca_certs))
 - `clone_from` (String) Source Lima instance name to clone from. Mutually exclusive with `template`, `config`, and `images`. Uses `limactl clone` under the hood.
 - `config` (String) Full Lima YAML document. Overlays on top of `template` when both are set.
@@ -35,7 +35,7 @@ Manages a Lima VM instance.
 - `copy_to_host` (Attributes List) Copy-to-host entries. (see [below for nested schema](#nestedatt--copy_to_host))
 - `cpus` (Number) Number of virtual CPUs.
 - `disk` (String) Root disk size (e.g. `50GiB`). Same unit semantics as `memory`. Shrinking is blocked at plan time.
-- `dns` (List of String) DNS servers to use inside the guest.
+- `dns` (List of String) DNS servers to use inside the guest. Editable in place; declaring DNS disables Lima's host resolver (the two are mutually exclusive).
 - `env` (Map of String) Environment variables exported to the guest.
 - `firmware` (Attributes) UEFI firmware configuration. (see [below for nested schema](#nestedatt--firmware))
 - `guest_install_prefix` (String) Prefix for guest-side installs.
@@ -46,16 +46,16 @@ Manages a Lima VM instance.
 - `memory` (String) Memory size (e.g. `4GiB`, `8192MiB`). Passed verbatim to Lima at create, where every suffix is binary (1024-based) and case-insensitive: `4GB` equals `4GiB`, and a bare number is bytes. In-place edits parse sizes with `lima_disk.size` semantics (IEC 1024-based, decimal 1000-based).
 - `message` (String) Lima message for the instance.
 - `minimum_lima_version` (String) Minimum required Lima version.
-- `mount_inotify` (Boolean) Enable inotify for host-guest mounts.
+- `mount_inotify` (Boolean) Enable inotify for host-guest mounts. Editable in place.
 - `mount_type` (String) Host-guest mount mechanism (`reverse-sshfs`, `9p`, `virtiofs`, `wsl2`).
 - `mount_types_unsupported` (List of String) Unsupported mount types.
 - `mounts` (Attributes List) Host-guest mounts. Editable in place; `null`/`[]` mean no declared mounts; entries contributed by Lima's base template (e.g. `~`) are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--mounts))
-- `nested_virtualization` (Boolean) Enable nested virtualization.
+- `nested_virtualization` (Boolean) Enable nested virtualization. Editable in place.
 - `network_opts` (Attributes) Network options. (see [below for nested schema](#nestedatt--network_opts))
-- `networks` (Attributes List) Named networks for the instance. `name` refers to a managed lima_network resource or a Lima-known network. (see [below for nested schema](#nestedatt--networks))
+- `networks` (Attributes List) Named networks for the instance. `name` refers to a managed lima_network resource or a Lima-known network. Editable in place; the declared list replaces the live one wholesale. (see [below for nested schema](#nestedatt--networks))
 - `os` (String) Guest OS (e.g. `macOS`, `Linux`, `Windows`).
 - `os_opts` (Attributes) OS-specific options (macOS/Windows). (see [below for nested schema](#nestedatt--os_opts))
-- `param` (Map of String) Guest-side parameters.
+- `param` (Map of String) Guest-side parameters. Editable in place; the declared map replaces the live one wholesale.
 - `plain` (Boolean) Disable Lima extra features (containerd, DNS, etc.).
 - `port_forwards` (Attributes List) Host-guest port forwards. Editable in place; entries contributed by Lima templates are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--port_forwards))
 - `probes` (Attributes List) Guest readiness probes. (see [below for nested schema](#nestedatt--probes))
@@ -63,14 +63,14 @@ Manages a Lima VM instance.
 - `protected` (Boolean) Enable Lima deletion protection.
 - `provision` (Attributes List) Provisioning steps. (see [below for nested schema](#nestedatt--provision))
 - `running` (Boolean) Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it. A failed graceful stop is retried once with `limactl stop --force`.
-- `ssh` (Attributes) SSH configuration. (see [below for nested schema](#nestedatt--ssh))
+- `ssh` (Attributes) SSH configuration. Editable in place; the declared block replaces the live one wholesale. (see [below for nested schema](#nestedatt--ssh))
 - `template` (String) Lima template reference (e.g. `template:ubuntu`) or a local template file path. Mutually exclusive with `images`.
 - `timezone` (String) Timezone (e.g. `America/Sao_Paulo`).
 - `tpm` (Boolean) Enable /dev/tpm in the guest.
 - `upgrade_packages` (Boolean) Upgrade installed packages during the first boot.
 - `user` (Attributes) Guest user configuration. (see [below for nested schema](#nestedatt--user))
-- `video` (Attributes) Video configuration. (see [below for nested schema](#nestedatt--video))
-- `vm_opts` (Attributes) VM options (QEMU/VZ). (see [below for nested schema](#nestedatt--vm_opts))
+- `video` (Attributes) Video configuration. Editable in place; the declared block replaces the live one wholesale. (see [below for nested schema](#nestedatt--video))
+- `vm_opts` (Attributes) VM options (QEMU/VZ). Editable in place; the declared block replaces the live one wholesale. (see [below for nested schema](#nestedatt--vm_opts))
 - `vm_type` (String) VM backend (`qemu`, `vz`, `wsl2`).
 
 ### Read-Only

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -481,12 +482,51 @@ func (r *instanceResource) restoreRunning(
 }
 
 // instanceEditChanged reports whether any in-place edit attribute changed:
-// scalar attributes or any of the three declared lists.
+// scalar attributes, any of the declared lists, or the scalar/object/map
+// attributes lima edit can set.
 func instanceEditChanged(plan, state *InstanceModel) bool {
 	return scalarEditChanged(plan, state) ||
 		listAttrChanged(plan.Mounts, state.Mounts, MountsFromList) ||
 		listAttrChanged(plan.PortForwards, state.PortForwards, PortForwardsFromList) ||
-		listAttrChanged(plan.AdditionalDisks, state.AdditionalDisks, AdditionalDisksFromList)
+		listAttrChanged(plan.AdditionalDisks, state.AdditionalDisks, AdditionalDisksFromList) ||
+		listAttrChanged(plan.Networks, state.Networks, NetworksFromList) ||
+		mediaEditChanged(plan, state)
+}
+
+// mediaEditChanged reports whether any of the A4-1 audit attributes changed:
+// mount_inotify, nested_virtualization, dns, block_devices, param, video,
+// vm_opts and ssh. Null and [] are equivalent (the declared-entry view), and
+// unpack errors count as changed (the edit surfaces the real error).
+func mediaEditChanged(plan, state *InstanceModel) bool {
+	return boolPtrEditChanged(plan.MountInotify, state.MountInotify) ||
+		boolPtrEditChanged(plan.NestedVirtualization, state.NestedVirtualization) ||
+		listsDiffer(stringsFromList(plan.DNS), stringsFromList(state.DNS)) ||
+		listsDiffer(stringsFromList(plan.BlockDevices), stringsFromList(state.BlockDevices)) ||
+		!maps.Equal(stringMapFromMap(plan.Param), stringMapFromMap(state.Param)) ||
+		!shapesEqual(VideoFromObject(plan.Video), VideoFromObject(state.Video)) ||
+		!shapesEqual(VMOptsFromObject(plan.VMOpts), VMOptsFromObject(state.VMOpts)) ||
+		!shapesEqual(SSHFromObject(plan.SSH), SSHFromObject(state.SSH))
+}
+
+// boolPtrEditChanged compares two optional bools: nil and unknown both decode
+// to nil, so a null↔unknown transition is not a change.
+func boolPtrEditChanged(plan, state types.Bool) bool {
+	return !boolPtrsEqual(boolPtrFromTypes(plan), boolPtrFromTypes(state))
+}
+
+// boolPtrsEqual reports whether two optional bools carry the same value.
+func boolPtrsEqual(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+
+	return *a == *b
+}
+
+// shapesEqual reports whether two decoded nested-object shapes are deeply
+// equal (nil equals nil; pointers are followed).
+func shapesEqual[T any](a, b *T) bool {
+	return reflect.DeepEqual(a, b)
 }
 
 // scalarEditChanged reports whether any scalar in-place edit attribute changed.
@@ -532,9 +572,9 @@ func sliceEmpty(v any) bool {
 
 // editConfigFromPlan builds a minimal config for an in-place edit. Only
 // attributes limactl edit can change are carried (cpus/memory/disk/vm_type/
-// mount_type plus the declared list entries); everything else is re-rendered
-// from the live instance. Null and [] lists both carry nil: no declared
-// entries.
+// mount_type, the declared list entries, and the scalar/object/map attributes
+// lima edit can set); everything else is re-rendered from the live instance.
+// Null and [] lists both carry nil: no declared entries.
 func editConfigFromPlan(plan *InstanceModel) (*domain.InstanceConfig, error) {
 	cfg := new(domain.InstanceConfig)
 	cfg.CPUs = int(plan.CPUs.ValueInt64())
@@ -560,6 +600,11 @@ func editConfigFromPlan(plan *InstanceModel) (*domain.InstanceConfig, error) {
 		return nil, fmt.Errorf("additional_disks: %w", err)
 	}
 
+	cfg.Networks, err = NetworksFromList(plan.Networks)
+	if err != nil {
+		return nil, fmt.Errorf("networks: %w", err)
+	}
+
 	if len(cfg.Mounts) == 0 {
 		cfg.Mounts = nil
 	}
@@ -572,15 +617,58 @@ func editConfigFromPlan(plan *InstanceModel) (*domain.InstanceConfig, error) {
 		cfg.AdditionalDisks = nil
 	}
 
+	if len(cfg.Networks) == 0 {
+		cfg.Networks = nil
+	}
+
+	// Scalar/object/map attributes lima edit can set in place. Null and unknown
+	// decode to nil/empty, which buildSetExpressions skips ("stop managing").
+	cfg.DNS = normalizedStrings(stringsFromList(plan.DNS))
+	cfg.BlockDevices = normalizedStrings(stringsFromList(plan.BlockDevices))
+	cfg.Param = stringMapFromMap(plan.Param)
+	cfg.Video = VideoFromObject(plan.Video)
+	cfg.VMOpts = VMOptsFromObject(plan.VMOpts)
+	cfg.SSH = SSHFromObject(plan.SSH)
+	cfg.MountInotify = boolPtrFromTypes(plan.MountInotify)
+	cfg.NestedVirtualization = boolPtrFromTypes(plan.NestedVirtualization)
+
 	return cfg, nil
 }
 
+// normalizedStrings collapses an empty slice to nil so a declared [] and a
+// declared null are the same "no entries" value downstream.
+func normalizedStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+
+	return values
+}
+
 // editNeeded reports whether the edit config carries anything to change: a
-// scalar attribute, or a list that survived preservation and the no-op guards
-// in editListEntries.
+// scalar attribute, a list that survived preservation and the no-op guards in
+// editListEntries, or any of the in-place-editable scalar/object/map attributes.
 func editNeeded(plan, state *InstanceModel, cfg *domain.InstanceConfig) bool {
 	return scalarEditChanged(plan, state) ||
-		cfg.Mounts != nil || cfg.PortForwards != nil || cfg.AdditionalDisks != nil
+		listsEditPending(cfg) ||
+		shapesEditPending(cfg) ||
+		flagsEditPending(cfg)
+}
+
+// listsEditPending reports whether any list field carries entries to edit.
+func listsEditPending(cfg *domain.InstanceConfig) bool {
+	return cfg.Mounts != nil || cfg.PortForwards != nil || cfg.AdditionalDisks != nil ||
+		cfg.Networks != nil || cfg.DNS != nil || cfg.BlockDevices != nil
+}
+
+// shapesEditPending reports whether any object or map field carries a change.
+func shapesEditPending(cfg *domain.InstanceConfig) bool {
+	return cfg.Param != nil || cfg.Video != nil || cfg.VMOpts != nil || cfg.SSH != nil
+}
+
+// flagsEditPending reports whether either boolean flag carries a change.
+func flagsEditPending(cfg *domain.InstanceConfig) bool {
+	return cfg.MountInotify != nil || cfg.NestedVirtualization != nil
 }
 
 // parseConfigView parses the live instance's defaulted Lima config. ok is

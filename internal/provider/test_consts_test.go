@@ -200,6 +200,34 @@ const (
 	attrAdditionalDisks = "additional_disks"
 	attrProvision       = "provision"
 
+	// Instance attributes made editable in place by the 2026-12-09 audit
+	// (A4-1): resource_instance_edit_test.go.
+	attrDNS                  = "dns"
+	attrVideo                = "video"
+	attrNetworks             = "networks"
+	attrVMOpts               = "vm_opts"
+	attrParam                = "param"
+	attrSSH                  = "ssh"
+	attrMountInotify         = "mount_inotify"
+	attrNestedVirtualization = "nested_virtualization"
+	attrBlockDevices         = "block_devices"
+	attrVZ                   = "vz"
+	attrRosetta              = "rosetta"
+	attrBinFmt               = "binfmt"
+	attrSocket               = "socket"
+	attrVZNAT                = "vz_nat"
+	attrMACAddress           = "mac_address"
+	attrInterface            = "interface"
+	attrCPUType              = "cpu_type"
+	attrDiskImageFormat      = "disk_image_format"
+
+	// Shared in-place-edit values (resource_instance_edit_test.go).
+	dnsPrimary        = "1.1.1.1"
+	dnsSecondary      = "8.8.8.8"
+	networkBridge     = "bridge"
+	paramEditionValue = "stable"
+	blockDevicePath   = "/dev/disk4"
+
 	// Remaining list attribute keys used by the reconciliation tests.
 	attrSecurityModel = "security_model"
 	attrHostPort      = "host_port"
