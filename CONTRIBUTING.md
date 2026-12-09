@@ -53,8 +53,26 @@ Always welcome without prior discussion:
 
 ## Commits
 
-Use clear commit messages that explain **what** and **why**, not just **how**.
-Reference issue numbers when applicable.
+This project uses **strict [Conventional Commits](https://www.conventionalcommits.org/)**:
+`type(scope): description`.
+
+- **Type** (required, one of): `feat`, `fix`, `docs`, `style`, `refactor`, `perf`,
+  `test`, `build`, `ci`, `chore`, `revert`. Add `!` after the scope for a breaking change.
+- **Scope** (required): the area you changed, lowercase kebab-case — e.g. `lima`,
+  `provider`, `domain`, `helpers`, `abi`, `make`, `docs`, `examples`.
+- **Subject**: imperative mood, lowercase first letter, no trailing period, ≤ 72
+  characters, specific about what changed.
+- **Body** (optional): explain **what** and **why**, not just **how**. Reference
+  issue numbers when applicable.
+- **Language**: English only.
+- **No AI-assistant references**: no `Co-Authored-By:` trailers or body mentions of
+  Claude, OpenCode, Copilot, or any code-assistance tool.
+
+```console
+feat(provider): add running attribute to lima_instance
+fix(lima): stop before edit, restore power state after
+docs(readme): sync schema and make targets
+```
 
 ## Licence
 

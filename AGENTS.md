@@ -72,6 +72,17 @@ make automation-worktree-remove # Removes the automation worktree
 - **Coverage target**: 100% combined from `make test`. Inspect with `go tool cover -func=.coverage.out`.
 - **Always cleanup** resources in `defer` or at end of test, even on skip.
 
+## Commit conventions
+
+Every commit message uses **strict Conventional Commits**: `type(scope): description`.
+
+- **Type** (required, one of): `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. Append `!` after the scope for a breaking change (e.g., `feat(lima)!:`).
+- **Scope** (required): the area changed, lowercase kebab-case, no spaces. Established vocabulary: `lima`, `provider`, `domain`, `helpers`, `abi`, `repo`, `make`, `docs`, `examples`, `ci`. Derive new scopes from the package or area touched.
+- **Subject**: imperative mood ("add", not "added"), lowercase first letter, no trailing period, ≤ 72 characters, specific about what changed.
+- **Body** (optional): after a blank line, explain **why**, not how. Reference issue numbers when applicable.
+- **Language**: English only — no Portuguese or any other language in code, docs, or messages.
+- **Prohibited**: `Co-Authored-By:` trailers referencing Claude/OpenCode/Copilot/any AI tool; any mention of AI code assistants in the body (e.g., "Generated with Claude Code", 🤖); non-semantic messages (`.`, `initial commit`, `wip`).
+
 ## Architecture
 
 - **Provider** (`internal/provider`) depends only on `domain` service interfaces, injected via `provider.Client`; `main.go` wires the concrete `lima.Service` implementations.
