@@ -48,6 +48,22 @@ func SkipTestAcc(t *testing.T) {
 	}
 }
 
+// shellConditions builds the shell condition that matches a command's
+// positional arguments, e.g. [ $1 = "disk" ] && [ $2 = "list" ].
+func shellConditions(parts []string) string {
+	var conditions strings.Builder
+
+	for idx, part := range parts {
+		if idx > 0 {
+			fmt.Fprintf(&conditions, " ] && [ ")
+		}
+
+		fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
+	}
+
+	return conditions.String()
+}
+
 // CreateFakeCommand creates a fake CLI binary in tmpDir that responds to
 // specified commands with given outputs. Commands is a map of command key
 // (space-separated positional arguments) to stdout output. For example,
@@ -66,19 +82,9 @@ func CreateFakeCommand(t *testing.T, tmpDir, binaryName string, commands map[str
 		escaped := strings.ReplaceAll(output, `"`, `\"`)
 		parts := strings.Fields(cmd)
 
-		var conditions strings.Builder
-
-		for idx, part := range parts {
-			if idx > 0 {
-				fmt.Fprintf(&conditions, " ] && [ ")
-			}
-
-			fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
-		}
-
 		fmt.Fprintf(&scriptBuilder,
 			"if [ %s ]; then\n\techo \"%s\"\n\texit 0\nfi\n",
-			conditions.String(),
+			shellConditions(parts),
 			escaped,
 		)
 	}
@@ -131,19 +137,9 @@ func CreateFakeCommandWithExit(t *testing.T, tmpDir, binaryName string,
 		escaped := strings.ReplaceAll(exitCmd.Output, `"`, `\"`)
 		parts := strings.Fields(cmd)
 
-		var conditions strings.Builder
-
-		for idx, part := range parts {
-			if idx > 0 {
-				fmt.Fprintf(&conditions, " ] && [ ")
-			}
-
-			fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
-		}
-
 		fmt.Fprintf(&scriptBuilder,
 			"if [ %s ]; then\n\techo \"%s\"\n\texit %d\nfi\n",
-			conditions.String(),
+			shellConditions(parts),
 			escaped,
 			exitCmd.ExitCode,
 		)
@@ -258,16 +254,6 @@ func buildStatefulScript(statefulCmds []StatefulCommand, defaultExitCode int,
 func buildStatefulCase(scmd StatefulCommand) string {
 	parts := strings.Fields(scmd.Key)
 
-	var conditions strings.Builder
-
-	for idx, part := range parts {
-		if idx > 0 {
-			fmt.Fprintf(&conditions, " ] && [ ")
-		}
-
-		fmt.Fprintf(&conditions, "$%d = \"%s\"", idx+1, part)
-	}
-
 	// Escape outputs for shell
 	beforeEscaped := strings.ReplaceAll(scmd.BeforeOutput, `"`, `\"`)
 	afterEscaped := strings.ReplaceAll(scmd.AfterOutput, `"`, `\"`)
@@ -276,7 +262,7 @@ func buildStatefulCase(scmd StatefulCommand) string {
 
 	fmt.Fprintf(&caseBuilder,
 		"if [ %s ]; then\n",
-		conditions.String(),
+		shellConditions(parts),
 	)
 	fmt.Fprintf(&caseBuilder,
 		"\tcounter=$((counter+1))\n")
