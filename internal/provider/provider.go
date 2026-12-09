@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -231,24 +232,23 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 	}
 }
 
-// resourceClient extracts the Client from a resource's Configure request.
+// extractClient pulls the *Client out of the framework's ProviderData.
 //
-// ProviderData is unset when the framework validates resource config during
-// a validate-only flow without first calling the provider's Configure RPC,
-// so a nil ProviderData is not an error — the resource's handlers reject
-// the missing service when one is actually needed. A non-nil ProviderData
-// of the wrong type is still a misconfiguration and fails loudly.
-func resourceClient(req resource.ConfigureRequest, resp *resource.ConfigureResponse) *Client {
-	if req.ProviderData == nil {
+// ProviderData is unset when the framework validates resource or data source
+// config during a validate-only flow without first calling the provider's
+// Configure RPC, so a nil ProviderData is not an error — the handlers reject
+// the missing service when one is actually needed. A non-nil ProviderData of
+// the wrong type is still a misconfiguration and fails loudly. summary is the
+// diagnostic summary; subject is the sentence-case name used in the detail.
+func extractClient(providerData any, diags *diag.Diagnostics, summary, subject string) *Client {
+	if providerData == nil {
 		return nil
 	}
 
-	client, ok := req.ProviderData.(*Client)
+	client, ok := providerData.(*Client)
 	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Resource Provider Data",
-			fmt.Sprintf("Resource expected *provider.Client, got %T", req.ProviderData),
-		)
+		diags.AddError(summary,
+			fmt.Sprintf("%s expected *provider.Client, got %T", subject, providerData))
 
 		return nil
 	}
@@ -256,27 +256,14 @@ func resourceClient(req resource.ConfigureRequest, resp *resource.ConfigureRespo
 	return client
 }
 
+// resourceClient extracts the Client from a resource's Configure request.
+func resourceClient(req resource.ConfigureRequest, resp *resource.ConfigureResponse) *Client {
+	return extractClient(req.ProviderData, &resp.Diagnostics,
+		"Unexpected Resource Provider Data", "Resource")
+}
+
 // dataSourceClient extracts the Client from a data source's Configure request.
-//
-// ProviderData is unset when the framework validates data source config during
-// a validate-only flow without first calling the provider's Configure RPC,
-// so a nil ProviderData is not an error — the data source's Read rejects
-// the missing service when one is actually needed. A non-nil ProviderData
-// of the wrong type is still a misconfiguration and fails loudly.
 func dataSourceClient(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *Client {
-	if req.ProviderData == nil {
-		return nil
-	}
-
-	client, ok := req.ProviderData.(*Client)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Data Source Provider Data",
-			fmt.Sprintf("Data source expected *provider.Client, got %T", req.ProviderData),
-		)
-
-		return nil
-	}
-
-	return client
+	return extractClient(req.ProviderData, &resp.Diagnostics,
+		"Unexpected Data Source Provider Data", "Data source")
 }

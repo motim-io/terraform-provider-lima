@@ -210,18 +210,7 @@ func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 func (r *diskResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	host, name, err := splitResourceID(req.ID)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
-
-		return
-	}
-
-	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
-	diags := resp.State.SetAttribute(ctx, path.Root(attrHost), host)
-	resp.Diagnostics.Append(diags...)
-	diags = resp.State.SetAttribute(ctx, path.Root(attrName), name)
-	resp.Diagnostics.Append(diags...)
+	importHostQualifiedName(ctx, req, resp)
 }
 
 // ValidateConfig enforces the source/size/format exclusivity the schema
@@ -244,19 +233,14 @@ func (r *diskResource) ValidateConfig(
 
 // refreshDisk re-reads live state and fills the model. Not fatal on failure.
 func (r *diskResource) refreshDisk(ctx context.Context, services HostServices, model *DiskModel) {
-	if model == nil {
-		// coverage: callers always pass a non-nil model; this guard is
-		// defensive against a nil argument that cannot reach this function.
-		return
-	}
-
-	disk, err := services.Disk.ListDisk(ctx, model.Name.ValueString())
-	if err != nil {
-		return
-	}
-
-	model.ApplyDisk(disk)
+	refreshResource(ctx, model, diskModelName, services.Disk.ListDisk, applyDiskModel)
 }
+
+// diskModelName extracts the disk name used for the refresh lookup.
+func diskModelName(model *DiskModel) string { return model.Name.ValueString() }
+
+// applyDiskModel applies the live disk state to the model.
+func applyDiskModel(model *DiskModel, disk domain.Disk) { model.ApplyDisk(disk) }
 
 // diskCreateInput is the validated create input for a lima_disk resource.
 type diskCreateInput struct {

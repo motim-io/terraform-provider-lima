@@ -1,0 +1,747 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
+)
+
+// applyUpdateChanges applies the protection, autostart, and edit-or-power
+// state changes to the instance. Failures are added to resp.Diagnostics;
+// callers must check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) applyUpdateChanges(
+	ctx context.Context,
+	svc domain.InstanceService,
+	name string,
+	plan, state InstanceModel,
+	resp *resource.UpdateResponse,
+) {
+	err := r.applyProtected(ctx, svc, name, plan.Protected, state.Protected)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Update Instance Protection")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	err = r.applyAutostart(ctx, svc, name, plan, state)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Update Instance Autostart")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	if instanceEditChanged(&plan, &state) {
+		r.applyEdit(ctx, svc, name, plan, state, resp)
+
+		return
+	}
+
+	degraded, err := r.applyRunning(ctx, svc, name, plan.Running, state.Running)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Update Instance Power State")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
+	}
+}
+
+// validateInstanceName checks that the name is valid and returns it trimmed.
+func validateInstanceName(name types.String) (string, bool) {
+	if name.IsNull() || name.IsUnknown() {
+		return "", false
+	}
+
+	trimmed := strings.TrimSpace(name.ValueString())
+	if trimmed == "" {
+		return "", false
+	}
+
+	return trimmed, true
+}
+
+// createInstance creates or clones the instance based on the config.
+func (r *instanceResource) createInstance(
+	ctx context.Context, svc domain.InstanceService, name string, cfg *domain.InstanceConfig,
+) error {
+	var err error
+
+	if cfg.CloneFrom != "" {
+		err = svc.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
+	} else {
+		err = svc.CreateInstance(ctx, name, cfg)
+	}
+
+	if err != nil {
+		return fmt.Errorf("create instance: %w", err)
+	}
+
+	return nil
+}
+
+// execLifecycleOnCreate executes the on_create lifecycle command if set.
+func (r *instanceResource) execLifecycleOnCreate(
+	ctx context.Context, svc domain.InstanceService, name string, lcObj types.Object, resp *resource.CreateResponse,
+) {
+	lc := LifecycleCommandFromObject(lcObj)
+	if lc == nil || lc.OnCreate == "" {
+		return
+	}
+
+	err := svc.ExecInInstance(ctx, name, lc.OnCreate)
+	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Lifecycle Command Failed",
+			"Instance created but on_create command failed: "+err.Error(),
+		)
+	}
+}
+
+// execLifecycleOnUpdate executes the on_update lifecycle command if set.
+func (r *instanceResource) execLifecycleOnUpdate(
+	ctx context.Context, svc domain.InstanceService, name string, lcObj types.Object, resp *resource.UpdateResponse,
+) {
+	lc := LifecycleCommandFromObject(lcObj)
+	if lc == nil || lc.OnUpdate == "" {
+		return
+	}
+
+	err := svc.ExecInInstance(ctx, name, lc.OnUpdate)
+	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Lifecycle Command Failed",
+			"Instance updated but on_update command failed: "+err.Error(),
+		)
+	}
+}
+
+// applyEdit applies in-place edits with the power-state orchestration Lima
+// requires: limactl edit refuses running instances, so the VM is stopped first
+// when running, edited, and the desired power state restored. The live
+// instance is inspected once, up front; list edits go through editListEntries
+// (template preservation + no-op guards) and the whole stop/edit/restore cycle
+// is skipped when nothing would actually change. Diagnostics are appended to
+// resp; callers must check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) applyEdit(
+	ctx context.Context,
+	svc domain.InstanceService,
+	name string,
+	plan, state InstanceModel,
+	resp *resource.UpdateResponse,
+) {
+	inst, err := svc.ListInstance(ctx, name)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	editCfg, cfgErr := editConfigFromPlan(&plan)
+	if cfgErr != nil {
+		sum, detail := serviceError(cfgErr, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	editListEntries(inst, &state, editCfg)
+
+	if !editNeeded(&plan, &state, editCfg) {
+		return
+	}
+
+	err = r.stopForEdit(ctx, svc, inst)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Edit Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	err = svc.EditInstance(ctx, name, editCfg)
+	if err != nil {
+		r.reportEditFailure(ctx, svc, inst, name, err, resp)
+
+		return
+	}
+
+	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
+	if err != nil {
+		r.recoverAfterFailedRestore(ctx, svc, &plan, name, err, resp)
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
+	}
+
+	r.execLifecycleOnUpdate(ctx, svc, name, plan.LifecycleCommand, resp)
+}
+
+// refreshInstance re-reads live state and fills the model. Not fatal on failure:
+// the model already holds good config values, and the next refresh fills the rest.
+func (r *instanceResource) refreshInstance(ctx context.Context, svc domain.InstanceService, model *InstanceModel) {
+	refreshResource(ctx, model, instanceModelName, svc.ListInstance, applyInstanceModel)
+}
+
+// instanceModelName extracts the instance name used for the refresh lookup.
+func instanceModelName(model *InstanceModel) string { return model.Name.ValueString() }
+
+// applyInstanceModel applies the live instance state to the model.
+func applyInstanceModel(model *InstanceModel, inst domain.Instance) { model.ApplyInstance(inst) }
+
+// reportCreateError turns a createInstance failure into a diagnostic: a
+// post-create failure recovers the partially created instance into state
+// (the VM exists); any other error — including an already-existing name —
+// is reported as-is and leaves state untouched.
+func (r *instanceResource) reportCreateError(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	cause error, resp *resource.CreateResponse,
+) {
+	if errors.Is(cause, domain.ErrPostCreateFailure) {
+		r.recoverPartialCreate(ctx, svc, model, name, cause, resp)
+
+		return
+	}
+
+	sum, detail := serviceError(cause, "Unable to Create Instance")
+	resp.Diagnostics.AddError(sum, detail)
+}
+
+// recoverPartialCreate records a partially created instance in state after a
+// post-create failure. The VM exists (limactl create or clone succeeded
+// moments earlier), so the plan model is written to state with running=false
+// plus a best-effort refresh (live values win when readable), letting tofu
+// destroy clean it up and the next apply converge. The diagnostic names the
+// failed step and both remedies.
+func (r *instanceResource) recoverPartialCreate(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	cause error, resp *resource.CreateResponse,
+) {
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
+	model.Running = types.BoolValue(false)
+	r.refreshInstance(ctx, svc, model)
+	resp.State.Set(ctx, model)
+
+	resp.Diagnostics.AddError(
+		"Instance Created but Post-Create Step Failed",
+		fmt.Sprintf("The Lima instance %q was created, but a post-create step failed: %s. "+
+			"The instance is recorded in state so 'tofu destroy' removes it; "+
+			"the next apply retries the failed step.", name, cause),
+	)
+}
+
+// reportEditFailure turns an EditInstance failure into a diagnostic: when the
+// VM was stopped for the edit, its original power state is best-effort
+// restored first and the detail says what happened. Prior state is preserved
+// (the config was not applied).
+func (r *instanceResource) reportEditFailure(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name string,
+	cause error, resp *resource.UpdateResponse,
+) {
+	sum, detail := serviceError(cause, "Unable to Edit Instance")
+	detail, degraded := r.restorePowerAfterEditFailure(ctx, svc, inst, name, detail)
+	resp.Diagnostics.AddError(sum, detail)
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
+	}
+}
+
+// restorePowerAfterEditFailure best-effort returns the VM to its original
+// power state after a failed edit: the VM was stopped for the edit, so when
+// the pre-fetch showed it running, start it again. Returns the detail extended
+// with what happened to power, and degraded when the start was degraded.
+func (r *instanceResource) restorePowerAfterEditFailure(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name, detail string,
+) (string, bool) {
+	if !strings.EqualFold(inst.Status, statusRunning) {
+		return detail, false
+	}
+
+	degraded, startErr := startInstanceWithTolerance(ctx, svc, name)
+
+	switch {
+	case startErr != nil:
+		return detail + ". Power state could not be restored: the instance is stopped", false
+	case degraded:
+		return detail + ". Power state was restored in a degraded state", true
+	default:
+		return detail + ". Power state was restored", false
+	}
+}
+
+// recoverAfterFailedRestore records truthful state after the edit was applied
+// but the power-state restore failed: the plan model (the config WAS applied)
+// with running=false plus a best-effort refresh (live values win when
+// readable), and a dedicated error naming the remedies. The framework
+// persists state set alongside an error diagnostic.
+func (r *instanceResource) recoverAfterFailedRestore(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	cause error, resp *resource.UpdateResponse,
+) {
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
+	model.Running = types.BoolValue(false)
+	r.refreshInstance(ctx, svc, model)
+	resp.State.Set(ctx, model)
+
+	resp.Diagnostics.AddError(
+		"Instance Updated but Restart Failed",
+		fmt.Sprintf("The Lima instance %q was edited, but the restart after the edit failed: %s. "+
+			"The instance is recorded in state as stopped, so the next apply retries the start "+
+			"and 'tofu destroy' removes it.", name, cause),
+	)
+}
+
+// applyProtected applies the protected state change when the plan differs.
+func (r *instanceResource) applyProtected(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) error {
+	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
+		return nil
+	}
+
+	if plan.ValueBool() {
+		err := svc.ProtectInstance(ctx, name)
+		if err != nil {
+			return fmt.Errorf("protect instance: %w", err)
+		}
+
+		return nil
+	}
+
+	err := svc.UnprotectInstance(ctx, name)
+	if err != nil {
+		return fmt.Errorf("unprotect instance: %w", err)
+	}
+
+	return nil
+}
+
+// applyAutostart applies the autostart state change when the plan differs.
+// Enabling also re-applies when the declarative flags (condition, keep-alive)
+// changed while autostart stays on, so the flags stay truthful without a
+// manual off/on toggle.
+func (r *instanceResource) applyAutostart(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state InstanceModel,
+) error {
+	if !knownBool(plan.Autostart) || !knownBool(state.Autostart) {
+		return nil
+	}
+
+	planOn, stateOn := plan.Autostart.ValueBool(), state.Autostart.ValueBool()
+
+	if planOn == stateOn {
+		if !planOn || autostartFlagsUnchanged(plan, state) {
+			return nil
+		}
+	} else if !planOn {
+		err := svc.DisableAutostart(ctx, name)
+		if err != nil {
+			return fmt.Errorf("disable autostart: %w", err)
+		}
+
+		return nil
+	}
+
+	err := svc.EnableAutostart(ctx, name,
+		plan.AutostartCondition.ValueString(),
+		knownBool(plan.AutostartKeepAlive) && plan.AutostartKeepAlive.ValueBool())
+	if err != nil {
+		return fmt.Errorf("enable autostart: %w", err)
+	}
+
+	return nil
+}
+
+// autostartFlagsUnchanged reports whether the declarative autostart flags are
+// equal in plan and state.
+func autostartFlagsUnchanged(plan, state InstanceModel) bool {
+	return plan.AutostartCondition.Equal(state.AutostartCondition) &&
+		plan.AutostartKeepAlive.Equal(state.AutostartKeepAlive)
+}
+
+// startInstanceWithTolerance starts the VM and tolerates a degraded start:
+// limactl start can exit non-zero while the instance is actually running
+// (e.g. a slow guest agent). In that case degraded is true and the caller
+// warns instead of failing; a failed re-inspection keeps the original error.
+func startInstanceWithTolerance(
+	ctx context.Context, svc domain.InstanceService, name string,
+) (bool, error) {
+	err := svc.StartInstance(ctx, name)
+	if err == nil {
+		return false, nil
+	}
+
+	inst, listErr := svc.ListInstance(ctx, name)
+	if listErr == nil && strings.EqualFold(inst.Status, statusRunning) {
+		return true, nil
+	}
+
+	return false, fmt.Errorf("start instance: %w", err)
+}
+
+// addDegradedStartWarning records the degraded-start warning: limactl
+// reported a degraded start, but the instance is running.
+func addDegradedStartWarning(diags *diag.Diagnostics, name string) {
+	diags.AddWarning(
+		"Instance Started in Degraded State",
+		fmt.Sprintf("limactl reported a degraded start for instance %q, but the instance is "+
+			"running. Guest provisioning and lifecycle commands may behave unexpectedly; "+
+			"investigate with 'limactl show %s'", name, name),
+	)
+}
+
+// startIfRunning starts the VM when the desired running state is known and
+// true. Used on create (so lifecycle on_create runs against a booted guest)
+// and after in-place edits (to restore power state). Unset or false is a
+// no-op. Returns degraded when the start failed but the VM is running.
+func (r *instanceResource) startIfRunning(
+	ctx context.Context, svc domain.InstanceService, name string, running types.Bool,
+) (bool, error) {
+	if !knownBool(running) || !running.ValueBool() {
+		return false, nil
+	}
+
+	return startInstanceWithTolerance(ctx, svc, name)
+}
+
+// applyRunning applies the running state change when the plan differs.
+// Returns degraded when a start failed but the VM is running.
+func (r *instanceResource) applyRunning(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) (bool, error) {
+	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
+		return false, nil
+	}
+
+	if plan.ValueBool() {
+		return startInstanceWithTolerance(ctx, svc, name)
+	}
+
+	err := svc.StopInstance(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("stop instance: %w", err)
+	}
+
+	return false, nil
+}
+
+// stopForEdit stops the VM when it is running. limactl edit refuses running
+// instances, and limactl stop refuses stopped ones, so the live status is
+// checked first. The caller pre-fetches the instance (one inspect per edit).
+func (r *instanceResource) stopForEdit(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance,
+) error {
+	if !strings.EqualFold(inst.Status, statusRunning) {
+		return nil
+	}
+
+	err := svc.StopInstance(ctx, inst.Name)
+	if err != nil {
+		return fmt.Errorf("stop instance: %w", err)
+	}
+
+	return nil
+}
+
+// restoreRunning starts the VM after an in-place edit when the desired power
+// state is true. The plan value wins; when it is not known, the previous state
+// value is used, so an edit does not silently leave a running VM stopped.
+// Returns degraded when the start failed but the VM is running.
+func (r *instanceResource) restoreRunning(
+	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+) (bool, error) {
+	desired := plan
+	if !knownBool(desired) {
+		desired = state
+	}
+
+	if !knownBool(desired) || !desired.ValueBool() {
+		return false, nil
+	}
+
+	return startInstanceWithTolerance(ctx, svc, name)
+}
+
+// instanceEditChanged reports whether any in-place edit attribute changed:
+// scalar attributes or any of the three declared lists.
+func instanceEditChanged(plan, state *InstanceModel) bool {
+	return scalarEditChanged(plan, state) ||
+		listAttrChanged(plan.Mounts, state.Mounts, MountsFromList) ||
+		listAttrChanged(plan.PortForwards, state.PortForwards, PortForwardsFromList) ||
+		listAttrChanged(plan.AdditionalDisks, state.AdditionalDisks, AdditionalDisksFromList)
+}
+
+// scalarEditChanged reports whether any scalar in-place edit attribute changed.
+func scalarEditChanged(plan, state *InstanceModel) bool {
+	return plan.CPUs.ValueInt64() != state.CPUs.ValueInt64() ||
+		plan.Memory.ValueString() != state.Memory.ValueString() ||
+		plan.Disk.ValueString() != state.Disk.ValueString() ||
+		plan.VMType.ValueString() != state.VMType.ValueString() ||
+		plan.MountType.ValueString() != state.MountType.ValueString()
+}
+
+// listAttrChanged compares two list attributes as declared entries: null and
+// [] are equivalent; unpack errors count as changed (the edit will surface the
+// real error).
+func listAttrChanged[T any](plan, state types.List, unpack func(types.List) ([]T, error)) bool {
+	planVal, planErr := unpack(plan)
+	stateVal, stateErr := unpack(state)
+
+	if planErr != nil || stateErr != nil {
+		return true
+	}
+
+	return listsDiffer(planVal, stateVal)
+}
+
+// listsDiffer compares two unpacked list values: nil and empty slices are
+// equivalent; anything else is compared deeply (pointers are followed).
+func listsDiffer(a, b any) bool {
+	if sliceEmpty(a) && sliceEmpty(b) {
+		return false
+	}
+
+	return !reflect.DeepEqual(a, b)
+}
+
+// sliceEmpty reports whether v is not a slice or is an empty slice (nil
+// included): the declared-entry view of null and [].
+func sliceEmpty(v any) bool {
+	rv := reflect.ValueOf(v)
+
+	return rv.Kind() != reflect.Slice || rv.Len() == 0
+}
+
+// editConfigFromPlan builds a minimal config for an in-place edit. Only
+// attributes limactl edit can change are carried (cpus/memory/disk/vm_type/
+// mount_type plus the declared list entries); everything else is re-rendered
+// from the live instance. Null and [] lists both carry nil: no declared
+// entries.
+func editConfigFromPlan(plan *InstanceModel) (*domain.InstanceConfig, error) {
+	cfg := new(domain.InstanceConfig)
+	cfg.CPUs = int(plan.CPUs.ValueInt64())
+	cfg.Memory = plan.Memory.ValueString()
+	cfg.Disk = plan.Disk.ValueString()
+	cfg.VMType = domain.InstanceType(plan.VMType.ValueString())
+	cfg.MountType = domain.MountType(plan.MountType.ValueString())
+
+	var err error
+
+	cfg.Mounts, err = MountsFromList(plan.Mounts)
+	if err != nil {
+		return nil, fmt.Errorf("mounts: %w", err)
+	}
+
+	cfg.PortForwards, err = PortForwardsFromList(plan.PortForwards)
+	if err != nil {
+		return nil, fmt.Errorf("port_forwards: %w", err)
+	}
+
+	cfg.AdditionalDisks, err = AdditionalDisksFromList(plan.AdditionalDisks)
+	if err != nil {
+		return nil, fmt.Errorf("additional_disks: %w", err)
+	}
+
+	if len(cfg.Mounts) == 0 {
+		cfg.Mounts = nil
+	}
+
+	if len(cfg.PortForwards) == 0 {
+		cfg.PortForwards = nil
+	}
+
+	if len(cfg.AdditionalDisks) == 0 {
+		cfg.AdditionalDisks = nil
+	}
+
+	return cfg, nil
+}
+
+// editNeeded reports whether the edit config carries anything to change: a
+// scalar attribute, or a list that survived preservation and the no-op guards
+// in editListEntries.
+func editNeeded(plan, state *InstanceModel, cfg *domain.InstanceConfig) bool {
+	return scalarEditChanged(plan, state) ||
+		cfg.Mounts != nil || cfg.PortForwards != nil || cfg.AdditionalDisks != nil
+}
+
+// parseConfigView parses the live instance's defaulted Lima config. ok is
+// false when the config is absent or cannot be parsed; callers then skip list
+// edits silently (scalars still edit).
+func parseConfigView(inst domain.Instance) (domain.InstanceConfigView, bool) {
+	var view domain.InstanceConfigView
+
+	if len(inst.Config) == 0 {
+		return view, false
+	}
+
+	var parsed domain.InstanceConfigView
+
+	err := json.Unmarshal(inst.Config, &parsed)
+	if err != nil {
+		return view, false
+	}
+
+	return parsed, true
+}
+
+// editListEntries rewrites the three list fields of cfg for in-place edit.
+// Unchanged lists (plan ≡ state) are dropped so they never reach --set.
+// Changed lists are merged with the live template contributions and guarded
+// against no-op edits. An unparseable live config drops all three lists
+// silently; plain-mode instances drop mounts and port forwards (Lima nils
+// them there) but still edit additional disks.
+func editListEntries(inst domain.Instance, state *InstanceModel, cfg *domain.InstanceConfig) {
+	view, ok := parseConfigView(inst)
+	if !ok {
+		cfg.Mounts = nil
+		cfg.PortForwards = nil
+		cfg.AdditionalDisks = nil
+
+		return
+	}
+
+	applyMountListEdit(cfg, view, state.Mounts)
+	applyPortForwardListEdit(cfg, view, state.PortForwards)
+	applyDiskListEdit(cfg, view, state.AdditionalDisks)
+}
+
+// applyMountListEdit finalizes cfg.Mounts: unchanged → nil; plain mode → nil;
+// otherwise declared entries plus preserved template entries, dropped when the
+// merged list already matches the live config.
+func applyMountListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
+	if cfg.Mounts == nil {
+		return
+	}
+
+	previous, previousOK := declaredMounts(stateList)
+
+	if previousOK && !listsDiffer(cfg.Mounts, previous) {
+		cfg.Mounts = nil
+
+		return
+	}
+
+	if view.Plain != nil && *view.Plain {
+		cfg.Mounts = nil
+
+		return
+	}
+
+	final := mergeMountsForEdit(cfg.Mounts, preservedMounts(view.Mounts, previous))
+
+	if mountsEditIsNoOp(final, view.Mounts) {
+		cfg.Mounts = nil
+
+		return
+	}
+
+	cfg.Mounts = final
+}
+
+func applyPortForwardListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
+	if cfg.PortForwards == nil {
+		return
+	}
+
+	previous, previousOK := declaredPortForwards(stateList)
+
+	if previousOK && !listsDiffer(cfg.PortForwards, previous) {
+		cfg.PortForwards = nil
+
+		return
+	}
+
+	if view.Plain != nil && *view.Plain {
+		cfg.PortForwards = nil
+
+		return
+	}
+
+	final := mergePortForwardsForEdit(cfg.PortForwards, preservedPortForwards(view.PortForwards, previous))
+
+	if portForwardsEditIsNoOp(final, view.PortForwards) {
+		cfg.PortForwards = nil
+
+		return
+	}
+
+	cfg.PortForwards = final
+}
+
+func applyDiskListEdit(cfg *domain.InstanceConfig, view domain.InstanceConfigView, stateList types.List) {
+	if cfg.AdditionalDisks == nil {
+		return
+	}
+
+	previous, previousOK := declaredDisks(stateList)
+
+	if previousOK && !listsDiffer(cfg.AdditionalDisks, previous) {
+		cfg.AdditionalDisks = nil
+
+		return
+	}
+
+	final := mergeDisksForEdit(cfg.AdditionalDisks, preservedDisks(view.AdditionalDisks, previous))
+
+	if disksEditIsNoOp(final, view.AdditionalDisks) {
+		cfg.AdditionalDisks = nil
+
+		return
+	}
+
+	cfg.AdditionalDisks = final
+}
+
+// declaredMounts unpacks the state's declared mounts. A malformed state list
+// yields nil entries (preserve everything live) and previousOK=false (the
+// list counts as changed).
+func declaredMounts(stateList types.List) ([]domain.MountShape, bool) {
+	declared, err := MountsFromList(stateList)
+	if err != nil {
+		return nil, false
+	}
+
+	return declared, true
+}
+
+func declaredPortForwards(stateList types.List) ([]domain.PortForwardShape, bool) {
+	declared, err := PortForwardsFromList(stateList)
+	if err != nil {
+		return nil, false
+	}
+
+	return declared, true
+}
+
+func declaredDisks(stateList types.List) ([]domain.AdditionalDisk, bool) {
+	declared, err := AdditionalDisksFromList(stateList)
+	if err != nil {
+		return nil, false
+	}
+
+	return declared, true
+}
+
+// knownBool reports whether the value is neither null nor unknown.
+func knownBool(b types.Bool) bool {
+	return !b.IsNull() && !b.IsUnknown()
+}

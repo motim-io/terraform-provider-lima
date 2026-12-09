@@ -276,35 +276,19 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 func (r *networkResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	host, name, err := splitResourceID(req.ID)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
-
-		return
-	}
-
-	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
-	diags := resp.State.SetAttribute(ctx, path.Root(attrHost), host)
-	resp.Diagnostics.Append(diags...)
-	diags = resp.State.SetAttribute(ctx, path.Root(attrName), name)
-	resp.Diagnostics.Append(diags...)
+	importHostQualifiedName(ctx, req, resp)
 }
 
 // refreshNetwork re-reads live state and fills the model. Not fatal on failure.
 func (r *networkResource) refreshNetwork(ctx context.Context, services HostServices, model *NetworkModel) {
-	if model == nil {
-		// coverage: callers always pass a non-nil model; this guard is
-		// defensive against a nil argument that cannot reach this function.
-		return
-	}
-
-	net, err := services.Network.ListNetwork(ctx, model.Name.ValueString())
-	if err != nil {
-		return
-	}
-
-	model.ApplyNetwork(net)
+	refreshResource(ctx, model, networkModelName, services.Network.ListNetwork, applyNetworkModel)
 }
+
+// networkModelName extracts the network name used for the refresh lookup.
+func networkModelName(model *NetworkModel) string { return model.Name.ValueString() }
+
+// applyNetworkModel applies the live network state to the model.
+func applyNetworkModel(model *NetworkModel, net domain.Network) { model.ApplyNetwork(net) }
 
 // networkCreateInput is the validated create input for a lima_network resource.
 type networkCreateInput struct {

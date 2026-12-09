@@ -5,9 +5,56 @@ import (
 	"errors"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+// importHostQualifiedName splits a host-qualified import ID <host>/<name>,
+// passes the ID through to state, and sets the host and name attributes. An
+// invalid import ID becomes an error diagnostic.
+func importHostQualifiedName(
+	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
+) {
+	host, name, err := splitResourceID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+
+		return
+	}
+
+	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
+	diags := resp.State.SetAttribute(ctx, path.Root(attrHost), host)
+	resp.Diagnostics.Append(diags...)
+	diags = resp.State.SetAttribute(ctx, path.Root(attrName), name)
+	resp.Diagnostics.Append(diags...)
+}
+
+// refreshResource re-reads the live resource by name and applies it to the
+// model. Not fatal on failure: the model already holds good config values, and
+// the next refresh fills the rest. The nil guard is defensive: callers always
+// pass a non-nil model.
+func refreshResource[M any, L any](
+	ctx context.Context,
+	model *M,
+	nameOf func(*M) string,
+	list func(context.Context, string) (L, error),
+	apply func(*M, L),
+) {
+	if model == nil {
+		// coverage: callers always pass a non-nil model; this guard is
+		// defensive against a nil argument that cannot reach this function.
+		return
+	}
+
+	live, err := list(ctx, nameOf(model))
+	if err != nil {
+		return
+	}
+
+	apply(model, live)
+}
 
 // resolveHostServices returns the services for the model's host attribute.
 // Unknown hosts produce an Invalid Host error diagnostic and ok is false.
