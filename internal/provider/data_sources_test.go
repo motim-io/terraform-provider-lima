@@ -223,7 +223,7 @@ func TestInstancesDataSourceRead(t *testing.T) {
 	t.Parallel()
 
 	ported := 22
-	inst := baseInstance()
+	inst := baseInstanceWithConfig(`{"user":{"name":"vinicius"}}`)
 	inst.Name = instanceOther
 	inst.Hostname = "host-a"
 	inst.Dir = "/tmp/lima/data/inst-a"
@@ -272,6 +272,14 @@ func assertInstanceEntry(t *testing.T, entry instanceEntry) {
 
 	if !entry.Protected {
 		t.Error("instances[0].protected = false, want true")
+	}
+
+	if entry.SSHUser != "vinicius" {
+		t.Errorf("instances[0].ssh_user = %q, want %q", entry.SSHUser, "vinicius")
+	}
+
+	if entry.LimaVersion != hostVersion {
+		t.Errorf("instances[0].lima_version = %q, want %q", entry.LimaVersion, hostVersion)
 	}
 }
 
@@ -547,6 +555,8 @@ type instanceEntry struct {
 	SSHAddress    string `tfsdk:"ssh_address"`
 	SSHConfigFile string `tfsdk:"ssh_config_file"`
 	SSHLocalPort  int    `tfsdk:"ssh_local_port"`
+	SSHUser       string `tfsdk:"ssh_user"`
+	LimaVersion   string `tfsdk:"lima_version"`
 	Protected     bool   `tfsdk:"protected"`
 	Message       string `tfsdk:"message"`
 }

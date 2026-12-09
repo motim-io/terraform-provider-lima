@@ -66,6 +66,7 @@ func viewLocations(t *testing.T, images []domain.Image, want []string) {
 
 	assertImageLocations(t, domain.InstanceConfigView{
 		Images:          images,
+		User:            nil,
 		Plain:           nil,
 		Mounts:          nil,
 		PortForwards:    nil,

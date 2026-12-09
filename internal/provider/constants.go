@@ -144,6 +144,8 @@ const (
 	attrMessage               = "message"
 	attrProtected             = "protected"
 	attrAutostart             = "autostart"
+	attrAutostartCondition    = "autostart_condition"
+	attrAutostartKeepAlive    = "autostart_keep_alive"
 	attrRunning               = "running"
 	attrStatus                = "status"
 	attrHostname              = "hostname"
@@ -151,6 +153,8 @@ const (
 	attrSSHAddress            = "ssh_address"
 	attrSSHConfigFile         = "ssh_config_file"
 	attrSSHLocalPort          = "ssh_local_port"
+	attrSSHUser               = "ssh_user"
+	attrLimaVersion           = "lima_version"
 	attrDNS                   = "dns"
 	attrEnv                   = "env"
 	attrParam                 = "param"
@@ -230,6 +234,10 @@ const summaryInvalidProviderConfig = "Invalid Lima Provider Configuration"
 // summaryInvalidDiskConfig is the diagnostic summary for invalid lima_disk
 // configuration (create input validation and source exclusivity).
 const summaryInvalidDiskConfig = "Invalid Disk Configuration"
+
+// summaryInvalidNetworkConfig is the diagnostic summary for invalid
+// lima_network configuration (mode/gateway/interface cross-validation).
+const summaryInvalidNetworkConfig = "Invalid Network Configuration"
 
 // defaults applied to provider configuration when the user does not set them.
 const (

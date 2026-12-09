@@ -77,6 +77,14 @@ func (l Controller) StopInstance(ctx context.Context, name string) error {
 	return err
 }
 
+// ForceStopInstance runs `Limactl stop --force` (stop.go: "Force stop the
+// instance"). The Service uses it as a retry after a failed graceful stop.
+func (l Controller) ForceStopInstance(ctx context.Context, name string) error {
+	_, err := l.Run(ctx, "stop", "--force", name)
+
+	return err
+}
+
 // EditInstance runs `Limactl edit` with the given resolved config. The override
 // flags (e.g. --cpus, --memory) carry the in-place changes; list values that
 // have no dedicated edit flags (mounts, portForwards, additionalDisks) ride
@@ -108,9 +116,19 @@ func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 	return err
 }
 
-// EnableAutostart runs `Limactl autostart enable`.
-func (l Controller) EnableAutostart(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "autostart", "enable", name)
+// EnableAutostart runs `Limactl autostart enable` with the declarative
+// flags: `--condition=<condition>` and `--keep-alive=<keepAlive>` (autostart.go:
+// condition defaults to "login", keep-alive to true). An empty condition falls
+// back to Lima's default.
+func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
+	if condition == "" {
+		condition = defaultAutostartCondition
+	}
+
+	_, err := l.Run(ctx, "autostart", "enable",
+		"--condition="+condition,
+		fmt.Sprintf("--keep-alive=%t", keepAlive),
+		name)
 
 	return err
 }

@@ -270,7 +270,7 @@ func TestServiceStopInstance(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		"stop test": "stopped",
+		testStopCmdKey: "stopped",
 	})
 
 	svc := newTestService(t, ctrl)
@@ -332,6 +332,195 @@ func TestStopInstanceHasTimeout(t *testing.T) {
 	}
 }
 
+// stopRetryScript builds a fake limactl that records every invocation
+// ("$*", one per line) into argsFile, then exits with gracefulExit for the
+// graceful `stop <name>` call or forceExit for the forced
+// `stop --force <name>` call. Failure messages go to stderr so the
+// commandError surfaces them.
+func stopRetryScript(argsFile string, gracefulExit, forceExit int) string {
+	return fmt.Sprintf(
+		"printf '%%s\\n' \"$*\" >> %s\n"+
+			"if [ \"$2\" = \"--force\" ]; then\n"+
+			"\techo force-failed >&2\n"+
+			"\texit %d\n"+
+			"fi\n"+
+			"echo graceful-failed >&2\n"+
+			"exit %d\n",
+		argsFile, forceExit, gracefulExit)
+}
+
+// stopRetryCase describes one B13 force-retry scenario.
+type stopRetryCase struct {
+	name         string
+	gracefulExit int
+	forceExit    int
+	hangGraceful bool
+	timeout      time.Duration
+	wantErr      []string
+	forbidErr    []string
+	wantInvokes  []string
+}
+
+// TestServiceStopInstanceForceRetry pins the B13 retry: a failed graceful
+// stop is retried once with --force inside the same timed context. Context
+// errors (deadline/cancel) skip the retry — the operation budget is
+// exhausted.
+func TestServiceStopInstanceForceRetry(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	testCases := []stopRetryCase{
+		{
+			name:         "graceful succeeds",
+			gracefulExit: 0,
+			forceExit:    0,
+			hangGraceful: false,
+			timeout:      30 * time.Second,
+			wantErr:      nil,
+			forbidErr:    nil,
+			wantInvokes:  []string{testStopCmdKey},
+		},
+		{
+			name:         "graceful fails, force succeeds",
+			gracefulExit: 1,
+			forceExit:    0,
+			hangGraceful: false,
+			timeout:      30 * time.Second,
+			wantErr:      nil,
+			forbidErr:    nil,
+			wantInvokes:  []string{testStopCmdKey, "stop --force test"},
+		},
+		{
+			name:         "graceful and force both fail",
+			gracefulExit: 1,
+			forceExit:    1,
+			hangGraceful: false,
+			timeout:      30 * time.Second,
+			wantErr:      []string{"graceful-failed", "force-failed"},
+			forbidErr:    nil,
+			wantInvokes:  []string{testStopCmdKey, "stop --force test"},
+		},
+		{
+			// The tiny timeout can fire before the fake process even
+			// starts (process spawn under the race detector), so the
+			// invocation log is not asserted. The retry decision is
+			// proven by the error text instead: a force attempt — even
+			// one that fails on the expired context — appends
+			// "forced stop also failed".
+			name:         "deadline skips force retry",
+			gracefulExit: 0,
+			forceExit:    0,
+			hangGraceful: true,
+			timeout:      100 * time.Millisecond,
+			wantErr:      []string{"deadline exceeded"},
+			forbidErr:    []string{"forced stop also failed"},
+			wantInvokes:  nil,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			runStopRetryCase(t, testCase)
+		})
+	}
+}
+
+// runStopRetryCase executes one force-retry scenario against a fake limactl
+// that records every invocation ("$*", one per line) into args.txt.
+func runStopRetryCase(t *testing.T, testCase stopRetryCase) {
+	t.Helper()
+
+	tmpDir := t.TempDir()
+	argsFile := filepath.Join(tmpDir, "args.txt")
+
+	var script string
+	if testCase.hangGraceful {
+		// exec keeps sleep as the process itself, so context
+		// cancellation kills it directly (see
+		// TestStopInstanceHasTimeout).
+		script = "printf '%s\\n' \"$*\" >> " + argsFile + "\nexec sleep 5\n"
+	} else {
+		script = stopRetryScript(argsFile, testCase.gracefulExit, testCase.forceExit)
+	}
+
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", script)
+
+	controller := &lima.Controller{
+		Path:          fake,
+		Home:          tmpDir,
+		Environment:   nil,
+		NamePrefix:    testVMName,
+		VersionParser: testVersionFactory(),
+		WaitDelay:     30 * time.Second,
+		MinVersion:    nil,
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     1 * time.Second,
+	})
+
+	svc := lima.NewService(controller, nil, nil, poller,
+		testCase.timeout, 60*time.Second, testServiceOptions())
+
+	err := svc.StopInstance(t.Context(), testVMName)
+
+	assertStopRetryOutcome(t, testCase, err)
+	assertStopRetryInvokes(t, argsFile, testCase.wantInvokes)
+}
+
+// assertStopRetryOutcome checks the StopInstance error against the scenario's
+// required and forbidden fragments.
+func assertStopRetryOutcome(t *testing.T, testCase stopRetryCase, err error) {
+	t.Helper()
+
+	switch {
+	case len(testCase.wantErr) == 0 && err != nil:
+		t.Fatalf("StopInstance() error = %v, want nil", err)
+	case len(testCase.wantErr) > 0 && err == nil:
+		t.Fatal("StopInstance() expected error, got nil")
+	}
+
+	for _, fragment := range testCase.wantErr {
+		if !strings.Contains(err.Error(), fragment) {
+			t.Errorf("StopInstance() error = %v, want it to contain %q", err, fragment)
+		}
+	}
+
+	for _, fragment := range testCase.forbidErr {
+		if strings.Contains(err.Error(), fragment) {
+			t.Errorf("StopInstance() error = %v, want it NOT to contain %q", err, fragment)
+		}
+	}
+}
+
+// assertStopRetryInvokes checks the recorded limactl invocations; a nil
+// wantInvokes skips the check (the invocation may never have been recorded
+// when a tiny deadline fires before process start).
+func assertStopRetryInvokes(t *testing.T, argsFile string, wantInvokes []string) {
+	t.Helper()
+
+	if wantInvokes == nil {
+		return
+	}
+
+	content, readErr := os.ReadFile(filepath.Clean(argsFile))
+	if readErr != nil {
+		t.Fatalf("failed to read captured args %q: %v", argsFile, readErr)
+	}
+
+	got := strings.Split(strings.TrimSpace(string(content)), "\n")
+	if !slices.Equal(got, wantInvokes) {
+		t.Errorf("StopInstance() invokes = %#v, want %#v", got, wantInvokes)
+	}
+}
+
 // TestServiceProtectInstance verifies ProtectInstance with fake limactl.
 func TestServiceProtectInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
@@ -378,12 +567,12 @@ func TestServiceEnableAutostart(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		"autostart test": "enabled",
+		"autostart enable": "enabled",
 	})
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EnableAutostart(t.Context(), "test")
+	err := svc.EnableAutostart(t.Context(), "test", "login", true)
 	if err != nil {
 		t.Errorf("EnableAutostart() error = %v", err)
 	}
@@ -1360,7 +1549,7 @@ func TestServiceContextCancelled(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		"stop test": "stopped",
+		testStopCmdKey: "stopped",
 	})
 
 	svc := newTestService(t, ctrl)

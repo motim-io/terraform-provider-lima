@@ -2,13 +2,16 @@ package provider
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
@@ -69,6 +72,69 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
+// ValidateConfig cross-validates mode/gateway/interface, replicating Lima's
+// network create rules (cmd/limactl/network.go): bridged requires interface
+// and rejects gateway; every other mode requires gateway and rejects
+// interface. Without this, invalid combinations only fail at apply time.
+func (r *networkResource) ValidateConfig(
+	ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var model NetworkModel
+
+	diags := req.Config.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	validateNetworkModeCombination(&model, &resp.Diagnostics)
+}
+
+// validateNetworkModeCombination applies Lima's mode/gateway/interface rules.
+// An unset mode means Lima's CLI default (user-v2). Unknown values (e.g.
+// derived from other resources) cannot be validated and are skipped.
+func validateNetworkModeCombination(model *NetworkModel, diags *diag.Diagnostics) {
+	if model.Mode.IsUnknown() || model.Gateway.IsUnknown() || model.Interface.IsUnknown() {
+		return
+	}
+
+	mode := domain.NetworkModeCreateUserV2
+	if !model.Mode.IsNull() {
+		mode = domain.NetworkCreateMode(model.Mode.ValueString())
+	}
+
+	if mode == domain.NetworkModeCreateBridged {
+		if networkAttrSet(model.Gateway) {
+			diags.AddAttributeError(path.Root(attrGateway), summaryInvalidNetworkConfig,
+				`network mode "bridged" does not support specifying gateway`)
+		}
+
+		if !networkAttrSet(model.Interface) {
+			diags.AddAttributeError(path.Root(attrInterface), summaryInvalidNetworkConfig,
+				`network mode "bridged" requires specifying interface`)
+		}
+
+		return
+	}
+
+	if !networkAttrSet(model.Gateway) {
+		diags.AddAttributeError(path.Root(attrGateway), summaryInvalidNetworkConfig,
+			fmt.Sprintf("network mode %q requires specifying gateway", mode))
+	}
+
+	if networkAttrSet(model.Interface) {
+		diags.AddAttributeError(path.Root(attrInterface), summaryInvalidNetworkConfig,
+			fmt.Sprintf("network mode %q does not support specifying interface", mode))
+	}
+}
+
+// networkAttrSet reports whether a string attribute carries a known,
+// non-empty configured value.
+func networkAttrSet(value types.String) bool {
+	return !value.IsNull() && value.ValueString() != ""
+}
+
 // Configure receives the provider-configured client.
 func (r *networkResource) Configure(
 	_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse,
@@ -100,7 +166,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 
 	cfg, err := networkCreateInputFromModel(&model)
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid Network Configuration", err.Error())
+		resp.Diagnostics.AddError(summaryInvalidNetworkConfig, err.Error())
 
 		return
 	}

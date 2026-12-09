@@ -24,6 +24,8 @@ type instanceOutputModel struct {
 	SSHAddress    string `tfsdk:"ssh_address"`
 	SSHConfigFile string `tfsdk:"ssh_config_file"`
 	SSHLocalPort  int    `tfsdk:"ssh_local_port"`
+	SSHUser       string `tfsdk:"ssh_user"`
+	LimaVersion   string `tfsdk:"lima_version"`
 	Protected     bool   `tfsdk:"protected"`
 	Message       string `tfsdk:"message"`
 }
@@ -93,6 +95,8 @@ func instancesSchemaAttributes() map[string]schema.Attribute {
 		attrSSHAddress:    schema.StringAttribute{Computed: true, Description: "SSH address."},
 		attrSSHConfigFile: schema.StringAttribute{Computed: true, Description: "SSH config file."},
 		attrSSHLocalPort:  schema.Int64Attribute{Computed: true, Description: "Local SSH port."},
+		attrSSHUser:       schema.StringAttribute{Computed: true, Description: "Guest SSH user (config `user.name`)."},
+		attrLimaVersion:   schema.StringAttribute{Computed: true, Description: "Lima version that created the instance."},
 		attrProtected:     schema.BoolAttribute{Computed: true, Description: "Deletion protection flag."},
 		attrMessage:       schema.StringAttribute{Computed: true, Description: "Lima message."},
 	}
@@ -155,6 +159,14 @@ func (d *instancesDataSource) Read(ctx context.Context, req datasource.ReadReque
 }
 
 func instanceOutputFromInstance(inst domain.Instance) instanceOutputModel {
+	// ssh_user comes from the defaulted config Lima reports with the
+	// instance (config.user.name); an absent config leaves it empty.
+	sshUser := ""
+
+	if view, ok := parseConfigView(inst); ok && view.User != nil {
+		sshUser = view.User.Name
+	}
+
 	entry := instanceOutputModel{
 		Name:          inst.Name,
 		Status:        inst.Status,
@@ -170,6 +182,8 @@ func instanceOutputFromInstance(inst domain.Instance) instanceOutputModel {
 		Protected:     inst.Protected,
 		Message:       inst.Message,
 		SSHLocalPort:  0,
+		SSHUser:       sshUser,
+		LimaVersion:   inst.LimaVersion,
 	}
 
 	if inst.SSHLocalPort != nil {

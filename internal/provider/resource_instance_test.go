@@ -1314,6 +1314,255 @@ func TestInstanceUpdateAutostartDisableError(t *testing.T) {
 	}
 }
 
+// TestAutostartConditionFlags pins the M7 declarative autostart: the
+// autostart_condition/autostart_keep_alive attributes reach the domain
+// config on Create (the lima layer turns them into
+// `autostart enable --condition=<c> --keep-alive=<b>` flags).
+func TestAutostartConditionFlags(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{
+		attrAutostart:          true,
+		attrAutostartCondition: autostartConditionBoot,
+		attrAutostartKeepAlive: false,
+	})
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if svc.createCfg == nil {
+		t.Fatal("CreateInstance was not called")
+	}
+
+	if !svc.createCfg.Autostart {
+		t.Error("create cfg autostart = false, want true")
+	}
+
+	if svc.createCfg.AutostartCondition != autostartConditionBoot {
+		t.Errorf("create cfg autostart_condition = %q, want %q",
+			svc.createCfg.AutostartCondition, autostartConditionBoot)
+	}
+
+	if svc.createCfg.AutostartKeepAlive == nil || *svc.createCfg.AutostartKeepAlive {
+		t.Errorf("create cfg autostart_keep_alive = %v, want pointer to false",
+			svc.createCfg.AutostartKeepAlive)
+	}
+}
+
+// autostartFlagCase describes one M7 autostart-flag update scenario.
+type autostartFlagCase struct {
+	name           string
+	planOverrides  map[string]any
+	stateOverrides map[string]any
+	wantCalls      int
+	wantCondition  string
+	wantKeepAlive  bool
+}
+
+// TestInstanceUpdateAutostartFlags pins the M7 update behavior: enabling
+// autostart passes the planned condition/keep-alive to EnableAutostart;
+// changing the flags while autostart stays on re-applies them; unchanged
+// flags are a no-op.
+func TestInstanceUpdateAutostartFlags(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	testCases := []autostartFlagCase{
+		{
+			name: "enable passes planned flags",
+			planOverrides: map[string]any{
+				attrAutostart:          true,
+				attrAutostartCondition: autostartConditionBoot,
+				attrAutostartKeepAlive: false,
+			},
+			stateOverrides: map[string]any{attrAutostart: false},
+			wantCalls:      1,
+			wantCondition:  autostartConditionBoot,
+			wantKeepAlive:  false,
+		},
+		{
+			name: "flag change while enabled re-applies",
+			planOverrides: map[string]any{
+				attrAutostart:          true,
+				attrAutostartCondition: autostartConditionBoot,
+				attrAutostartKeepAlive: true,
+			},
+			stateOverrides: map[string]any{
+				attrAutostart:          true,
+				attrAutostartCondition: autostartConditionLogin,
+				attrAutostartKeepAlive: true,
+			},
+			wantCalls:     1,
+			wantCondition: autostartConditionBoot,
+			wantKeepAlive: true,
+		},
+		{
+			name: "unchanged flags are a no-op",
+			planOverrides: map[string]any{
+				attrAutostart:          true,
+				attrAutostartCondition: autostartConditionLogin,
+				attrAutostartKeepAlive: true,
+			},
+			stateOverrides: map[string]any{
+				attrAutostart:          true,
+				attrAutostartCondition: autostartConditionLogin,
+				attrAutostartKeepAlive: true,
+			},
+			wantCalls:     0,
+			wantCondition: "",
+			wantKeepAlive: false,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			runAutostartFlagCase(t, testCase)
+		})
+	}
+}
+
+// runAutostartFlagCase runs one autostart-flag scenario through Update and
+// asserts the EnableAutostart call count and flags.
+func runAutostartFlagCase(t *testing.T, testCase autostartFlagCase) {
+	t.Helper()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(testCase.planOverrides)
+	stateAttrs := instanceAttrs(testCase.stateOverrides)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	gotCalls := 0
+
+	for _, call := range svc.calls {
+		if call == "EnableAutostart" {
+			gotCalls++
+		}
+	}
+
+	if gotCalls != testCase.wantCalls {
+		t.Fatalf("EnableAutostart calls = %d, want %d", gotCalls, testCase.wantCalls)
+	}
+
+	if testCase.wantCalls == 0 {
+		return
+	}
+
+	if svc.autostartCondition != testCase.wantCondition {
+		t.Errorf("EnableAutostart condition = %q, want %q",
+			svc.autostartCondition, testCase.wantCondition)
+	}
+
+	if svc.autostartKeepAlive != testCase.wantKeepAlive {
+		t.Errorf("EnableAutostart keep-alive = %t, want %t",
+			svc.autostartKeepAlive, testCase.wantKeepAlive)
+	}
+}
+
+// sshUserCase describes one B15 ssh_user/lima_version exposure scenario.
+type sshUserCase struct {
+	name        string
+	cfgJSON     string
+	wantSSHUser string
+	wantNull    bool
+}
+
+// TestInstanceExposesSshUserAndLimaVersion pins the B15 computed attributes:
+// Read exposes ssh_user from the live defaulted config (user.name) and
+// lima_version from the instance listing.
+func TestInstanceExposesSshUserAndLimaVersion(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	testCases := []sshUserCase{
+		{
+			name:        "config carries user.name",
+			cfgJSON:     `{"user":{"name":"vinicius"}}`,
+			wantSSHUser: "vinicius",
+			wantNull:    false,
+		},
+		{
+			name:        "config without user leaves ssh_user null",
+			cfgJSON:     `{}`,
+			wantSSHUser: "",
+			wantNull:    true,
+		},
+		{
+			name:        "absent config leaves ssh_user null",
+			cfgJSON:     "",
+			wantSSHUser: "",
+			wantNull:    true,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			runSSHUserCase(t, testCase)
+		})
+	}
+}
+
+// runSSHUserCase reads an instance carrying the scenario's live config and
+// asserts the exposed ssh_user and lima_version.
+func runSSHUserCase(t *testing.T, testCase sshUserCase) {
+	t.Helper()
+
+	svc := newFakeInstanceService()
+	inst := baseInstanceWithConfig(testCase.cfgJSON)
+	inst.LimaVersion = "2.3.1"
+	svc.instances[instanceName] = inst
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{})
+	resp := readResponse(t, res, attrs)
+	res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.LimaVersion.ValueString() != "2.3.1" {
+		t.Errorf("state lima_version = %q, want %q",
+			model.LimaVersion.ValueString(), "2.3.1")
+	}
+
+	switch {
+	case testCase.wantNull && !model.SSHUser.IsNull():
+		t.Errorf("state ssh_user = %v, want null", model.SSHUser)
+	case !testCase.wantNull && model.SSHUser.ValueString() != testCase.wantSSHUser:
+		t.Errorf("state ssh_user = %q, want %q",
+			model.SSHUser.ValueString(), testCase.wantSSHUser)
+	}
+}
+
 // assertRunningUpdate is a helper that tests running start/stop updates.
 func assertRunningUpdate(t *testing.T, running bool, expectedMethod string) {
 	t.Helper()

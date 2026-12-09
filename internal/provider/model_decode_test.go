@@ -2822,6 +2822,8 @@ func fullModelFixture() limaProvider.InstanceModel {
 	model.Param = strMap(map[string]string{"key": "value"})
 	model.Protected = types.BoolValue(true)
 	model.Autostart = types.BoolValue(true)
+	model.AutostartCondition = types.StringValue(autostartConditionBoot)
+	model.AutostartKeepAlive = types.BoolValue(false)
 
 	return model
 }
@@ -2850,21 +2852,22 @@ func assertFullModelDetailChecks(t *testing.T, cfg *domain.InstanceConfig) {
 	t.Helper()
 
 	checks := map[string]bool{
-		"Template":     cfg.Template == "",
-		"Config":       cfg.Config == "cpus: 2",
-		"CPUs":         cfg.CPUs == 8,
-		"Memory":       cfg.Memory == "16GiB",
-		"Disk":         cfg.Disk == "100GiB",
-		"VMType":       string(cfg.VMType) == "vz",
-		"MountType":    string(cfg.MountType) == "9p",
-		"Arch":         string(cfg.Arch) == archAarch64,
-		"TimeZone":     cfg.TimeZone == "America/Sao_Paulo",
-		"MinLimaVer":   cfg.MinimumLimaVersion == "2.0",
-		"OS":           cfg.OS == "Linux",
-		"GuestInstall": cfg.GuestInstallPrefix == "/home/lima",
-		"Message":      cfg.Message == "raw message",
-		"Protected":    cfg.Protected,
-		"Autostart":    cfg.Autostart,
+		"Template":      cfg.Template == "",
+		"Config":        cfg.Config == "cpus: 2",
+		"CPUs":          cfg.CPUs == 8,
+		"Memory":        cfg.Memory == "16GiB",
+		"Disk":          cfg.Disk == "100GiB",
+		"VMType":        string(cfg.VMType) == "vz",
+		"MountType":     string(cfg.MountType) == "9p",
+		"Arch":          string(cfg.Arch) == archAarch64,
+		"TimeZone":      cfg.TimeZone == "America/Sao_Paulo",
+		"MinLimaVer":    cfg.MinimumLimaVersion == "2.0",
+		"OS":            cfg.OS == "Linux",
+		"GuestInstall":  cfg.GuestInstallPrefix == "/home/lima",
+		"Message":       cfg.Message == "raw message",
+		"Protected":     cfg.Protected,
+		"Autostart":     cfg.Autostart,
+		"AutostartCond": cfg.AutostartCondition == autostartConditionBoot,
 	}
 
 	assertFullModelChecksLoop(t, checks)
@@ -2880,6 +2883,7 @@ func assertFullModelBoolChecks(t *testing.T, cfg *domain.InstanceConfig) {
 		"TPM":          cfg.TPM != nil && *cfg.TPM,
 		"NestedVirt":   cfg.NestedVirtualization != nil && *cfg.NestedVirtualization,
 		"Plain":        cfg.Plain != nil && *cfg.Plain,
+		"AutostartKA":  cfg.AutostartKeepAlive != nil && !*cfg.AutostartKeepAlive,
 	}
 
 	assertFullModelChecksLoop(t, checks)

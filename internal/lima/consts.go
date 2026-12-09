@@ -96,6 +96,10 @@ const (
 
 	// DefaultSubCommandClone is the Limactl subcommand for cloning instances.
 	defaultSubCommandClone = "clone"
+
+	// defaultAutostartCondition is Lima's default `autostart enable
+	// --condition` value ("login": start on user session).
+	defaultAutostartCondition = "login"
 )
 
 // System limits.

@@ -177,9 +177,16 @@ const (
 	testSSHBatchMode = "BatchMode=yes"
 
 	// Fake limactl command keys for the protect/autostart side effects applied
-	// by applyCreateControls after a successful create.
+	// by applyCreateControls after a successful create. The autostart key
+	// matches on the subcommand only: enable now carries --condition and
+	// --keep-alive flags before the instance name.
 	testProtectCmdKey   = "protect test"
-	testAutostartCmdKey = "autostart enable test"
+	testAutostartCmdKey = "autostart enable"
+
+	// Fake limactl command keys and recorded argv fragments reused by the
+	// autostart/stop controller tests.
+	testAutostartSubcommand = "autostart"
+	testStopCmdKey          = "stop test"
 
 	// Fake limactl JSON outputs reused by multiple tests.
 	testDiskJSONLine = `{"name":"data","size":1073741824,"format":"qcow2"}`

@@ -30,6 +30,8 @@ type InstanceModel struct {
 	MountType             types.String `tfsdk:"mount_type"`
 	Protected             types.Bool   `tfsdk:"protected"`
 	Autostart             types.Bool   `tfsdk:"autostart"`
+	AutostartCondition    types.String `tfsdk:"autostart_condition"`
+	AutostartKeepAlive    types.Bool   `tfsdk:"autostart_keep_alive"`
 	Running               types.Bool   `tfsdk:"running"`
 	Arch                  types.String `tfsdk:"arch"`
 	Timezone              types.String `tfsdk:"timezone"`
@@ -72,6 +74,8 @@ type InstanceModel struct {
 	SSHAddress            types.String `tfsdk:"ssh_address"`
 	SSHConfigFile         types.String `tfsdk:"ssh_config_file"`
 	SSHLocalPort          types.Int64  `tfsdk:"ssh_local_port"`
+	SSHUser               types.String `tfsdk:"ssh_user"`
+	LimaVersion           types.String `tfsdk:"lima_version"`
 	LifecycleCommand      types.Object `tfsdk:"lifecycle_command"`
 }
 
@@ -125,7 +129,16 @@ func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 	}
 	// A raw configured message is kept as-is: Lima renders it into inst.Message.
 	model.Protected = types.BoolValue(inst.Protected)
+	model.LimaVersion = types.StringValue(inst.LimaVersion)
 	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), inst.Name))
+
+	// ssh_user comes from the defaulted config Lima reports with the instance
+	// (config.user.name); an absent or unparseable config leaves it null.
+	if view, ok := parseConfigView(inst); ok && view.User != nil {
+		model.SSHUser = types.StringValue(view.User.Name)
+	} else {
+		model.SSHUser = types.StringNull()
+	}
 
 	if inst.SSHLocalPort != nil {
 		model.SSHLocalPort = types.Int64Value(int64(*inst.SSHLocalPort))
@@ -236,6 +249,8 @@ func applyScalarInstanceFields(model InstanceModel, cfg *domain.InstanceConfig) 
 	cfg.Param = stringMapFromMap(model.Param)
 	cfg.Protected = knownBool(model.Protected) && model.Protected.ValueBool()
 	cfg.Autostart = knownBool(model.Autostart) && model.Autostart.ValueBool()
+	cfg.AutostartCondition = model.AutostartCondition.ValueString()
+	cfg.AutostartKeepAlive = boolPtrFromTypes(model.AutostartKeepAlive)
 }
 
 // applyImageInstanceFields decodes the images, additional disks, and mounts sections.

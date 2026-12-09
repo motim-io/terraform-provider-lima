@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -242,14 +243,91 @@ func TestEnableAutostart(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"autostart": "autostart enabled",
+		testAutostartSubcommand: "autostart enabled",
 	})
 
 	client := newTestController(t, tmpDir, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance")
+	err := client.EnableAutostart(t.Context(), "test-instance", "login", true)
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
+	}
+}
+
+// TestEnableAutostartFlags pins the M7 declarative flags: condition and
+// keep-alive ride along as `--condition=<c> --keep-alive=<b>` before the
+// instance name (limactl autostart enable flags: --condition, --user,
+// --keep-alive; cmd/limactl/autostart.go).
+func TestEnableAutostartFlags(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
+
+	client := newTestController(t, tmpDir, fakeLimactl)
+
+	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false)
+	if err != nil {
+		t.Fatalf("EnableAutostart() error = %v", err)
+	}
+
+	want := []string{testAutostartSubcommand, "enable", "--condition=boot", "--keep-alive=false", testEditTargetName}
+
+	got := readEditArgs(t, argsFile)
+	if !slices.Equal(got, want) {
+		t.Errorf("EnableAutostart() args = %#v, want %#v", got, want)
+	}
+}
+
+// TestEnableAutostartEmptyConditionDefaults pins the CLI-boundary fallback:
+// an empty condition (programmatic callers that declared none) becomes Lima's
+// default "login" instead of an invalid empty flag value.
+func TestEnableAutostartEmptyConditionDefaults(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
+
+	client := newTestController(t, tmpDir, fakeLimactl)
+
+	err := client.EnableAutostart(t.Context(), "test-instance", "", true)
+	if err != nil {
+		t.Fatalf("EnableAutostart() error = %v", err)
+	}
+
+	want := []string{testAutostartSubcommand, "enable", "--condition=login", "--keep-alive=true", testEditTargetName}
+
+	got := readEditArgs(t, argsFile)
+	if !slices.Equal(got, want) {
+		t.Errorf("EnableAutostart() args = %#v, want %#v", got, want)
+	}
+}
+
+// ── ForceStopInstance ────────────────────────────────────────────────────────
+
+// TestForceStopInstance pins the B13 forced stop: `limactl stop --force
+// <name>` (stop.go: --force, "Force stop the instance").
+func TestForceStopInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
+
+	client := newTestController(t, tmpDir, fakeLimactl)
+
+	err := client.ForceStopInstance(t.Context(), "test-instance")
+	if err != nil {
+		t.Fatalf("ForceStopInstance() error = %v", err)
+	}
+
+	want := []string{"stop", "--force", testEditTargetName}
+
+	got := readEditArgs(t, argsFile)
+	if !slices.Equal(got, want) {
+		t.Errorf("ForceStopInstance() args = %#v, want %#v", got, want)
 	}
 }
 
@@ -261,7 +339,7 @@ func TestDisableAutostart(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"autostart": "autostart disabled",
+		testAutostartSubcommand: "autostart disabled",
 	})
 
 	client := newTestController(t, tmpDir, fakeLimactl)
@@ -731,6 +809,7 @@ func TestInstanceConfigViewImageLocations(t *testing.T) {
 func newConfigView(images []lima.Image) lima.InstanceConfigView {
 	return lima.InstanceConfigView{
 		Images:          images,
+		User:            nil,
 		Plain:           nil,
 		Mounts:          nil,
 		PortForwards:    nil,

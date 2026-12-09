@@ -8,7 +8,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -618,4 +621,178 @@ func TestNetworkDeleteUnknownHost(t *testing.T) {
 	configureResource(t, res, newNetworkClient(newFakeNetworkService()))
 
 	assertDeleteUnknownHost(t, res, networkAttrs(map[string]any{attrHost: unknownHost}))
+}
+
+// validateNetworkConfigWith runs the network resource's ValidateConfig with
+// the given config value and returns the response.
+func validateNetworkConfigWith(
+	t *testing.T, res resource.Resource, config tfsdk.Config,
+) *resource.ValidateConfigResponse {
+	t.Helper()
+
+	withValidate, ok := res.(resource.ResourceWithValidateConfig)
+	if !ok {
+		t.Fatalf("resource %T does not implement ResourceWithValidateConfig", res)
+	}
+
+	resp := &resource.ValidateConfigResponse{}
+	withValidate.ValidateConfig(context.Background(), resource.ValidateConfigRequest{Config: config}, resp)
+
+	return resp
+}
+
+// validateNetworkConfig runs the network resource's ValidateConfig against
+// attrs and returns the response.
+func validateNetworkConfig(t *testing.T, res resource.Resource, attrs map[string]any) *resource.ValidateConfigResponse {
+	t.Helper()
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	config := tfsdk.Config{Schema: schemaResp.Schema, Raw: planValue(t, res, attrs)}
+
+	return validateNetworkConfigWith(t, res, config)
+}
+
+// networkModeCase describes one B14 mode/gateway/interface validation
+// scenario. wantErrAttr "" means the configuration is valid; otherwise an
+// error diagnostic on that attribute path is required.
+type networkModeCase struct {
+	name        string
+	attrs       map[string]any
+	wantErrAttr string
+}
+
+// modeAttrs builds network attrs for an explicit mode/gateway/interface
+// triple; nil values become null attributes.
+func modeAttrs(mode, gateway, iface any) map[string]any {
+	return networkAttrs(map[string]any{
+		networkModeMode:    mode,
+		networkModeGateway: gateway,
+		networkInterface:   iface,
+	})
+}
+
+// TestNetworkModeValidation pins the B14 cross-validation: bridged requires
+// interface and rejects gateway; every other mode (including Lima's default
+// user-v2 for an unset mode) requires gateway and rejects interface — the
+// same rules Lima's network create enforces at CLI time
+// (cmd/limactl/network.go), surfaced here at validate time.
+func TestNetworkModeValidation(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+
+	testCases := []networkModeCase{
+		{name: "valid user-v2", attrs: networkAttrs(nil), wantErrAttr: ""},
+		{name: "valid bridged", attrs: modeAttrs(networkModeBridged, nil, netInterface), wantErrAttr: ""},
+		{name: "bridged without interface", attrs: modeAttrs(networkModeBridged, nil, nil), wantErrAttr: networkInterface},
+		{name: "bridged with gateway",
+			attrs:       modeAttrs(networkModeBridged, netGateway, netInterface),
+			wantErrAttr: networkModeGateway},
+		{name: "user-v2 without gateway", attrs: modeAttrs(networkModeUserV2, nil, nil), wantErrAttr: networkModeGateway},
+		{name: "user-v2 with interface",
+			attrs:       modeAttrs(networkModeUserV2, netGateway, netInterface),
+			wantErrAttr: networkInterface},
+		{name: "host without gateway", attrs: modeAttrs(networkModeHost, nil, nil), wantErrAttr: networkModeGateway},
+		{name: "host with interface",
+			attrs:       modeAttrs(networkModeHost, netGateway, netInterface),
+			wantErrAttr: networkInterface},
+		{name: "shared without gateway", attrs: modeAttrs(networkModeShared, nil, nil), wantErrAttr: networkModeGateway},
+		{name: "null mode defaults to user-v2", attrs: modeAttrs(nil, nil, nil), wantErrAttr: networkModeGateway},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertNetworkValidateConfig(t, res, testCase.attrs, testCase.wantErrAttr)
+		})
+	}
+}
+
+// assertNetworkValidateConfig runs ValidateConfig against attrs and asserts
+// the expected outcome: wantErrAttr "" means no error is expected; otherwise
+// an error diagnostic on that attribute path is required.
+func assertNetworkValidateConfig(t *testing.T, res resource.Resource, attrs map[string]any, wantErrAttr string) {
+	t.Helper()
+
+	resp := validateNetworkConfig(t, res, attrs)
+
+	if wantErrAttr == "" {
+		if resp.Diagnostics.HasError() {
+			t.Errorf("ValidateConfig() unexpected diagnostics: %v", resp.Diagnostics)
+		}
+
+		return
+	}
+
+	found := false
+
+	for _, item := range resp.Diagnostics {
+		withPath, ok := item.(diag.DiagnosticWithPath)
+		if !ok {
+			continue
+		}
+
+		if item.Severity() == diag.SeverityError && withPath.Path().Equal(path.Root(wantErrAttr)) {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Errorf("ValidateConfig() diagnostics = %v, want an error on attribute %q",
+			resp.Diagnostics, wantErrAttr)
+	}
+}
+
+// TestNetworkValidateConfigDecodeError pins the decode-failure guard: an
+// undecodable config surfaces the decode diagnostic and skips validation.
+func TestNetworkValidateConfigDecodeError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+
+	resp := validateNetworkConfigWith(t, res, malformedConfig(t, res))
+
+	if !resp.Diagnostics.HasError() {
+		t.Error("ValidateConfig() expected diagnostic for undecodable config, got none")
+	}
+}
+
+// TestNetworkModeValidationUnknownSkips pins the B14 guard: unknown values
+// (e.g. derived from other resources at plan time) cannot be validated and
+// must produce no diagnostics.
+func TestNetworkModeValidationUnknownSkips(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+
+	// An otherwise-valid config with an unknown mode: nothing can be
+	// validated, so no diagnostic may appear.
+	modePath := tftypes.NewAttributePath().WithAttributeName(networkModeMode)
+
+	raw, err := tftypes.Transform(planValue(t, res, networkAttrs(nil)),
+		func(p *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
+			if p.Equal(modePath) {
+				return tftypes.NewValue(tftypes.String, tftypes.UnknownValue), nil
+			}
+
+			return value, nil
+		})
+	if err != nil {
+		t.Fatalf("transform config: %v", err)
+	}
+
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+
+	resp := validateNetworkConfigWith(t, res, tfsdk.Config{Schema: schemaResp.Schema, Raw: raw})
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ValidateConfig() unexpected diagnostics: %v", resp.Diagnostics)
+	}
 }

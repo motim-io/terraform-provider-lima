@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	booldefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	boolplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	listplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	mapplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
@@ -107,6 +108,7 @@ func instanceConfigAttributes() map[string]schema.Attribute {
 	attrs := instanceEditAttributes()
 	maps.Copy(attrs, instanceScalarReplaceStringAttributes())
 	maps.Copy(attrs, instanceScalarReplaceBoolAttributes())
+	maps.Copy(attrs, instanceAutostartAttributes())
 	maps.Copy(attrs, instanceListMapAttributes())
 	maps.Copy(attrs, instanceNestedAttributes())
 
@@ -181,7 +183,7 @@ func instanceScalarReplaceStringAttributes() map[string]schema.Attribute {
 }
 
 // instanceScalarReplaceBoolAttributes returns the bool attributes that require
-// replacement when they change, plus the CLI-applied protected/autostart flags.
+// replacement when they change, plus the CLI-applied protected flag.
 func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrMountInotify: schema.BoolAttribute{
@@ -219,14 +221,38 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 			Computed:    true,
 			Description: "Enable Lima deletion protection.",
 		},
+		attrRunning: schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			Description: "Desired power state. `true` starts the VM so `on_create` runs on a booted guest; " +
+				"`false` stops it. A failed graceful stop is retried once with `limactl stop --force`.",
+		},
+	}
+}
+
+// instanceAutostartAttributes returns the autostart attributes: the boolean
+// switch plus the declarative condition/keep-alive flags applied through
+// `limactl autostart enable`.
+func instanceAutostartAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
 		attrAutostart: schema.BoolAttribute{
 			Optional:    true,
 			Description: "Start the instance at boot.",
 		},
-		attrRunning: schema.BoolAttribute{
-			Optional:    true,
-			Computed:    true,
-			Description: "Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it.",
+		attrAutostartCondition: schema.StringAttribute{
+			Optional: true,
+			Computed: true,
+			Default:  stringdefault.StaticString("login"),
+			Description: "Autostart trigger: `login` starts the instance when a user " +
+				"session opens; `boot` starts it at system boot (headless). " +
+				"Only relevant when `autostart = true`.",
+		},
+		attrAutostartKeepAlive: schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			Default:  booldefault.StaticBool(true),
+			Description: "Let Lima restart the instance when the host agent exits " +
+				"unexpectedly. Only relevant when `autostart = true`.",
 		},
 	}
 }
@@ -337,6 +363,14 @@ func instanceComputedAttributes() map[string]schema.Attribute {
 		attrSSHLocalPort: schema.Int64Attribute{
 			Computed:    true,
 			Description: "Local port for the SSH connection.",
+		},
+		attrSSHUser: schema.StringAttribute{
+			Computed:    true,
+			Description: "Guest SSH user reported by Lima (config `user.name`).",
+		},
+		attrLimaVersion: schema.StringAttribute{
+			Computed:    true,
+			Description: "Lima version that created the instance.",
 		},
 		attrLifecycleCommand: schema.SingleNestedAttribute{
 			Optional:    true,
@@ -1107,7 +1141,7 @@ func (r *instanceResource) applyUpdateChanges(
 		return
 	}
 
-	err = r.applyAutostart(ctx, svc, name, plan.Autostart, state.Autostart)
+	err = r.applyAutostart(ctx, svc, name, plan, state)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Update Instance Autostart")
 		resp.Diagnostics.AddError(sum, detail)
@@ -1414,28 +1448,46 @@ func (r *instanceResource) applyProtected(
 }
 
 // applyAutostart applies the autostart state change when the plan differs.
+// Enabling also re-applies when the declarative flags (condition, keep-alive)
+// changed while autostart stays on, so the flags stay truthful without a
+// manual off/on toggle.
 func (r *instanceResource) applyAutostart(
-	ctx context.Context, svc domain.InstanceService, name string, plan, state types.Bool,
+	ctx context.Context, svc domain.InstanceService, name string, plan, state InstanceModel,
 ) error {
-	if !knownBool(plan) || !knownBool(state) || plan.ValueBool() == state.ValueBool() {
+	if !knownBool(plan.Autostart) || !knownBool(state.Autostart) {
 		return nil
 	}
 
-	if plan.ValueBool() {
-		err := svc.EnableAutostart(ctx, name)
+	planOn, stateOn := plan.Autostart.ValueBool(), state.Autostart.ValueBool()
+
+	if planOn == stateOn {
+		if !planOn || autostartFlagsUnchanged(plan, state) {
+			return nil
+		}
+	} else if !planOn {
+		err := svc.DisableAutostart(ctx, name)
 		if err != nil {
-			return fmt.Errorf("enable autostart: %w", err)
+			return fmt.Errorf("disable autostart: %w", err)
 		}
 
 		return nil
 	}
 
-	err := svc.DisableAutostart(ctx, name)
+	err := svc.EnableAutostart(ctx, name,
+		plan.AutostartCondition.ValueString(),
+		knownBool(plan.AutostartKeepAlive) && plan.AutostartKeepAlive.ValueBool())
 	if err != nil {
-		return fmt.Errorf("disable autostart: %w", err)
+		return fmt.Errorf("enable autostart: %w", err)
 	}
 
 	return nil
+}
+
+// autostartFlagsUnchanged reports whether the declarative autostart flags are
+// equal in plan and state.
+func autostartFlagsUnchanged(plan, state InstanceModel) bool {
+	return plan.AutostartCondition.Equal(state.AutostartCondition) &&
+		plan.AutostartKeepAlive.Equal(state.AutostartKeepAlive)
 }
 
 // startInstanceWithTolerance starts the VM and tolerates a degraded start:

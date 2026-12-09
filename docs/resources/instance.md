@@ -25,6 +25,8 @@ Manages a Lima VM instance.
 - `arch` (String) Machine architecture (e.g. `x86_64`, `aarch64`).
 - `audio` (Attributes) Audio configuration. (see [below for nested schema](#nestedatt--audio))
 - `autostart` (Boolean) Start the instance at boot.
+- `autostart_condition` (String) Autostart trigger: `login` starts the instance when a user session opens; `boot` starts it at system boot (headless). Only relevant when `autostart = true`.
+- `autostart_keep_alive` (Boolean) Let Lima restart the instance when the host agent exits unexpectedly. Only relevant when `autostart = true`.
 - `block_devices` (List of String) Excluded block devices.
 - `ca_certs` (Attributes) CA certificate configuration. (see [below for nested schema](#nestedatt--ca_certs))
 - `clone_from` (String) Source Lima instance name to clone from. Mutually exclusive with `template`, `config`, and `images`. Uses `limactl clone` under the hood.
@@ -60,7 +62,7 @@ Manages a Lima VM instance.
 - `propagate_proxy_env` (Boolean) Propagate proxy environment variables into the guest.
 - `protected` (Boolean) Enable Lima deletion protection.
 - `provision` (Attributes List) Provisioning steps. (see [below for nested schema](#nestedatt--provision))
-- `running` (Boolean) Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it.
+- `running` (Boolean) Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it. A failed graceful stop is retried once with `limactl stop --force`.
 - `ssh` (Attributes) SSH configuration. (see [below for nested schema](#nestedatt--ssh))
 - `template` (String) Lima template reference (e.g. `template:ubuntu`) or a local template file path. Mutually exclusive with `images`.
 - `timezone` (String) Timezone (e.g. `America/Sao_Paulo`).
@@ -76,9 +78,11 @@ Manages a Lima VM instance.
 - `dir` (String) Lima instance directory.
 - `hostname` (String) Instance hostname.
 - `id` (String) Host-qualified instance identifier <host>/<name>. This is the resource identifier.
+- `lima_version` (String) Lima version that created the instance.
 - `ssh_address` (String) SSH address for the instance.
 - `ssh_config_file` (String) SSH config file for the instance.
 - `ssh_local_port` (Number) Local port for the SSH connection.
+- `ssh_user` (String) Guest SSH user reported by Lima (config `user.name`).
 - `status` (String) Current Lima instance status (e.g. `Running`, `Stopped`).
 
 <a id="nestedatt--additional_disks"></a>

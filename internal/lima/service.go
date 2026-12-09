@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -27,7 +28,7 @@ type (
 	}
 	// CLIInstanceControl is the autostart/protection slice of the concrete Controller.
 	CLIInstanceControl interface {
-		EnableAutostart(ctx context.Context, name string) error
+		EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error
 		DisableAutostart(ctx context.Context, name string) error
 		ProtectInstance(ctx context.Context, name string) error
 		UnprotectInstance(ctx context.Context, name string) error
@@ -36,6 +37,7 @@ type (
 	CLIInstanceStarter interface {
 		StartInstance(ctx context.Context, name string) error
 		StopInstance(ctx context.Context, name string) error
+		ForceStopInstance(ctx context.Context, name string) error
 	}
 	// CLIInstanceRead is the read slice of the concrete Controller.
 	CLIInstanceRead interface {
@@ -383,12 +385,32 @@ func (s *Service) StartInstance(ctx context.Context, name string) error {
 	return s.wrap(s.Controller.StartInstance(ctx, name), "start instance")
 }
 
-// StopInstance stops a Lima instance with timeout.
+// StopInstance stops a Lima instance with timeout. A failed graceful stop is
+// retried once with `stop --force` (a stuck or unresponsive guest can ignore
+// the graceful request); the retry runs inside the same timed context.
+// Context errors (deadline/cancel) skip the retry — the operation budget is
+// exhausted.
 func (s *Service) StopInstance(ctx context.Context, name string) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	return s.wrap(s.Controller.StopInstance(ctx, name), "stop instance")
+	err := s.Controller.StopInstance(ctx, name)
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return s.wrap(err, "stop instance")
+	}
+
+	log.Printf("lima: graceful stop of instance %q failed (%v); retrying with --force", name, err)
+
+	forceErr := s.Controller.ForceStopInstance(ctx, name)
+	if forceErr == nil {
+		return nil
+	}
+
+	return s.wrap(fmt.Errorf("%w (forced stop also failed: %w)", err, forceErr), "stop instance")
 }
 
 // RenameInstance renames a Lima instance with concurrency control.
@@ -535,9 +557,10 @@ func (s *Service) UnprotectInstance(ctx context.Context, name string) error {
 	return s.wrap(s.Controller.UnprotectInstance(ctx, name), "disable protection")
 }
 
-// EnableAutostart enables autostart for an instance.
-func (s *Service) EnableAutostart(ctx context.Context, name string) error {
-	return s.wrap(s.Controller.EnableAutostart(ctx, name), "enable autostart")
+// EnableAutostart enables autostart for an instance with the given
+// condition and keep-alive behavior.
+func (s *Service) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
+	return s.wrap(s.Controller.EnableAutostart(ctx, name, condition, keepAlive), "enable autostart")
 }
 
 // DisableAutostart disables autostart for an instance.
@@ -780,7 +803,9 @@ func (s *Service) applyCreateControls(ctx context.Context, name string, cfg *Ins
 	}
 
 	if cfg.Autostart {
-		err := s.EnableAutostart(ctx, name)
+		keepAlive := cfg.AutostartKeepAlive == nil || *cfg.AutostartKeepAlive
+
+		err := s.EnableAutostart(ctx, name, cfg.AutostartCondition, keepAlive)
 		if err != nil {
 			return fmt.Errorf("enable autostart: %w", err)
 		}

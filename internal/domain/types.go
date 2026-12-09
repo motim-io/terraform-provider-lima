@@ -183,6 +183,10 @@ type Image struct {
 type InstanceConfigView struct {
 	Images []Image `json:"images"`
 
+	// User is the guest user account as Lima reports it (the defaulted
+	// config always fills user.name).
+	User *UserView `json:"user,omitempty"`
+
 	// Plain reports whether the instance was created in plain mode (Lima
 	// nils mounts and port forwards there).
 	Plain *bool `json:"plain,omitempty"`
@@ -196,6 +200,12 @@ type InstanceConfigView struct {
 
 	// AdditionalDisks are the live additional-disk entries.
 	AdditionalDisks []AdditionalDisk `json:"additionalDisks,omitempty"`
+}
+
+// UserView is the guest user account as Lima reports it in the instance
+// config. Name is the guest login (config.user.name).
+type UserView struct {
+	Name string `json:"name"`
 }
 
 // MountView is one mount entry as Lima reports it. JSON tags mirror Lima's
@@ -818,6 +828,16 @@ type InstanceConfig struct {
 
 	// Autostart enables Lima autostart on boot. Applied via CLI, not YAML.
 	Autostart bool `yaml:"-"`
+
+	// AutostartCondition is the autostart trigger ("login" or "boot").
+	// Applied via CLI (autostart enable --condition), not YAML. Empty means
+	// Lima's default ("login").
+	AutostartCondition string `yaml:"-"`
+
+	// AutostartKeepAlive controls whether Lima restarts the instance when the
+	// host agent exits unexpectedly. Applied via CLI (autostart enable
+	// --keep-alive), not YAML. Nil means Lima's default (true).
+	AutostartKeepAlive *bool `yaml:"-"`
 }
 
 // ResolvedConfig is the output of the config router.

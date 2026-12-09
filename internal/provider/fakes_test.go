@@ -127,6 +127,10 @@ type fakeInstanceService struct {
 	// failure mid-orchestration; listCalls counts the successful calls.
 	listErrAfterCalls int
 	listCalls         int
+	// autostartCondition/autostartKeepAlive record the declarative flags the
+	// most recent EnableAutostart call carried.
+	autostartCondition string
+	autostartKeepAlive bool
 }
 
 func newFakeInstanceService() *fakeInstanceService {
@@ -152,6 +156,8 @@ func newFakeInstanceService() *fakeInstanceService {
 		startDegraded:       false,
 		listErrAfterCalls:   0,
 		listCalls:           0,
+		autostartCondition:  "",
+		autostartKeepAlive:  false,
 	}
 }
 
@@ -251,12 +257,15 @@ func (f *fakeInstanceService) UnprotectInstance(_ context.Context, name string) 
 	return nil
 }
 
-func (f *fakeInstanceService) EnableAutostart(_ context.Context, _ string) error {
+func (f *fakeInstanceService) EnableAutostart(_ context.Context, _, condition string, keepAlive bool) error {
 	f.record("EnableAutostart")
 
 	if f.enableAutostartErr != nil {
 		return f.enableAutostartErr
 	}
+
+	f.autostartCondition = condition
+	f.autostartKeepAlive = keepAlive
 
 	return nil
 }

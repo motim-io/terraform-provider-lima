@@ -34,6 +34,7 @@ Read-Only:
 - `dir` (String) Instance directory.
 - `disk` (Number) Disk size in bytes.
 - `hostname` (String) Instance hostname.
+- `lima_version` (String) Lima version that created the instance.
 - `memory` (Number) Memory in bytes.
 - `message` (String) Lima message.
 - `name` (String) Instance name.
@@ -41,5 +42,6 @@ Read-Only:
 - `ssh_address` (String) SSH address.
 - `ssh_config_file` (String) SSH config file.
 - `ssh_local_port` (Number) Local SSH port.
+- `ssh_user` (String) Guest SSH user (config `user.name`).
 - `status` (String) Current status.
 - `vm_type` (String) VM backend.
