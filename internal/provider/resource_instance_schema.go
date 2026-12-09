@@ -101,15 +101,19 @@ func instanceEditAttributes() map[string]schema.Attribute {
 			Description: "Number of virtual CPUs.",
 		},
 		attrMemory: schema.StringAttribute{
-			Optional:    true,
-			Description: "Memory size (e.g. `4GiB`, `8192MiB`).",
+			Optional: true,
+			Description: "Memory size (e.g. `4GiB`, `8192MiB`). Passed verbatim to Lima at create, " +
+				"where every suffix is binary (1024-based) and case-insensitive: `4GB` equals `4GiB`, " +
+				"and a bare number is bytes. In-place edits parse sizes with `lima_disk.size` " +
+				"semantics (IEC 1024-based, decimal 1000-based).",
 		},
 		attrDisk: schema.StringAttribute{
 			Optional: true,
 			PlanModifiers: []planmodifier.String{
 				growOnlySize{},
 			},
-			Description: "Disk size (e.g. `50GiB`).",
+			Description: "Root disk size (e.g. `50GiB`). Same unit semantics as `memory`. " +
+				"Shrinking is blocked at plan time.",
 		},
 		attrVMType: schema.StringAttribute{
 			Optional:    true,
@@ -690,7 +694,7 @@ func userAttributes() map[string]schema.Attribute {
 		attrName:             optionalString("Username."),
 		attrComment:          optionalString("User comment."),
 		attrHome:             optionalString("Home directory."),
-		attrShell:            optionalString("Shell."),
+		attrShell:            optionalString("Guest login shell (e.g. `/bin/zsh`), equivalent to `limactl edit --shell`."),
 		attrUID:              optionalInt("UID."),
 		attrPasswordlessSudo: optionalBool("Passwordless sudo."),
 	}

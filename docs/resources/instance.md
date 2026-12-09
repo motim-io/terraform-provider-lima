@@ -34,7 +34,7 @@ Manages a Lima VM instance.
 - `containerd` (Attributes) Built-in containerd installer configuration. (see [below for nested schema](#nestedatt--containerd))
 - `copy_to_host` (Attributes List) Copy-to-host entries. (see [below for nested schema](#nestedatt--copy_to_host))
 - `cpus` (Number) Number of virtual CPUs.
-- `disk` (String) Disk size (e.g. `50GiB`).
+- `disk` (String) Root disk size (e.g. `50GiB`). Same unit semantics as `memory`. Shrinking is blocked at plan time.
 - `dns` (List of String) DNS servers to use inside the guest.
 - `env` (Map of String) Environment variables exported to the guest.
 - `firmware` (Attributes) UEFI firmware configuration. (see [below for nested schema](#nestedatt--firmware))
@@ -43,7 +43,7 @@ Manages a Lima VM instance.
 - `host_resolver` (Attributes) Host resolver configuration. (see [below for nested schema](#nestedatt--host_resolver))
 - `images` (Attributes List) Disk images for the instance. Mutually exclusive with `template`. (see [below for nested schema](#nestedatt--images))
 - `lifecycle_command` (Attributes) Commands to run inside the guest VM after create or update. (see [below for nested schema](#nestedatt--lifecycle_command))
-- `memory` (String) Memory size (e.g. `4GiB`, `8192MiB`).
+- `memory` (String) Memory size (e.g. `4GiB`, `8192MiB`). Passed verbatim to Lima at create, where every suffix is binary (1024-based) and case-insensitive: `4GB` equals `4GiB`, and a bare number is bytes. In-place edits parse sizes with `lima_disk.size` semantics (IEC 1024-based, decimal 1000-based).
 - `message` (String) Lima message for the instance.
 - `minimum_lima_version` (String) Minimum required Lima version.
 - `mount_inotify` (Boolean) Enable inotify for host-guest mounts.
@@ -445,7 +445,7 @@ Optional:
 - `home` (String) Home directory.
 - `name` (String) Username.
 - `passwordless_sudo` (Boolean) Passwordless sudo.
-- `shell` (String) Shell.
+- `shell` (String) Guest login shell (e.g. `/bin/zsh`), equivalent to `limactl edit --shell`.
 - `uid` (Number) UID.
 
 

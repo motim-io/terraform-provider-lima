@@ -370,7 +370,10 @@ func diskCreateAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.String{
 				growOnlySize{},
 			},
-			Description: "Disk size, e.g. `20GiB` or `1024MiB`. Required unless `source` is set.",
+			Description: "Disk size, e.g. `20GiB` or `1024MiB`. Parsed by the provider: " +
+				"IEC units (`KiB`, `MiB`, `GiB`, `TiB`, `PiB`, `EiB`) are 1024-based, decimal units " +
+				"(`KB`, `MB`, `GB`, `TB`, `PB`, `EB`) are 1000-based; suffixes are case-insensitive " +
+				"and a bare number is rejected. Required unless `source` is set.",
 		},
 		attrFormat: schema.StringAttribute{
 			Optional:      true,

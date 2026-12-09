@@ -26,7 +26,7 @@ If an instance was force stopped, it may leave a disk locked while not actually 
 
 - `format` (String) Disk format (`qcow2` or `raw`). Defaults to `qcow2`. Lima may store a different format than requested (the vz driver requires raw images); see `actual_format` for what Lima reports. Mutually exclusive with `source`.
 - `host` (String) Host where the resource lives. Defaults to the implicit local host.
-- `size` (String) Disk size, e.g. `20GiB` or `1024MiB`. Required unless `source` is set.
+- `size` (String) Disk size, e.g. `20GiB` or `1024MiB`. Parsed by the provider: IEC units (`KiB`, `MiB`, `GiB`, `TiB`, `PiB`, `EiB`) are 1024-based, decimal units (`KB`, `MB`, `GB`, `TB`, `PB`, `EB`) are 1000-based; suffixes are case-insensitive and a bare number is rejected. Required unless `source` is set.
 - `source` (String) Path of an existing disk image to import via `limactl disk import`. Create-only: changing it replaces the resource. The imported disk takes its size and format from the source file, so `size` and `format` must not be set.
 
 ### Read-Only
