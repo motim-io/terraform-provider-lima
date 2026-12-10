@@ -267,4 +267,12 @@ const (
 	// hostQueryDescription is the shared schema description of the host
 	// attribute on host-aware data sources.
 	hostQueryDescription = "Host to query. Defaults to the implicit local host."
+
+	// instanceHostnameDescription is the shared schema description of an
+	// instance's hostname attribute.
+	instanceHostnameDescription = "Instance hostname."
+
+	// instanceLimaVersionDescription is the shared schema description of the
+	// Lima version that created an instance.
+	instanceLimaVersionDescription = "Lima version that created the instance."
 )

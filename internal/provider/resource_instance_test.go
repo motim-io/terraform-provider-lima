@@ -44,8 +44,8 @@ func TestInstanceMetadata(t *testing.T) {
 	var resp resource.MetadataResponse
 	res.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
 
-	if resp.TypeName != "lima_instance" {
-		t.Errorf("TypeName = %q, want %q", resp.TypeName, "lima_instance")
+	if resp.TypeName != typeNameInstance {
+		t.Errorf("TypeName = %q, want %q", resp.TypeName, typeNameInstance)
 	}
 }
 
@@ -1710,7 +1710,7 @@ func TestInstanceExposesSshUserAndLimaVersion(t *testing.T) {
 		{
 			name:        "config carries user.name",
 			cfgJSON:     `{"user":{"name":"vinicius"}}`,
-			wantSSHUser: "vinicius",
+			wantSSHUser: sshUserGuest,
 			wantNull:    false,
 		},
 		{

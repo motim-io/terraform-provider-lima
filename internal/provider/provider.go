@@ -240,6 +240,12 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		func() datasource.DataSource {
 			return &templatesDataSource{client: nil}
 		},
+		func() datasource.DataSource {
+			return &instanceDataSource{client: nil}
+		},
+		func() datasource.DataSource {
+			return &diskDataSource{client: nil}
+		},
 	}
 }
 

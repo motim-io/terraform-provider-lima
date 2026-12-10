@@ -26,7 +26,7 @@ import (
 func diskAttrs(overrides map[string]any) map[string]any {
 	attrs := map[string]any{
 		attrName:   diskName,
-		attrSize:   "20GiB",
+		attrSize:   testSizeSmall,
 		attrFormat: diskFormatQcow2,
 	}
 
@@ -45,8 +45,8 @@ func TestDiskMetadata(t *testing.T) {
 	var resp resource.MetadataResponse
 	res.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
 
-	if resp.TypeName != "lima_disk" {
-		t.Errorf("TypeName = %q, want %q", resp.TypeName, "lima_disk")
+	if resp.TypeName != typeNameDisk {
+		t.Errorf("TypeName = %q, want %q", resp.TypeName, typeNameDisk)
 	}
 }
 

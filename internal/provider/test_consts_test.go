@@ -13,6 +13,27 @@ const (
 	attrLimaVersion             = "lima_version"
 	attrConfigHash              = "config_hash"
 
+	// Singular data source (lima_instance / lima_disk) attribute names not
+	// already covered above.
+	attrArch          = "arch"
+	attrStatus        = "status"
+	attrMemory        = "memory"
+	attrDisk          = "disk"
+	attrSSHAddress    = "ssh_address"
+	attrSSHConfigFile = "ssh_config_file"
+	attrSSHLocalPort  = "ssh_local_port"
+	attrHostname      = "hostname"
+	attrDir           = "dir"
+	attrFSType        = "fs_type"
+
+	// Provider type names shared by resource and data source metadata tests.
+	typeNameInstance = "lima_instance"
+	typeNameDisk     = "lima_disk"
+
+	// sshUserGuest is the guest SSH user embedded in fake instance configs
+	// (config user.name).
+	sshUserGuest = "vinicius"
+
 	// config_hash values the fake instance service reports (F14).
 	configHashCreate    = "create-hash"
 	configHashEdit      = "edit-hash"
