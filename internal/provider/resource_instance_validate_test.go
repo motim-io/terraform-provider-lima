@@ -24,9 +24,10 @@ import (
 const socketPathTestPrefix = "tf-lima-"
 
 // socketPathTestName is a logical name that fits the socket-path budget under
-// the "/tmp/lima" test home on its own (63 + 36 = 99 < 104), but not once
-// socketPathTestPrefix is prepended (71 + 36 = 107 >= 104): the pair pins
-// that the check measures the real name, prefix included.
+// the "/tmp/lima" test home on its own (9 + 1 + 63 + 1 + 10 + 16 = 100 <
+// 104), but not once socketPathTestPrefix is prepended (9 + 1 + 71 + 1 + 10
+// + 16 = 108 >= 104): the pair pins that the check measures the real name,
+// prefix included.
 const socketPathTestName = "instance-name-without-a-prefix-fits-under-the-socket-path-limit"
 
 // validateInstanceConfigWith runs the instance resource's ValidateConfig with
