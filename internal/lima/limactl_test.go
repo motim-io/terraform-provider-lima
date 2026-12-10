@@ -2005,8 +2005,8 @@ func TestValidateSocketPath_EqualToLimit(t *testing.T) {
 
 	// DefaultUnixPathMax = 104
 	// Path = home + "/" + name + "/" + DefaultSSHSockSuffix + random(16)
-	//       = len(home) + 1 + len(name) + 1 + 8 + 16 = len(home) + len(name) + 26
-	// To hit >= 104: len(home) + len(name) >= 78
+	//       = len(home) + 1 + len(name) + 1 + 9 + 16 = len(home) + len(name) + 27
+	// To hit >= 104: len(home) + len(name) >= 77
 	// Use a home path that makes the total exactly >= 104
 
 	// home = "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z" (52 chars)
