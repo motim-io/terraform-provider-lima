@@ -18,7 +18,8 @@ func (l Controller) Info(ctx context.Context) (HostInfo, error) {
 	return parseHostInfo(strings.NewReader(stdout))
 }
 
-// parseHostInfo decodes `limactl info --json` output.
+// parseHostInfo decodes `limactl info` output (JSON by default; the command
+// has no --json flag, only --yq).
 func parseHostInfo(r io.Reader) (HostInfo, error) {
 	var info HostInfo
 
