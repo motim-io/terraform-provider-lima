@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // validateHosts converts the provider's hosts map into a slice of validated
@@ -44,9 +45,11 @@ func validateHost(name string, cfg hostConfigModel) (HostConfig, error) {
 			ErrReservedHostName, name)
 	}
 
-	if strings.Contains(name, "/") {
-		return HostConfig{}, fmt.Errorf("%w: hosts.%s must not contain '/' (IDs are <host>/<name>)",
-			ErrInvalidHostName, name)
+	// '/', ':' and whitespace carry special meaning in SSH targets and
+	// <host>/<name> resource IDs, so they can never appear in a host name.
+	if strings.ContainsAny(name, ":/") || strings.IndexFunc(name, unicode.IsSpace) >= 0 {
+		return HostConfig{}, fmt.Errorf("%w: hosts.%s must not contain '/', ':', or whitespace "+
+			"(IDs are <host>/<name>)", ErrInvalidHostName, name)
 	}
 
 	target := cfg.Host.ValueString()

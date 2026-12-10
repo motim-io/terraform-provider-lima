@@ -379,14 +379,12 @@ func instanceComputedAttributes() map[string]schema.Attribute {
 			Description: "Commands to run inside the guest VM after create or update.",
 			Attributes: map[string]schema.Attribute{
 				attrOnCreate: schema.StringAttribute{
-					Optional:      true,
-					Description:   "Command to run inside the guest after successful create.",
-					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+					Optional:    true,
+					Description: "Command to run inside the guest after successful create.",
 				},
 				attrOnUpdate: schema.StringAttribute{
-					Optional:      true,
-					Description:   "Command to run inside the guest after successful update (edit).",
-					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+					Optional:    true,
+					Description: "Command to run inside the guest after successful update (edit).",
 				},
 			},
 		},

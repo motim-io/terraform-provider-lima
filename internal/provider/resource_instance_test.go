@@ -3043,9 +3043,13 @@ func TestInstanceModifyPlanRemovedHost(t *testing.T) {
 		attrHost:     unknownHost,
 	}), nil)
 
-	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
-		t.Errorf("ModifyPlan() with a removed host expected no diagnostics, got %v", resp.Diagnostics)
+	// A removed host no longer passes silently: validation is skipped, but
+	// the skip must be visible (F35) while the plan itself stays valid.
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() with a removed host expected no error diagnostics, got %v", resp.Diagnostics)
 	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template validation skipped")
 }
 
 func TestInstanceModifyPlanUnchangedTemplate(t *testing.T) {
@@ -3096,9 +3100,34 @@ func TestInstanceModifyPlanInfoFails(t *testing.T) {
 
 	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: templateMissingRef}), nil)
 
-	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
-		t.Errorf("ModifyPlan() on Info failure expected no diagnostics, got %v", resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() on Info failure expected no error diagnostics, got %v", resp.Diagnostics)
 	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template validation skipped")
+}
+
+// TestTemplateValidationWarning pins the F35 visible skip: when the host
+// cannot be resolved, template validation is skipped — but the skip must be
+// surfaced as a warning instead of passing silently behind a misconfigured host.
+func TestTemplateValidationWarning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate: instanceTemplate,
+		attrHost:     unknownHost,
+	}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() on unknown host expected no error diagnostics, got %v", resp.Diagnostics)
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template validation skipped")
+	assertDiagDetail(t, resp.Diagnostics, unknownHost)
 }
 
 func TestInstanceModifyPlanNilHostService(t *testing.T) {

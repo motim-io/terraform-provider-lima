@@ -18,7 +18,9 @@ import (
 // ModifyPlan validates the planned template at plan time: a missing template
 // is an error (fail fast before any apply), a moving target is a warning
 // listing its pinned versioned siblings. Best-effort like the snapshot
-// check: every unreadable input silently skips validation.
+// check: unreadable inputs skip validation — and when the host cannot be
+// resolved or its info cannot be read, the skip is surfaced as a warning
+// instead of passing silently.
 func (r *instanceResource) ModifyPlan(
 	ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
@@ -47,8 +49,16 @@ func (r *instanceResource) ModifyPlan(
 		return
 	}
 
-	services, err := r.client.ForHost(hostFromModel(plan.Host))
+	host := hostFromModel(plan.Host)
+
+	services, err := r.client.ForHost(host)
 	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Template validation skipped",
+			fmt.Sprintf("host %q could not be resolved, so the template could not "+
+				"be validated: %v", host, err),
+		)
+
 		return
 	}
 
@@ -58,6 +68,12 @@ func (r *instanceResource) ModifyPlan(
 
 	info, err := services.Host.Info(ctx)
 	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Template validation skipped",
+			fmt.Sprintf("the host info could not be read, so the template could "+
+				"not be validated: %v", err),
+		)
+
 		return
 	}
 

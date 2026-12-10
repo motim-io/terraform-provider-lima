@@ -119,7 +119,11 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 	snap, err := services.Snapshot.FindSnapshotByTag(ctx, cfg.instance, cfg.tag)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Read Created Snapshot")
-		resp.Diagnostics.AddError(sum, detail)
+		resp.Diagnostics.AddError(sum, detail+fmt.Sprintf(
+			". The snapshot WAS created in Lima (instance %q, tag %q): list it with "+
+				"`limactl snapshot list %s` and remove it with `limactl snapshot delete %s --id <id>` "+
+				"so state and Lima agree",
+			cfg.instance, cfg.tag, cfg.instance, cfg.instance))
 
 		return
 	}

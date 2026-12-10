@@ -213,8 +213,12 @@ func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultSer
 // newDefaultController builds a Controller from the normalized options.
 func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 	versionFactory := abi.VersionFactory{GoVersion: abi.GoVersion{}}
-	minVer, _ := versionFactory.Parse(minLimactlVersion)
-	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
+
+	// The version constants are compile-time inputs: a parse failure is a
+	// programming error, so fail loudly instead of silently degrading the
+	// controller's version bounds.
+	minVer := mustParseVersion(versionFactory, minLimactlVersion)
+	maxVer := mustParseVersion(versionFactory, maxTestedLimactlVersion)
 
 	optsController := ControllerOptions{
 		Path:          opts.Path,
@@ -229,6 +233,17 @@ func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 	}
 
 	return NewController(optsController)
+}
+
+// mustParseVersion parses a compile-time version constant, failing loudly on a
+// programming error instead of silently degrading the caller's version bounds.
+func mustParseVersion(factory abi.VersionFactory, version string) abi.GoVersion {
+	parsed, err := factory.Parse(version)
+	if err != nil {
+		panic(fmt.Sprintf("invalid limactl version constant %q: %v", version, err))
+	}
+
+	return parsed
 }
 
 // newDefaultPollerOptions returns the default polling configuration.
@@ -251,13 +266,13 @@ func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 
 	controller := newDefaultController(opts)
 
-	optsConfigRouter := ConfigRouterOptions{
+	// Controller and YAML are both set here: a failure is a programming
+	// error, so fail loudly instead of returning a nil router.
+	configRouter := mustNewConfigRouter(ConfigRouterOptions{
 		Controller: controller,
 		YAML:       abi.GoYAML{},
 		Indent:     defaultYAMLIndent,
-	}
-
-	configRouter, _ := NewConfigRouter(optsConfigRouter)
+	})
 
 	optsKeyedLock := KeyedLockOptions{
 		DefaultSharedSetupKey: defaultSharedSetupKey,
@@ -278,6 +293,17 @@ func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 		opts.StartTimeout,
 		serviceOpts,
 	)
+}
+
+// mustNewConfigRouter builds a ConfigRouter, failing loudly on a programming
+// error instead of returning a nil router.
+func mustNewConfigRouter(opts ConfigRouterOptions) *ConfigRouter {
+	router, err := NewConfigRouter(opts)
+	if err != nil {
+		panic(fmt.Sprintf("building the config router: %v", err))
+	}
+
+	return router
 }
 
 // CreateInstance creates a new Lima instance with concurrency, timeout, and config resolution.

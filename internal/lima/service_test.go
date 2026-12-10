@@ -196,6 +196,60 @@ func TestNewDefaultServiceWith(t *testing.T) {
 	}
 }
 
+// TestMustParseVersionPanics pins the F33 loud-failure behavior: parsing an
+// invalid version constant must panic with a message naming the constant
+// instead of silently degrading the controller's version bounds.
+func TestMustParseVersionPanics(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var panicked any
+
+	func() {
+		defer func() { panicked = recover() }()
+
+		lima.MustParseVersionFunc(testVersionFactory(), "not-a-version")
+	}()
+
+	if panicked == nil {
+		t.Fatal("MustParseVersionFunc() with an invalid version did not panic")
+	}
+
+	panicMsg := fmt.Sprint(panicked)
+	if !strings.Contains(panicMsg, "not-a-version") {
+		t.Errorf("panic message = %q, want it to name the invalid version", panicMsg)
+	}
+}
+
+// TestMustNewConfigRouterPanics pins the F34 loud-failure behavior: building a
+// ConfigRouter without the required YAML must panic with a clear message
+// instead of returning a nil router.
+func TestMustNewConfigRouterPanics(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var panicked any
+
+	func() {
+		defer func() { panicked = recover() }()
+
+		lima.MustNewConfigRouterFunc(lima.ConfigRouterOptions{
+			Controller: nil,
+			YAML:       nil,
+			Indent:     0,
+		})
+	}()
+
+	if panicked == nil {
+		t.Fatal("MustNewConfigRouterFunc() without YAML did not panic")
+	}
+
+	panicMsg := fmt.Sprint(panicked)
+	if !strings.Contains(panicMsg, "config router") {
+		t.Errorf("panic message = %q, want it to mention the config router", panicMsg)
+	}
+}
+
 // TestServiceListInstance verifies ListInstance with fake limactl.
 func TestServiceListInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)

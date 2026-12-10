@@ -44,6 +44,11 @@ func ServiceError(err error, summary string) (string, string) {
 	return serviceError(err, summary)
 }
 
+// ValidateHost exposes validateHost for testing.
+func ValidateHost(name string, cfg HostConfigModel) (HostConfig, error) {
+	return validateHost(name, cfg)
+}
+
 // ── Template classification (templates.go) exported for testing ─────────────
 
 func MovingTargetNames(catalogue []domain.TemplateInfo) map[string]bool {
@@ -216,6 +221,9 @@ type DiskFormatValidator = diskFormatValidator
 // NetworkModeValidator exposes the plan-time network mode validator for
 // testing.
 type NetworkModeValidator = networkModeValidator
+
+// HostConfigModel exposes hostConfigModel for testing.
+type HostConfigModel = hostConfigModel
 
 // ReplaceOnRealChange* expose the replace-on-real-change plan modifiers (one
 // per attribute type) for testing. See plan_modifiers.go (A5-CRIT).
