@@ -6,7 +6,7 @@ This repo is the **Terraform/OpenTofu provider for Lima** — resources, data so
 
 ```
 main.go               — Composition root: the only place concrete implementations are constructed
-internal/provider/    — Terraform provider: resources, data sources, schemas (domain interfaces only)
+internal/provider/    — Terraform provider: resources, data sources, schemas (domain interfaces + pure helpers utilities)
 internal/domain/      — Interfaces + types: the contract between provider and lima
 internal/lima/        — Core: Controller → Service layer, Lima CLI wrapper
 internal/helpers/     — Test doubles, utilities (fake commands, wrappers)
@@ -89,7 +89,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 
 ## Architecture
 
-- **Provider** (`internal/provider`) depends only on `domain` service interfaces, injected via `provider.Client`; `main.go` wires the concrete `lima.Service` implementations.
+- **Provider** (`internal/provider`) depends only on `domain` service interfaces, injected via `provider.Client`, and pure `helpers` utilities (FormatSize/ParseSize/FileExists) — never concrete service implementations; `main.go` wires the concrete `lima.Service` implementations.
 - **Controller** wraps `limactl` CLI calls (exec, error handling, binary safety).
 - **Service** adds timeouts, keyed locking (per-resource), config resolution, and existence polling.
 - **ConfigRouter** resolves templates → YAML overlay → typed field merge → SHA-256 hash.
