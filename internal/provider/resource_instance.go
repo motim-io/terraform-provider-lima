@@ -161,6 +161,12 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	// it with the freshly resolved hash.
 	plan.ConfigHash = state.ConfigHash
 
+	r.applyRename(ctx, svc, name, &plan, state, resp)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	r.applyUpdateChanges(ctx, svc, name, &plan, state, resp)
 
 	if resp.Diagnostics.HasError() {

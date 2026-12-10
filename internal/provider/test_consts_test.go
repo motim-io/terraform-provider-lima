@@ -69,6 +69,7 @@ const (
 	instanceImport          = "inst-imported"
 	instanceName            = "inst-1"
 	instanceOther           = "inst-a"
+	instanceRenamed         = "inst-renamed"
 	cloneSourceName         = "source-instance"
 	instanceHostname        = "testhost"
 	instanceMemoryFlag      = "4GiB"

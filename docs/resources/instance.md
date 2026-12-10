@@ -17,7 +17,7 @@ Manages a Lima VM instance.
 
 ### Required
 
-- `name` (String) Lima instance name.
+- `name` (String) Lima instance name. Changes rename the instance in place (`limactl rename`).
 
 ### Optional
 

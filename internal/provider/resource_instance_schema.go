@@ -38,9 +38,8 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 			Description: "Host-qualified instance identifier <host>/<name>. This is the resource identifier.",
 		},
 		attrName: schema.StringAttribute{
-			Required:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			Description:   "Lima instance name.",
+			Required:    true,
+			Description: "Lima instance name. Changes rename the instance in place (`limactl rename`).",
 		},
 		attrHost: schema.StringAttribute{
 			Optional: true,

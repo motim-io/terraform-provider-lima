@@ -101,8 +101,13 @@ type fakeInstanceService struct {
 	// postCreateErr simulates a post-create step failure (protect/autostart
 	// in the real service): the instance IS registered, then this error is
 	// returned by CreateInstance.
-	postCreateErr       error
-	editErr             error
+	postCreateErr error
+	editErr       error
+	// renameErr simulates a rename failure; renameFrom/renameTo record the
+	// names passed to the most recent RenameInstance call.
+	renameErr           error
+	renameFrom          string
+	renameTo            string
 	deleteErr           error
 	protectErr          error
 	unprotectErr        error
@@ -147,6 +152,9 @@ func newFakeInstanceService() *fakeInstanceService {
 		createErr:           nil,
 		postCreateErr:       nil,
 		editErr:             nil,
+		renameErr:           nil,
+		renameFrom:          "",
+		renameTo:            "",
 		deleteErr:           nil,
 		protectErr:          nil,
 		unprotectErr:        nil,
@@ -210,7 +218,26 @@ func (f *fakeInstanceService) CloneInstance(
 	return f.resolvedConfig(), nil
 }
 
-func (f *fakeInstanceService) RenameInstance(_ context.Context, _, _ string) error {
+// RenameInstance records the call and moves the instance to the new name,
+// mirroring Lima: after a rename, lookups use the new name.
+func (f *fakeInstanceService) RenameInstance(_ context.Context, oldName, newName string) error {
+	f.record("RenameInstance")
+	f.renameFrom, f.renameTo = oldName, newName
+
+	if f.renameErr != nil {
+		return f.renameErr
+	}
+
+	inst, ok := f.instances[oldName]
+	if !ok {
+		return domain.ErrInstanceNotFound
+	}
+
+	delete(f.instances, oldName)
+
+	inst.Name = newName
+	f.instances[newName] = inst
+
 	return nil
 }
 

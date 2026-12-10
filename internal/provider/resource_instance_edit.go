@@ -65,6 +65,87 @@ func (r *instanceResource) applyUpdateChanges(
 	}
 }
 
+// applyRename renames the instance in place when the configured name differs
+// from the state name (F20). limactl rename refuses running instances, so a
+// running VM is stopped first and restored to its prior power state after the
+// rename; the normal applyRunning delta then applies any power-state change
+// the user also configured. A failed rename best-effort restores power and
+// reports; a rename that succeeded but whose restart failed records the
+// truthful stopped state. Diagnostics are appended to resp; callers must
+// check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) applyRename(
+	ctx context.Context,
+	svc domain.InstanceService,
+	newName string,
+	plan *InstanceModel,
+	state InstanceModel,
+	resp *resource.UpdateResponse,
+) {
+	oldName := state.Name.ValueString()
+	if oldName == newName {
+		return
+	}
+
+	inst, err := svc.ListInstance(ctx, oldName)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Rename Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	wasRunning := strings.EqualFold(inst.Status, statusRunning)
+
+	if wasRunning {
+		err = svc.StopInstance(ctx, oldName)
+		if err != nil {
+			sum, detail := serviceError(err, "Unable to Rename Instance")
+			resp.Diagnostics.AddError(sum, detail)
+
+			return
+		}
+	}
+
+	err = svc.RenameInstance(ctx, oldName, newName)
+	if err != nil {
+		r.reportRenameFailure(ctx, svc, inst, err, resp)
+
+		return
+	}
+
+	if !wasRunning {
+		return
+	}
+
+	degraded, err := startInstanceWithTolerance(ctx, svc, newName)
+	if err != nil {
+		r.recoverAfterFailedRestore(ctx, svc, plan, newName, "renamed", err, resp)
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, newName)
+	}
+}
+
+// reportRenameFailure turns a RenameInstance failure into a diagnostic: when
+// the VM was stopped for the rename, its power state is best-effort restored
+// first and the detail says what happened. The rename did not take effect, so
+// prior state is preserved.
+func (r *instanceResource) reportRenameFailure(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance,
+	cause error, resp *resource.UpdateResponse,
+) {
+	sum, detail := serviceError(cause, "Unable to Rename Instance")
+	detail, degraded := r.restorePowerAfterFailure(ctx, svc, inst, inst.Name, detail)
+	resp.Diagnostics.AddError(sum, detail)
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, inst.Name)
+	}
+}
+
 // validateInstanceName checks that the name is valid and returns it trimmed.
 func validateInstanceName(name types.String) (string, bool) {
 	if name.IsNull() || name.IsUnknown() {
@@ -198,7 +279,7 @@ func (r *instanceResource) applyEdit(
 
 	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
-		r.recoverAfterFailedRestore(ctx, svc, plan, name, err, resp)
+		r.recoverAfterFailedRestore(ctx, svc, plan, name, "edited", err, resp)
 
 		return
 	}
@@ -282,7 +363,7 @@ func (r *instanceResource) reportEditFailure(
 	cause error, resp *resource.UpdateResponse,
 ) {
 	sum, detail := serviceError(cause, "Unable to Edit Instance")
-	detail, degraded := r.restorePowerAfterEditFailure(ctx, svc, inst, name, detail)
+	detail, degraded := r.restorePowerAfterFailure(ctx, svc, inst, name, detail)
 	resp.Diagnostics.AddError(sum, detail)
 
 	if degraded {
@@ -290,11 +371,12 @@ func (r *instanceResource) reportEditFailure(
 	}
 }
 
-// restorePowerAfterEditFailure best-effort returns the VM to its original
-// power state after a failed edit: the VM was stopped for the edit, so when
-// the pre-fetch showed it running, start it again. Returns the detail extended
-// with what happened to power, and degraded when the start was degraded.
-func (r *instanceResource) restorePowerAfterEditFailure(
+// restorePowerAfterFailure best-effort returns the VM to its original power
+// state after a failed in-place change (edit or rename): the VM was stopped
+// for the change, so when the pre-fetch showed it running, start it again.
+// Returns the detail extended with what happened to power, and degraded when
+// the start was degraded.
+func (r *instanceResource) restorePowerAfterFailure(
 	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name, detail string,
 ) (string, bool) {
 	if !strings.EqualFold(inst.Status, statusRunning) {
@@ -313,22 +395,23 @@ func (r *instanceResource) restorePowerAfterEditFailure(
 	}
 }
 
-// recoverAfterFailedRestore records truthful state after the edit was applied
-// but the power-state restore failed: the plan model (the config WAS applied)
-// with running=false plus a best-effort refresh (live values win when
-// readable), and a dedicated error naming the remedies. The framework
+// recoverAfterFailedRestore records truthful state after the in-place change
+// (edit or rename) was applied but the power-state restore failed: the plan
+// model (the change WAS applied) with running=false plus a best-effort refresh
+// (live values win when readable), and a dedicated error naming the remedies.
+// verb carries the call-site wording ("edited"/"renamed"). The framework
 // persists state set alongside an error diagnostic.
 func (r *instanceResource) recoverAfterFailedRestore(
-	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name, verb string,
 	cause error, resp *resource.UpdateResponse,
 ) {
 	r.recordStoppedInstance(ctx, svc, model, name, &resp.State)
 
 	resp.Diagnostics.AddError(
 		"Instance Updated but Restart Failed",
-		fmt.Sprintf("The Lima instance %q was edited, but the restart after the edit failed: %s. "+
+		fmt.Sprintf("The Lima instance %q was %s, but the restart failed: %s. "+
 			"The instance is recorded in state as stopped, so the next apply retries the start "+
-			"and 'tofu destroy' removes it.", name, cause),
+			"and 'tofu destroy' removes it.", name, verb, cause),
 	)
 }
 
