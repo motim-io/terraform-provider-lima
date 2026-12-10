@@ -16,25 +16,18 @@ _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 
 Medium value, medium effort — substantive work.
 
-- **Instance rename** — `limactl rename` for in-place update
-  (`IsNameChanged()` plan modifier); the library wrapper (`RenameInstance`)
-  already exists, unwired. The reference does **not** have rename — this is a
-  standalone feature, not a port. Medium value, medium effort.
-- **Plan-time validators** — name shape (regex, 63-char limit), size parsing,
-  YAML parsing, port ranges, and `KnownValue` warnings (vm_type, arch,
-  provisioning mode); catch these at `terraform validate` without running
-  Lima. Medium value, medium effort.
+_Three Next items shipped 2026-12-10 — instance rename, richer import, and
+singular `lima_instance`/`lima_disk` data sources (see the 2026-12-10 audit
+remediation entry in Done)._
+
+- **Plan-time name shape validator** — regex + 63-char limit for instance
+  names; port ranges, `KnownValue` warnings (vm_type/arch/provisioning mode),
+  and authoritative `limactl validate` already ship. Medium-low value, low
+  effort.
 - **Cross-attribute validation suite** — duplicate mount locations, duplicate
   port forwards, plain-mode warnings, socket-path budget vs `LIMA_HOME`. Some
   mutual-exclusion checks (template vs images, clone sources) already exist.
   Medium value, medium effort.
-- **Richer import** — record observed state on import (start/protect/vm_type/
-  arch/cpus/memory/disk) so plans are clean afterwards; today import sets
-  id/host/name only and imported instances are largely inert. Medium value,
-  medium effort.
-- **Singular data sources** — `lima_instance` and `lima_disk` (lookup by
-  name); today no singular lookup for instances/disks exists (`lima_host` is
-  singular). Medium value, medium effort.
 
 ## Later
 
