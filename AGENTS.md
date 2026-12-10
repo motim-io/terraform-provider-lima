@@ -101,6 +101,8 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 ## Branch & worktree workflow
 
 - **master is protected**: it never receives direct commits or local merges — it only receives changes via PRs on the remote (when a remote exists, enable branch protection on master there). The main checkout must stay on `dev`.
+- **Parallel agents**: several agents may run in this repo at the same time — that is exactly why every activity gets its own worktree. A session must never add commits directly to a root branch (`dev`, `master`); commits reach root branches only through the worktree → merge workflow below.
+- **Root-branch history is read-only**: never reset, rebase, amend, or force-push over commits that already sit on a root branch — they may belong to the operator or to another parallel agent. If an unexpected commit appears on a root branch, flag it to the operator and wait; do not remove or rewrite it.
 - **Every implementation activity** (features, fixes, audit artifacts, dependency updates) runs in a dedicated git worktree on a dedicated branch based on `dev`, created with `make automation-worktree-add AUTOMATION_WORKTREE=<name> AUTOMATION_BRANCH=automation/<job>-<timestamp>` (each session does this per activity). `AUTOMATION_WORKTREE` is a worktree **name**, not a path: the worktree always lands under `.worktrees/<name>` inside the project folder — never at the repo root or outside the project (the Makefile rejects names containing slashes).
 - **Finish of each activity**: commit inside the worktree → `make automation-merge` (merges the branch into `dev`) → `make automation-worktree-remove` (removes the worktree and deletes the branch). Cleanup is mandatory after every activity; use `make automation-worktree-clean` to force-remove a stuck worktree and its branch.
 - **Promotion dev → master**: only via a PR on the remote. Never commit or merge to master locally.
@@ -114,4 +116,5 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
 - The main checkout must stay on `dev` — `automation-merge` checks out the base branch (`dev` by default) and merges there; `master` is never modified locally.
+- Root branches (`dev`, `master`) are shared with parallel agents: never commit to them directly and never rewrite their history (reset/rebase/amend/force-push). Flag unexpected commits on a root branch to the operator instead of removing them.
 - `helpers.CreateFakeCommand` matches commands by positional args: `"disk list --json"` → shell `[ $1 = "disk" ] && [ $2 = "list" ] && [ $3 = "--json" ]`.
