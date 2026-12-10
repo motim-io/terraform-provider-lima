@@ -13,10 +13,15 @@ import (
 )
 
 // ValidateConfig enforces the cross-attribute rules the schema cannot
-// express: each networks entry carries exactly one of name/socket, and port
-// forward ranges do not invert start/end. Without this, a socket-only entry
-// is unreachable (name was Required), an entry setting both produces a Lima
-// network block with both keys, and an inverted range fails only at apply.
+// express: each networks entry carries exactly one of name/socket; port
+// forward ranges do not invert start/end; autostart_user is only honored
+// under the boot autostart condition; the instance name matches Lima's shape
+// rules (alphanumeric segments joined by single ., _ or - separators, at most
+// instanceNameMaxLen characters, no .yml/.yaml suffix); mounts entries do not
+// repeat a location; port_forwards entries do not repeat a guest-side
+// identity; and plain mode warns when it ignores mounts or port forwards.
+// Without these, misconfigurations surface only at apply or pass silently,
+// and duplicate identities make the edit path's list matching ambiguous.
 func (r *instanceResource) ValidateConfig(
 	ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
