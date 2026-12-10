@@ -412,6 +412,193 @@ func TestInstanceValidateConfigNameShape(t *testing.T) {
 	assertInstanceValidateConfig(t, res, map[string]any{attrName: nil}, false, path.Path{})
 }
 
+// duplicateMountCase describes one duplicate-mounts scenario. wantErr false
+// means the mounts list is accepted; otherwise an error diagnostic on the
+// mounts list path is required.
+type duplicateMountCase struct {
+	name    string
+	mounts  []any
+	wantErr bool
+}
+
+// duplicateMountCases covers every duplicate-mounts rule.
+func duplicateMountCases() []duplicateMountCase {
+	return []duplicateMountCase{
+		{
+			name: "identical locations rejected",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountSrc},
+			},
+			wantErr: true,
+		},
+		{
+			name: "normalized locations rejected",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountSrc + "/"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "tilde locations rejected",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listTildeMount},
+				map[string]any{imageAttrLocation: listTildeMount + "/"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "distinct locations accepted",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountForeign},
+			},
+			wantErr: false,
+		},
+		{
+			name:    "empty list accepted",
+			mounts:  []any{},
+			wantErr: false,
+		},
+		{
+			name: "malformed entry skips check",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountSrc},
+				nil,
+			},
+			wantErr: false,
+		},
+	}
+}
+
+// TestInstanceValidateConfigDuplicateMounts pins the duplicate-mount rule: two
+// mounts entries whose locations normalize to the same path (Lima's mount
+// identity) must fail at plan time instead of duplicating the host path.
+// Distinct locations pass; empty, null and unknown lists skip the check, and
+// a malformed entry defers to the config-decode path.
+func TestInstanceValidateConfigDuplicateMounts(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	for _, testCase := range duplicateMountCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantErrPath := path.Path{}
+			if testCase.wantErr {
+				wantErrPath = path.Root(attrMounts)
+			}
+
+			assertInstanceValidateConfig(t, res, map[string]any{attrMounts: testCase.mounts},
+				testCase.wantErr, wantErrPath)
+		})
+	}
+
+	// Null and unknown lists cannot be validated and must pass through.
+	assertInstanceValidateConfig(t, res, map[string]any{attrMounts: nil}, false, path.Path{})
+	assertValidateConfigSkips(t, res, map[string]any{
+		attrMounts: []any{map[string]any{imageAttrLocation: listMountSrc}},
+	}, tftypes.NewAttributePath().WithAttributeName(attrMounts))
+}
+
+// duplicateForwardCase describes one duplicate-port-forwards scenario.
+// wantErr false means the port_forwards list is accepted; otherwise an error
+// diagnostic on the port_forwards list path is required.
+type duplicateForwardCase struct {
+	name     string
+	forwards []any
+	wantErr  bool
+}
+
+// duplicateForwardCases covers every duplicate-port-forwards rule.
+func duplicateForwardCases() []duplicateForwardCase {
+	return []duplicateForwardCase{
+		{
+			name: "duplicate guest port rejected",
+			forwards: []any{
+				map[string]any{attrGuestPort: 8080},
+				map[string]any{attrGuestPort: 8080},
+			},
+			wantErr: true,
+		},
+		{
+			name: "duplicate guest socket rejected",
+			forwards: []any{
+				map[string]any{attrGuestSocket: listGuestSocket},
+				map[string]any{attrGuestSocket: listGuestSocket},
+			},
+			wantErr: true,
+		},
+		{
+			name: "distinct guest ports accepted",
+			forwards: []any{
+				map[string]any{attrGuestPort: 8080},
+				map[string]any{attrGuestPort: 9090},
+			},
+			wantErr: false,
+		},
+		{
+			name: "socket and port entries distinct",
+			forwards: []any{
+				map[string]any{attrGuestSocket: listGuestSocket},
+				map[string]any{attrGuestPort: 8080},
+			},
+			wantErr: false,
+		},
+		{
+			name:     "empty list accepted",
+			forwards: []any{},
+			wantErr:  false,
+		},
+		{
+			name: "malformed entry skips check",
+			forwards: []any{
+				map[string]any{attrGuestPort: 8080},
+				map[string]any{attrGuestPort: 8080},
+				nil,
+			},
+			wantErr: false,
+		},
+	}
+}
+
+// TestInstanceValidateConfigDuplicatePortForwards pins the duplicate-port-
+// forward rule: two port_forwards entries sharing a guest-side identity
+// (socket, then port, then first range port — the key the edit path matches
+// entries by) must fail at plan time instead of shadowing one entry. Distinct
+// identities pass; empty, null and unknown lists skip the check, and a
+// malformed entry defers to the config-decode path.
+func TestInstanceValidateConfigDuplicatePortForwards(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	for _, testCase := range duplicateForwardCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantErrPath := path.Path{}
+			if testCase.wantErr {
+				wantErrPath = path.Root(attrPortForwards)
+			}
+
+			assertInstanceValidateConfig(t, res, map[string]any{attrPortForwards: testCase.forwards},
+				testCase.wantErr, wantErrPath)
+		})
+	}
+
+	// Null and unknown lists cannot be validated and must pass through.
+	assertInstanceValidateConfig(t, res, map[string]any{attrPortForwards: nil}, false, path.Path{})
+	assertValidateConfigSkips(t, res, map[string]any{
+		attrPortForwards: []any{map[string]any{attrGuestPort: 8080}},
+	}, tftypes.NewAttributePath().WithAttributeName(attrPortForwards))
+}
+
 // TestInstanceIntRangeDescriptions pins the describers of the wired int64
 // validators (tfplugindocs and diagnostics consume them): every wired
 // validator must describe itself.

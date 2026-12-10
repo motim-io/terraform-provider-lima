@@ -33,6 +33,8 @@ func (r *instanceResource) ValidateConfig(
 	validatePortForwardRanges(&model, &resp.Diagnostics)
 	validateAutostartUser(&model, &resp.Diagnostics)
 	validateNameShape(&model, &resp.Diagnostics)
+	validateDuplicateMounts(&model, &resp.Diagnostics)
+	validateDuplicatePortForwards(&model, &resp.Diagnostics)
 }
 
 // validateNetworksExclusivity enforces that each networks entry carries
@@ -176,5 +178,67 @@ func validateNameShape(model *InstanceModel, diags *diag.Diagnostics) {
 	case strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml"):
 		diags.AddAttributeError(path.Root(attrName), summaryInvalidInstanceConfig,
 			"instance name must not end in .yml or .yaml")
+	}
+}
+
+// validateDuplicateMounts rejects two mounts entries whose locations normalize
+// to the same path: the normalized location is the mount identity (see
+// mountIdentity), so a repeated location duplicates the host path and makes
+// the identity-based list matching ambiguous. Malformed entries are skipped:
+// they belong to the config-decode path, not this check.
+func validateDuplicateMounts(model *InstanceModel, diags *diag.Diagnostics) {
+	if model.Mounts.IsNull() || model.Mounts.IsUnknown() {
+		return
+	}
+
+	mounts, err := MountsFromList(model.Mounts)
+	if err != nil {
+		return
+	}
+
+	seen := make(map[string]struct{}, len(mounts))
+
+	for _, mount := range mounts {
+		identity := mountIdentity(mount)
+
+		if _, duplicate := seen[identity]; duplicate {
+			diags.AddAttributeError(path.Root(attrMounts), summaryInvalidInstanceConfig,
+				fmt.Sprintf("mounts entries share the same location %q", identity))
+
+			return
+		}
+
+		seen[identity] = struct{}{}
+	}
+}
+
+// validateDuplicatePortForwards rejects two port_forwards entries sharing a
+// guest-side identity (see portForwardIdentity): the identity is the key the
+// edit path matches entries by, so a duplicate shadows the first entry and
+// makes reconciliation ambiguous. Malformed entries are skipped: they belong
+// to the config-decode path, not this check.
+func validateDuplicatePortForwards(model *InstanceModel, diags *diag.Diagnostics) {
+	if model.PortForwards.IsNull() || model.PortForwards.IsUnknown() {
+		return
+	}
+
+	forwards, err := PortForwardsFromList(model.PortForwards)
+	if err != nil {
+		return
+	}
+
+	seen := make(map[string]struct{}, len(forwards))
+
+	for _, forward := range forwards {
+		identity := portForwardIdentity(forward)
+
+		if _, duplicate := seen[identity]; duplicate {
+			diags.AddAttributeError(path.Root(attrPortForwards), summaryInvalidInstanceConfig,
+				fmt.Sprintf("port_forwards entries share the same identity %q", identity))
+
+			return
+		}
+
+		seen[identity] = struct{}{}
 	}
 }
