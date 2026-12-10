@@ -28,11 +28,15 @@ func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64
 
 // ResizeDisk runs `Limactl disk resize`. The CLI refuses to shrink a disk and
 // to resize a disk attached to a running instance. A shrink refusal is wrapped
-// with ErrDiskShrink.
+// with ErrDiskShrink; an in-use refusal with ErrDiskInUse.
 func (l Controller) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
 	_, err := l.Run(ctx, "disk", "resize", defaultTtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
 	if err != nil && isDiskShrink(err) {
 		return fmt.Errorf("%w: %w", ErrDiskShrink, err)
+	}
+
+	if err != nil && isDiskInUse(err) {
+		return fmt.Errorf("%w: %w", ErrDiskInUse, err)
 	}
 
 	return err
@@ -83,4 +87,11 @@ func isDiskExists(err error) bool {
 // isDiskShrink reports whether err is Lima refusing to shrink a disk.
 func isDiskShrink(err error) bool {
 	return isErrorReason(err, ErrDiskShrink, "shrinking")
+}
+
+// isDiskInUse reports whether err is Lima refusing an operation because a
+// disk is held by an instance.
+func isDiskInUse(err error) bool {
+	return isErrorReason(err, ErrDiskInUse, "used by running instance") ||
+		isErrorReason(err, ErrDiskInUse, "in use by instance")
 }

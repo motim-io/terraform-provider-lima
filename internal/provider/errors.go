@@ -62,8 +62,9 @@ var (
 
 // serviceError renders a service error for a diagnostic: SSH transport
 // failures, missing remote limactl, and broken instances get dedicated
-// summaries with actionable remedies; everything else keeps the caller's
-// summary and the raw error text.
+// summaries with actionable remedies; everything else falls through to
+// serviceErrorHint. Unmatched errors keep the caller's summary and the raw
+// error text.
 func serviceError(err error, summary string) (string, string) {
 	switch {
 	case errors.Is(err, domain.ErrSSHTransport):
@@ -80,6 +81,43 @@ func serviceError(err error, summary string) (string, string) {
 			". The Lima VM failed to come up, so the instance is registered but unusable; " +
 			"polling was aborted instead of waiting for it to settle. Inspect it with " +
 			"'limactl list' and 'limactl logs', or destroy and recreate it"
+	default:
+		return serviceErrorHint(err, summary)
+	}
+}
+
+// serviceErrorHint renders the dedicated diagnostics for the error-hints
+// sentinel families: disks held by another instance, resources that already
+// exist on the host, refused disk shrinks, and protected instances. Each
+// detail keeps the original error text (which names the holder / colliding
+// resource) and appends the remedy. Unmatched errors keep the caller's
+// summary and the raw error text.
+func serviceErrorHint(err error, summary string) (string, string) {
+	switch {
+	case errors.Is(err, domain.ErrDiskInUse):
+		return "Disk In Use", err.Error() +
+			". The disk is held by another instance: stop the holding instance " +
+			"first (or remove the disk from its additional_disks), then retry"
+	case errors.Is(err, domain.ErrDiskExists):
+		return "Disk Already Exists", err.Error() +
+			". The disk exists on the host but is not managed in this state — " +
+			"import it: terraform import lima_disk <host>/<name>"
+	case errors.Is(err, domain.ErrInstanceExists):
+		return "Instance Already Exists", err.Error() +
+			". The instance exists on the host but is not managed in this state — " +
+			"import it: terraform import lima_instance <host>/<name>"
+	case errors.Is(err, domain.ErrNetworkExists):
+		return "Network Already Exists", err.Error() +
+			". The network exists on the host but is not managed in this state — " +
+			"import it: terraform import lima_network <host>/<name>"
+	case errors.Is(err, domain.ErrDiskShrink):
+		return "Disk Shrink Refused", err.Error() +
+			". Lima disks are grow-only: recreate the resource with the " +
+			"smaller size to shrink it"
+	case errors.Is(err, domain.ErrInstanceProtected):
+		return "Instance Protected", err.Error() +
+			". The instance is protected from deletion: unprotect it first, " +
+			"then retry"
 	default:
 		return summary, err.Error()
 	}

@@ -173,6 +173,9 @@ const (
 var (
 	// ErrInstanceNotFound is returned when a Lima instance is not found.
 	ErrInstanceNotFound = domain.ErrInstanceNotFound
+	// ErrInstanceExists is returned when an instance with the given name
+	// already exists. The controller wraps the limactl collision error with it.
+	ErrInstanceExists = domain.ErrInstanceExists
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = domain.ErrInstanceProtected
 	// ErrInstanceBroken is returned when an instance is in the broken state:
@@ -189,8 +192,16 @@ var (
 	// ErrDiskShrink is returned when trying to shrink a disk. The controller
 	// wraps the limactl shrink refusal with it.
 	ErrDiskShrink = domain.ErrDiskShrink
+	// ErrDiskInUse is returned when Lima refuses because a disk is held:
+	// resizing a disk used by a running instance, or starting an instance
+	// whose additional disk is locked by another instance. The controller
+	// wraps the limactl refusal with it.
+	ErrDiskInUse = domain.ErrDiskInUse
 	// ErrNetworkNotFound is returned when a network is not found.
 	ErrNetworkNotFound = domain.ErrNetworkNotFound
+	// ErrNetworkExists is returned when a network with the given name already
+	// exists. The controller wraps the limactl collision error with it.
+	ErrNetworkExists = domain.ErrNetworkExists
 	// ErrSnapshotNotFound is returned when a snapshot is not found.
 	ErrSnapshotNotFound = domain.ErrSnapshotNotFound
 	// ErrSnapshotTagAmbiguous is returned when a snapshot tag matches

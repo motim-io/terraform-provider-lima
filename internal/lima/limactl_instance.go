@@ -33,7 +33,8 @@ func validateYAMLConfig(yamlData []byte) error {
 	return nil
 }
 
-// CreateInstance runs `Limactl create` for a new instance.
+// CreateInstance runs `Limactl create` for a new instance. A name collision
+// is wrapped with ErrInstanceExists; a disk-in-use refusal with ErrDiskInUse.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	err := validateSocketPath(name, l.Home)
 	if err != nil {
@@ -53,11 +54,15 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 		cmdArgs = append(cmdArgs, "-")
 
 		_, err := l.RunWithStdin(ctx, cmdArgs, bytes.NewReader(resolved.YAML))
-		if err != nil {
-			return err
+		if err != nil && isInstanceExists(err) {
+			return fmt.Errorf("%w: %w", ErrInstanceExists, err)
 		}
 
-		return nil
+		if err != nil && isDiskInUse(err) {
+			return fmt.Errorf("%w: %w", ErrDiskInUse, err)
+		}
+
+		return err
 	}
 
 	return ErrCreateInstanceRequiresConfig
@@ -98,6 +103,11 @@ func (l Controller) ValidateInstance(ctx context.Context, name string, resolved 
 	return nil
 }
 
+// isInstanceExists reports whether err indicates an instance name collision.
+func isInstanceExists(err error) bool {
+	return isErrorReason(err, ErrInstanceExists, "already exists")
+}
+
 // isInstanceProtected reports whether err indicates a protected instance.
 func isInstanceProtected(err error) bool {
 	return isErrorReason(err, ErrInstanceProtected, "protected")
@@ -106,7 +116,9 @@ func isInstanceProtected(err error) bool {
 // StartInstance runs `Limactl start` with the given start timeout passed via
 // --timeout: Lima waits for the instance to reach Running and exits
 // gracefully when the timeout expires (its default is 10 minutes). A
-// non-positive timeout omits the flag and keeps Lima's own default.
+// non-positive timeout omits the flag and keeps Lima's own default. A name
+// collision is wrapped with ErrInstanceExists; a disk-in-use refusal — an
+// additional disk locked by another instance — is wrapped with ErrDiskInUse.
 func (l Controller) StartInstance(ctx context.Context, name string, timeout time.Duration) error {
 	cmdArgs := []string{"start", name}
 
@@ -115,6 +127,13 @@ func (l Controller) StartInstance(ctx context.Context, name string, timeout time
 	}
 
 	_, err := l.Run(ctx, cmdArgs...)
+	if err != nil && isInstanceExists(err) {
+		return fmt.Errorf("%w: %w", ErrInstanceExists, err)
+	}
+
+	if err != nil && isDiskInUse(err) {
+		return fmt.Errorf("%w: %w", ErrDiskInUse, err)
+	}
 
 	return err
 }
@@ -158,9 +177,13 @@ func (l Controller) EditInstance(ctx context.Context, name string, resolved *Res
 	return err
 }
 
-// DeleteInstance runs `Limactl delete`.
+// DeleteInstance runs `Limactl delete`. The CLI refuses to delete a protected
+// instance; that refusal is wrapped with ErrInstanceProtected.
 func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "delete", "--force", defaultTtyFalseFlag, name)
+	if err != nil && isInstanceProtected(err) {
+		return fmt.Errorf("%w: %w", ErrInstanceProtected, err)
+	}
 
 	return err
 }

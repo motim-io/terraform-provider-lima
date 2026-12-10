@@ -1,9 +1,13 @@
 package lima
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // CreateNetwork runs `Limactl network create`. Empty mode, bridgeAddress and
-// interface are omitted from the command line.
+// interface are omitted from the command line. A name collision is wrapped
+// with ErrNetworkExists.
 func (l Controller) CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
 	bridgeAddress, iface string) error {
 	cmdArgs := []string{"network", defaultSubCommandCreate, defaultTtyFalseFlag, name}
@@ -20,6 +24,9 @@ func (l Controller) CreateNetwork(ctx context.Context, name string, mode Network
 	}
 
 	_, err := l.Run(ctx, cmdArgs...)
+	if err != nil && isNetworkExists(err) {
+		return fmt.Errorf("%w: %w", ErrNetworkExists, err)
+	}
 
 	return err
 }
@@ -52,4 +59,9 @@ func (l Controller) ListNetwork(ctx context.Context, name string) (Network, erro
 	}
 
 	return all[idx], nil
+}
+
+// isNetworkExists reports whether err indicates a network name collision.
+func isNetworkExists(err error) bool {
+	return isErrorReason(err, ErrNetworkExists, "already exists")
 }
