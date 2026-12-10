@@ -261,6 +261,5 @@ cloc:
 	printf "Go Test\n    filter remove_matches ^\s*//\n    filter call_regexp_common C\n    extension go_test_custom\n    3rd_gen_scale 2.50\n" > /tmp/cloc_def.txt && \
 	cloc --quiet --vcs=git --read-lang-def=/tmp/cloc_def.txt --match-f='_test\.go$$' --force-lang="Go Test,go" --report-file=/tmp/cloc_t.txt . && \
 	cloc --quiet --vcs=git --not-match-f='_test\.go$$' --report-file=/tmp/cloc_p.txt . && \
-	cloc --quiet --read-lang-def=/tmp/cloc_def.txt --sum-reports --out=/tmp/cloc_sum /tmp/cloc_p.txt /tmp/cloc_t.txt && \
 	cloc --quiet --read-lang-def=/tmp/cloc_def.txt --sum-reports /tmp/cloc_p.txt /tmp/cloc_t.txt && \
 	rm -f /tmp/cloc_*
