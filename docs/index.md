@@ -5,14 +5,13 @@ description: |-
   through the limactl CLI.
 ---
 <!--
-  GENERATED FILE - DO NOT EDIT.
-
-  Source: templates/index.md.tmpl
-  Regenerate: make docs      (make docs-check fails if this file disagrees)
+  docs/index.md is generated from templates/index.md.tmpl plus the provider
+  schema — edit the template, then run `make docs` (make docs-check fails if
+  docs/index.md disagrees).
 
   The attribute reference for each resource and data source is generated from
   the provider schema, so it cannot drift from the code. The narrative below
-  is hand-written in this template.
+  is hand-written in the template.
 -->
 
 # Lima Provider
@@ -85,7 +84,7 @@ resource "lima_instance" "ci_runner" {
 
 SSH connections delegate entirely to your SSH configuration (the provider
 passes `-o BatchMode=yes` and never prompts). See
-[`examples/multi-host`](https://github.com/motim/terraform-provider-lima/tree/main/examples/multi-host)
+[`examples/multi-host`](https://github.com/motim/terraform-provider-lima/tree/master/examples/multi-host)
 for a complete example.
 
 Removing a host from the `hosts` map does not destroy its resources: plan and

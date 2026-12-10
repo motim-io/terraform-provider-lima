@@ -64,6 +64,10 @@ make automation-sync-main       # git submodule update --init --recursive
 make automation-worktree-remove # Removes the automation worktree and deletes its branch
 ```
 
+Toolchain versions (go, golangci-lint) are pinned in `mise.toml` — the source
+of truth; the CI lint job pins golangci-lint to match mise.toml and Go via
+`go.mod`. Run tools through mise so local versions match CI.
+
 ## Test conventions
 
 - **Unit tests** (`*_test.go`): Run with `make test_unit`. Provider tests use fake `domain` services; `internal/lima` tests use `helpers.CreateFakeCommand` shell-script doubles — no real Lima.
@@ -104,7 +108,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
 - `limactl edit` refuses running instances and `limactl stop` refuses stopped ones — the resource orchestrates stop → edit → restore power state during in-place updates.
-- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `cmd/`, `.github/`) are tracked.
+- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with one explicit exception: `CLAUDE.md` is ignored even though `*.md` is whitelisted.
 - `golangci-lint` v2 with 112 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
