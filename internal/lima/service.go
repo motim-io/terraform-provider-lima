@@ -777,13 +777,18 @@ func (s *Service) withStartTimeout(parent context.Context) (context.Context, con
 
 // isStartTimeoutError reports whether err represents a start timeout: either
 // the provider's hard context deadline fired, or limactl's own --timeout
-// expired (Lima surfaces it as "context deadline exceeded" on stderr).
+// expired. On --timeout expiry the hostagent watch ends without a running
+// event and limactl exits with "did not receive an event with the `running`
+// status" on stderr (pkg/instance/start.go in Lima); the substring also
+// matches the analogous stop-path wording, which is harmless here because
+// the re-inspection only converts to success when the instance is actually
+// running.
 func isStartTimeoutError(err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
 
-	return hasCommandErrorReason(err, "context deadline exceeded")
+	return hasCommandErrorReason(err, "did not receive an event")
 }
 
 // instanceRunningAfterStartTimeout re-inspects the real instance state after

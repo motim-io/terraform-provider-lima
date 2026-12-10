@@ -164,8 +164,10 @@ const (
 	testVersionOutput = "Limactl version 2.3.0"
 
 	// Start-timeout test fixtures: the stderr limactl writes when its
-	// --timeout expires, and `list --json` lines for the re-inspection.
-	testDeadlineStderr      = "context deadline exceeded"
+	// --timeout expires (Lima's real message — the hostagent watch ends
+	// without a running event), and `list --json` lines for the
+	// re-inspection.
+	testDeadlineStderr      = "did not receive an event with the `running` status"
 	testInstanceRunningJSON = `{"name":"test","status":"Running"}`
 	testInstanceStoppedJSON = `{"name":"test","status":"Stopped"}`
 

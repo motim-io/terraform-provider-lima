@@ -290,7 +290,9 @@ func (f startTimeoutFake) script(argsFile string) string {
 		builder.WriteString("\texec sleep 5\n")
 	} else {
 		if f.startStderr != "" {
-			fmt.Fprintf(&builder, "\techo \"%s\" >&2\n", f.startStderr)
+			// Single quotes keep backticks in Lima's real timeout
+			// message literal (double quotes would command-substitute).
+			fmt.Fprintf(&builder, "\techo '%s' >&2\n", f.startStderr)
 		}
 
 		fmt.Fprintf(&builder, "\texit %d\n", f.startExit)
