@@ -23,10 +23,6 @@ Unblocking paths are deliberately not proposed.
   are pending publication. Blocked: the remaining steps are human actions —
   the repository is not live, the registry entry does not exist, and no
   release tag has been pushed.
-- **Compatibility matrix** — validate against Terraform and OpenTofu version
-  ranges in CI. Medium-low value until version-specific reports appear,
-  medium effort. Blocked: the version matrix runs in CI, which requires the
-  repository on GitHub.
 - **Linux host support** — the current target is macOS, but Lima runs on
   Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
   Linux acceptance paths, binary-safety checks, and docs before claiming
@@ -73,6 +69,11 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 ### CI and platform
 
+- **Compatibility matrix** — validate against Terraform and OpenTofu version
+  ranges in CI. Medium-low value until version-specific reports appear,
+  medium effort. The automated CI execution requires the repository on
+  GitHub; the version-range validation itself can be run locally against
+  multiple CLI versions.
 - **Security workflow** — govulncheck, CodeQL, dependency review; value grows
   with publication and user base. Medium effort.
 - **Docs-accuracy tests** — beyond drift detection: every attribute
