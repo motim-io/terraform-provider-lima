@@ -269,6 +269,48 @@ func TestResolve_LocalTemplate(t *testing.T) {
 	}
 }
 
+// TestResolve_ConfigNullRemovesTemplateKey verifies the A5-B1 decision
+// evidence: the `config` layer removes a template-contributed key with an
+// explicit null, so a separate merge-last `config_overrides` layer is not
+// required for that escape hatch. The typed layer stays empty here (no typed
+// attribute set), so the config null survives to the final document.
+func TestResolve_ConfigNullRemovesTemplateKey(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	templatePath := filepath.Join(tmpDir, "template.yaml")
+
+	err := os.WriteFile(templatePath, []byte("cpus: 4\nmemory: 4GiB"), 0o600)
+	if err != nil {
+		t.Fatalf("failed to write template: %v", err)
+	}
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+	cfg := makeTestConfig()
+	cfg.Template = templatePath
+	cfg.Config = "cpus: null"
+
+	resolved, err := router.Resolve(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	yaml := string(resolved.YAML)
+
+	if !strings.Contains(yaml, "cpus: null") {
+		t.Errorf("Resolve() YAML = %q, want it to carry `cpus: null`", yaml)
+	}
+
+	if strings.Contains(yaml, "cpus: 4") {
+		t.Errorf("Resolve() YAML = %q, want the template cpus removed", yaml)
+	}
+
+	if !strings.Contains(yaml, "memory: 4GiB") {
+		t.Errorf("Resolve() YAML = %q, want the unrelated template key preserved", yaml)
+	}
+}
+
 func TestResolve_LocalTemplate_NoReadPermission(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
