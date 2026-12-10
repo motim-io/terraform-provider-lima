@@ -12,13 +12,16 @@ import (
 // socketPathTestInst is a short instance name used across these tests.
 const socketPathTestInst = "inst-1"
 
-// socketPathNameAtLimit is the instance name length that puts the socket path
-// exactly at helpers.UnixPathMax for the "/lima" test home: 5 + 1 + 72 + 1 +
-// 9 + 16 = 104.
-const socketPathNameAtLimit = 72
+// socketPathNameOverLimit is the instance name length that puts the socket
+// path one character over helpers.UnixPathMax for the "/lima" test home:
+// 5 + 1 + 72 + 1 + 10 + 16 = 105.
+const socketPathNameOverLimit = 72
 
-// socketPathNameUnderLimit is one character under the limit (total = 103).
-const socketPathNameUnderLimit = 71
+// socketPathNameAtLimit is the instance name length that puts the socket path
+// exactly at helpers.UnixPathMax for the "/lima" test home: 5 + 1 + 71 + 1 +
+// 10 + 16 = 104. The check rejects total >= UnixPathMax, so this name still
+// fails.
+const socketPathNameAtLimit = 71
 
 // socketPathExcessTests returns the SocketPathExcess cases: they mirror the
 // apply-time validation cases in internal/lima, plus the >= boundary from
@@ -49,14 +52,14 @@ func socketPathExcessTests() []struct {
 			inst: socketPathTestInst,
 		},
 		{
+			name: "one over the limit",
+			home: "/lima",
+			inst: strings.Repeat("n", socketPathNameOverLimit),
+		},
+		{
 			name: "exactly at the limit",
 			home: "/lima",
 			inst: strings.Repeat("n", socketPathNameAtLimit),
-		},
-		{
-			name: "one under the limit",
-			home: "/lima",
-			inst: strings.Repeat("n", socketPathNameUnderLimit),
 		},
 		{
 			name: "extremely long home path",
@@ -102,6 +105,28 @@ func TestSocketPathExcess(t *testing.T) {
 				t.Errorf("SocketPathExcess(%q, %q) = %d, want %d", testCase.home, testCase.inst, got, want)
 			}
 		})
+	}
+}
+
+// TestSocketPathConstants pins the literal values of the socket-path budget
+// constants: the SSH socket suffix, its random-suffix length, and the macOS
+// UNIX path limit. The budget arithmetic in comments and callers derives
+// from these values, so pinning them literally prevents comment/code drift
+// and makes the constants' contract explicit.
+func TestSocketPathConstants(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	if helpers.SSHSockSuffix != "/ssh.sock." {
+		t.Errorf("SSHSockSuffix = %q, want %q", helpers.SSHSockSuffix, "/ssh.sock.")
+	}
+
+	if helpers.SSHSockRandomLen != 16 {
+		t.Errorf("SSHSockRandomLen = %d, want 16", helpers.SSHSockRandomLen)
+	}
+
+	if helpers.UnixPathMax != 104 {
+		t.Errorf("UnixPathMax = %d, want 104", helpers.UnixPathMax)
 	}
 }
 
