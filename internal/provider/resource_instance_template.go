@@ -239,8 +239,11 @@ func validatePlannedSocketPath(
 	// measured: excess = total - UnixPathMax + 1.
 	total := helpers.UnixPathMax + excess - 1
 
+	// Report the resolved home so the displayed path matches the measured
+	// length. info.LimaHome comes from limactl info already resolved by
+	// Lima, so this is idempotent — but self-consistent by construction.
 	diags.AddError("Socket Path Too Long", fmt.Sprintf(
 		"instance name %q for LIMA_HOME %q: socket path is %d characters "+
 			"(limit %d); shorten by %d or use shorter LIMA_HOME",
-		realName, info.LimaHome, total, helpers.UnixPathMax, excess))
+		realName, helpers.ResolveHome(info.LimaHome), total, helpers.UnixPathMax, excess))
 }
