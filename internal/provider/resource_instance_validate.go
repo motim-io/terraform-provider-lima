@@ -240,12 +240,31 @@ func validateDuplicatePortForwards(model *InstanceModel, diags *diag.Diagnostics
 
 		if _, duplicate := seen[identity]; duplicate {
 			diags.AddAttributeError(path.Root(attrPortForwards), summaryInvalidInstanceConfig,
-				fmt.Sprintf("port_forwards entries share the same identity %q", identity))
+				"port_forwards entries share the same "+portForwardSharedDetail(identity))
 
 			return
 		}
 
 		seen[identity] = struct{}{}
+	}
+}
+
+// portForwardSharedDetail names the guest-side attribute two duplicate
+// port_forwards entries share, for user-facing diagnostics: the identity is
+// the internal matching key ("socket:<path>", "port:<n>", "range:<n>", see
+// portForwardViewIdentity), the detail translates it into what the user
+// configured. An identity with no guest-side attribute — both entries set no
+// guest socket, port, or range — keeps a generic wording.
+func portForwardSharedDetail(identity string) string {
+	switch {
+	case strings.HasPrefix(identity, "socket:"):
+		return fmt.Sprintf("guest socket %q", strings.TrimPrefix(identity, "socket:"))
+	case strings.HasPrefix(identity, "port:"):
+		return "guest port " + strings.TrimPrefix(identity, "port:")
+	case strings.HasPrefix(identity, "range:"):
+		return "guest port range starting at " + strings.TrimPrefix(identity, "range:")
+	default:
+		return "guest-side identity (no guest socket, port, or range)"
 	}
 }
 

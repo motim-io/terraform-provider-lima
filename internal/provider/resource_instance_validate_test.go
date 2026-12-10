@@ -524,8 +524,16 @@ type duplicateForwardCase struct {
 	wantErr  bool
 }
 
-// duplicateForwardCases covers every duplicate-port-forwards rule.
+// duplicateForwardCases covers every duplicate-port-forwards rule: the
+// rejected duplicates first, then the accepted and skipped configurations.
 func duplicateForwardCases() []duplicateForwardCase {
+	return slices.Concat(duplicateForwardRejectCases(), duplicateForwardAcceptCases())
+}
+
+// duplicateForwardRejectCases covers the duplicate configurations that must
+// fail at plan time: a shared guest socket, guest port, or guest port range,
+// and guest-less entries sharing the empty identity.
+func duplicateForwardRejectCases() []duplicateForwardCase {
 	return []duplicateForwardCase{
 		{
 			name: "duplicate guest port rejected",
@@ -543,6 +551,27 @@ func duplicateForwardCases() []duplicateForwardCase {
 			},
 			wantErr: true,
 		},
+		{
+			name: "duplicate guest port range rejected",
+			forwards: []any{
+				map[string]any{attrGuestPortRange: []any{8000, 8001}},
+				map[string]any{attrGuestPortRange: []any{8000, 8001}},
+			},
+			wantErr: true,
+		},
+		{
+			name:     "duplicate guest-less entries rejected",
+			forwards: []any{map[string]any{}, map[string]any{}},
+			wantErr:  true,
+		},
+	}
+}
+
+// duplicateForwardAcceptCases covers the configurations that must pass:
+// distinct guest-side identities, an empty list, and a malformed entry that
+// defers to the config-decode path.
+func duplicateForwardAcceptCases() []duplicateForwardCase {
+	return []duplicateForwardCase{
 		{
 			name: "distinct guest ports accepted",
 			forwards: []any{
@@ -579,9 +608,10 @@ func duplicateForwardCases() []duplicateForwardCase {
 // TestInstanceValidateConfigDuplicatePortForwards pins the duplicate-port-
 // forward rule: two port_forwards entries sharing a guest-side identity
 // (socket, then port, then first range port — the key the edit path matches
-// entries by) must fail at plan time instead of shadowing one entry. Distinct
-// identities pass; empty, null and unknown lists skip the check, and a
-// malformed entry defers to the config-decode path.
+// entries by; guest-less entries share the empty identity) must fail at plan
+// time instead of shadowing one entry. Distinct identities pass; empty, null
+// and unknown lists skip the check, and a malformed entry defers to the
+// config-decode path.
 func TestInstanceValidateConfigDuplicatePortForwards(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
