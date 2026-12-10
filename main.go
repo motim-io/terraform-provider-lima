@@ -120,8 +120,11 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 // transport runs limactl remotely) and Home carries the host's configured
 // LIMA_HOME, so the apply-time socket-path guard measures the same budget the
 // transport passes to the remote via LIMA_HOME. An empty value falls back to
-// the library default, as before. The environment rides on the SSH transport,
-// not on the service options.
+// the library default — the control machine's ~/.lima — which may differ from
+// the remote's own default; for such remotes the plan-time check, which reads
+// the remote's real home via limactl info, is the authoritative socket-path
+// guard. The environment rides on the SSH transport, not on the service
+// options.
 func remoteHostServices(
 	input limaProvider.FactoryInput, host limaProvider.HostConfig,
 ) (limaProvider.HostServices, error) {
