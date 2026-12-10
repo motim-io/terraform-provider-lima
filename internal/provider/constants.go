@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"regexp"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -250,6 +251,13 @@ const summaryInvalidNetworkConfig = "Invalid Network Configuration"
 // summaryInvalidInstanceConfig is the diagnostic summary for invalid
 // lima_instance configuration (cross-attribute validation).
 const summaryInvalidInstanceConfig = "Invalid Instance Configuration"
+
+// instanceNameMaxLen is the maximum length Lima accepts for an instance name.
+const instanceNameMaxLen = 76
+
+// instanceNameRe is Lima's instance name pattern: alphanumeric segments
+// joined by single ., _ or - separators.
+var instanceNameRe = regexp.MustCompile(`^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`)
 
 // defaults applied to provider configuration when the user does not set them.
 const (

@@ -3,6 +3,7 @@ package provider_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -352,6 +353,63 @@ func TestInstanceValidateConfigMalformed(t *testing.T) {
 	if !resp.Diagnostics.HasError() {
 		t.Error("ValidateConfig() expected diagnostics for malformed config, got none")
 	}
+}
+
+// nameShapeCase describes one instance name shape scenario. wantErr false
+// means the name is accepted; otherwise an error diagnostic on the name path
+// is required.
+type nameShapeCase struct {
+	name    string
+	value   string
+	wantErr bool
+}
+
+// TestInstanceValidateConfigNameShape pins Lima's instance naming rules at
+// plan time: a name is alphanumeric segments joined by single ., _ or -
+// separators, at most 76 characters long, and never ends in .yml or .yaml.
+// Unknown and null names cannot be validated and must pass through.
+func TestInstanceValidateConfigNameShape(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	testCases := []nameShapeCase{
+		{name: "simple name", value: "ubuntu", wantErr: false},
+		{name: "dashed name", value: "ubuntu-24.04", wantErr: false},
+		{name: "single character", value: "a", wantErr: false},
+		{name: "mixed separators", value: "my_instance.name-1", wantErr: false},
+		// Lima accepts names of at most 76 characters: 76 is valid, 77 is not.
+		{name: "at length limit", value: strings.Repeat("a", 76), wantErr: false},
+		{name: "empty name", value: "", wantErr: true},
+		{name: "space", value: "UPPER ok", wantErr: true},
+		{name: "adjacent separators", value: "foo--bar", wantErr: true},
+		{name: "leading separator", value: "-lead", wantErr: true},
+		{name: "trailing separator", value: "trail-", wantErr: true},
+		{name: "slash", value: "foo/bar", wantErr: true},
+		{name: "yaml suffix", value: "name.yml", wantErr: true},
+		{name: "YAML suffix", value: "NAME.YAML", wantErr: true},
+		{name: "over length limit", value: strings.Repeat("a", 77), wantErr: true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantErrPath := path.Path{}
+			if testCase.wantErr {
+				wantErrPath = path.Root(attrName)
+			}
+
+			assertInstanceValidateConfig(t, res, map[string]any{attrName: testCase.value},
+				testCase.wantErr, wantErrPath)
+		})
+	}
+
+	// Unknown and null names cannot be validated and must pass through.
+	assertValidateConfigSkips(t, res, map[string]any{attrName: instanceName},
+		tftypes.NewAttributePath().WithAttributeName(attrName))
+	assertInstanceValidateConfig(t, res, map[string]any{attrName: nil}, false, path.Path{})
 }
 
 // TestInstanceIntRangeDescriptions pins the describers of the wired int64

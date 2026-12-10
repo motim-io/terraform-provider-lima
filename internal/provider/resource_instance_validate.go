@@ -32,6 +32,7 @@ func (r *instanceResource) ValidateConfig(
 	validateNetworksExclusivity(&model, &resp.Diagnostics)
 	validatePortForwardRanges(&model, &resp.Diagnostics)
 	validateAutostartUser(&model, &resp.Diagnostics)
+	validateNameShape(&model, &resp.Diagnostics)
 }
 
 // validateNetworksExclusivity enforces that each networks entry carries
@@ -143,5 +144,37 @@ func validateAutostartUser(model *InstanceModel, diags *diag.Diagnostics) {
 		diags.AddWarning("Autostart User Ignored", fmt.Sprintf(
 			"autostart_user is only honored when autostart_condition = %q; "+
 				"the instance will run as the default user instead", autostartConditionBoot))
+	}
+}
+
+// validateNameShape enforces Lima's instance naming rules at plan time: a
+// name is alphanumeric segments joined by single ., _ or - separators, at
+// most instanceNameMaxLen characters long, and never ends in .yml or .yaml.
+// Without this, malformed names fail only at apply. Null or unknown names
+// cannot be validated and are skipped.
+func validateNameShape(model *InstanceModel, diags *diag.Diagnostics) {
+	if model.Name.IsNull() || model.Name.IsUnknown() {
+		return
+	}
+
+	trimmed := strings.TrimSpace(model.Name.ValueString())
+	lower := strings.ToLower(trimmed)
+
+	switch {
+	case trimmed == "":
+		diags.AddAttributeError(path.Root(attrName), summaryInvalidInstanceConfig,
+			"instance name must not be empty")
+
+	case len(trimmed) > instanceNameMaxLen:
+		diags.AddAttributeError(path.Root(attrName), summaryInvalidInstanceConfig,
+			fmt.Sprintf("instance name must be at most %d characters", instanceNameMaxLen))
+
+	case !instanceNameRe.MatchString(trimmed):
+		diags.AddAttributeError(path.Root(attrName), summaryInvalidInstanceConfig,
+			"instance name must consist of alphanumeric segments joined by single ., _ or - separators")
+
+	case strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml"):
+		diags.AddAttributeError(path.Root(attrName), summaryInvalidInstanceConfig,
+			"instance name must not end in .yml or .yaml")
 	}
 }
