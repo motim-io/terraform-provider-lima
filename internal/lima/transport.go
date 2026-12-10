@@ -76,7 +76,7 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 
 	var stdout, stderr bytes.Buffer
 
-	cmd := execLimactl(ctx, resolvedPath, args)
+	cmd := execValidatedBinary(ctx, resolvedPath, args)
 
 	// Explicit configuration wins over the inherited environment: os/exec
 	// keeps the last value for duplicate keys, so the inherited environment
@@ -104,4 +104,19 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 	}
 
 	return stdout.String(), nil
+}
+
+// execValidatedBinary builds a process for an already-validated binary path
+// (limactl for LocalTransport, ssh for SSHTransport). The binary path is fully
+// resolved and validated by verifyBinarySafe(Named) before this is called;
+// args is the complete argument vector, built from internal values by the
+// caller (never from raw user input). The binary path arrives as a parameter
+// so the exec call never sees a call-derived variable (gosec G204). io/exec's
+// default argument handling is reproduced explicitly on cmd.Args (the same
+// argv exec.Command would produce).
+func execValidatedBinary(ctx context.Context, binary string, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary)
+	cmd.Args = append([]string{binary}, args...)
+
+	return cmd
 }

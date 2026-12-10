@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	abiInterfaces "github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/domain"
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
@@ -556,7 +557,7 @@ func (router *ConfigRouter) ValidateYAML(doc []byte) error {
 
 // resolveTemplate resolves a template reference to a configuration map.
 func (router *ConfigRouter) resolveTemplate(ctx context.Context, ref string) (map[string]any, error) {
-	if !strings.HasPrefix(ref, "template:") {
+	if !strings.HasPrefix(ref, domain.TemplateRefPrefix) {
 		return router.resolveLocalTemplate(ref)
 	}
 

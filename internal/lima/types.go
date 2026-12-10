@@ -5,7 +5,9 @@ import (
 )
 
 // ── Domain types ─────────────────────────────────────────────────────────────
-// Types re-exported from internal/domain so existing callers keep compiling.
+// Internal re-exports of internal/domain types, used throughout internal/lima.
+// They are aliases (not copies), so they follow domain automatically; no
+// package outside internal/lima consumes them.
 
 type (
 	// Arch enumerates the supported CPU architectures.

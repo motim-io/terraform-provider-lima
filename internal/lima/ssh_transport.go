@@ -280,7 +280,7 @@ func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io
 
 	var stdout, stderr bytes.Buffer
 
-	cmd := execSSH(ctx, resolvedPath, args)
+	cmd := execValidatedBinary(ctx, resolvedPath, args)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	// stdin is forwarded by ssh to the remote command.
@@ -294,14 +294,4 @@ func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io
 	}
 
 	return stdout.String(), nil
-}
-
-// execSSH builds the ssh process for the validated binary path. The binary
-// path arrives as a parameter so the exec call never sees a call-derived
-// variable (gosec G204).
-func execSSH(ctx context.Context, binary string, args []string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, binary)
-	cmd.Args = append([]string{binary}, args...)
-
-	return cmd
 }

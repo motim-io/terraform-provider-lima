@@ -152,20 +152,6 @@ func validateLimactlVersion(installed abi.GoVersion, minVersion, maxVersion inte
 	return "", nil
 }
 
-// execLimactl builds the limactl process for the validated binary path.
-//
-// The binary path is fully resolved and validated by verifyBinarySafe before
-// this is called; args is the complete argument vector, built from internal
-// values by the caller (never from raw user input). io/exec's default
-// argument handling is reproduced explicitly on cmd.Args (the same argv
-// exec.Command would produce).
-func execLimactl(ctx context.Context, binary string, args []string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, binary)
-	cmd.Args = append([]string{binary}, args...)
-
-	return cmd
-}
-
 // run executes limactl with the given arguments and optional stdin by
 // delegating to the Controller's Transport.
 func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (string, error) {
