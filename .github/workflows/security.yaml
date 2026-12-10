@@ -37,6 +37,7 @@ jobs:
   govulncheck:
     name: govulncheck
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -58,6 +59,7 @@ jobs:
   codeql:
     name: CodeQL
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: read
       security-events: write # uploading the SARIF results
@@ -72,7 +74,7 @@ jobs:
           cache: true
 
       - name: Initialise CodeQL
-        uses: github/codeql-action/init@bce182f857edf1feab116e9795a3393d21977282 # v4
+        uses: github/codeql-action/init@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # v4
         with:
           languages: go
           # security-extended adds the lower-precision security queries. Worth
@@ -82,18 +84,20 @@ jobs:
           queries: security-extended
 
       - name: Analyse
-        uses: github/codeql-action/analyze@bce182f857edf1feab116e9795a3393d21977282 # v4
+        uses: github/codeql-action/analyze@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # v4
         with:
           category: "/language:go"
 
   dependency-review:
     name: dependency review
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     # Pull requests only: the action diffs the dependency manifest between base
     # and head, so there is nothing for it to compare on a push or a schedule.
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
+      pull-requests: write # posting the comment-summary-in-pr summary
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
