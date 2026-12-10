@@ -28,6 +28,11 @@ var (
 	// ErrDiskShrink is returned when trying to shrink a disk. The controller
 	// wraps the limactl shrink refusal with it.
 	ErrDiskShrink = errors.New("lima disk shrinking is not supported")
+	// ErrDiskInUse is returned when Lima refuses because a disk is held:
+	// resizing a disk used by a running instance, or starting an instance
+	// whose additional disk is locked by another instance. The controller
+	// wraps the limactl refusal with it.
+	ErrDiskInUse = errors.New("lima disk is in use")
 
 	// ErrNetworkNotFound is returned when a Lima network is not found.
 	ErrNetworkNotFound = errors.New("lima network not found")

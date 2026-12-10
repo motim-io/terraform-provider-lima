@@ -87,6 +87,43 @@ func TestCreateInstance_Error(t *testing.T) {
 	}
 }
 
+// TestCreateInstance_InUseSentinel verifies CreateInstance wraps a
+// disk-in-use refusal with ErrDiskInUse so consumers match it via errors.Is,
+// and keeps the underlying CommandError matchable through the dual-%w wrap.
+func TestCreateInstance_InUseSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+		"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"in use by instance `other`\"' >&2\nexit 1\n")
+
+	client := newTestController(t, fake)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
+		YAML: []byte("cpus: 2\nimages:\n" +
+			"  - location: https://example.com/image.qcow2\n" +
+			"    arch: x86_64\n" +
+			"    digest: sha256:abc123\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.CreateInstance(t.Context(), "test-instance", resolved)
+	if err == nil {
+		t.Fatal("CreateInstance() expected error, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrDiskInUse) {
+		t.Errorf("CreateInstance() error = %v, want ErrDiskInUse", err)
+	}
+
+	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+		t.Errorf("CreateInstance() error = %v, want the underlying CommandError still matchable", err)
+	}
+}
+
 // TestCreateInstance_SocketPathTooLong verifies CreateInstance fails fast with
 // an actionable ErrSocketPathTooLong when the instance name and LIMA_HOME
 // would push the SSH socket path past UNIX_PATH_MAX. The check runs before any
@@ -346,6 +383,34 @@ func TestStartInstance(t *testing.T) {
 				t.Errorf("recorded argv = %q, want containing %q", string(got), testCase.wantFlag)
 			}
 		})
+	}
+}
+
+// TestStartInstance_InUseSentinel verifies StartInstance wraps the driver's
+// disk-in-use refusal — an additional disk locked by another instance — with
+// ErrDiskInUse so consumers match it via errors.Is, and keeps the underlying
+// CommandError matchable through the dual-%w wrap.
+func TestStartInstance_InUseSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+		"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"in use by instance `other`\"' >&2\nexit 1\n")
+
+	client := newTestController(t, fake)
+
+	err := client.StartInstance(t.Context(), "test-instance", 0)
+	if err == nil {
+		t.Fatal("StartInstance() expected error, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrDiskInUse) {
+		t.Errorf("StartInstance() error = %v, want ErrDiskInUse", err)
+	}
+
+	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+		t.Errorf("StartInstance() error = %v, want the underlying CommandError still matchable", err)
 	}
 }
 

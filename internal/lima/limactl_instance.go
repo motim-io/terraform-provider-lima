@@ -33,7 +33,8 @@ func validateYAMLConfig(yamlData []byte) error {
 	return nil
 }
 
-// CreateInstance runs `Limactl create` for a new instance.
+// CreateInstance runs `Limactl create` for a new instance. A disk-in-use
+// refusal is wrapped with ErrDiskInUse.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	err := validateSocketPath(name, l.Home)
 	if err != nil {
@@ -54,6 +55,10 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 
 		_, err := l.RunWithStdin(ctx, cmdArgs, bytes.NewReader(resolved.YAML))
 		if err != nil {
+			if isDiskInUse(err) {
+				return fmt.Errorf("%w: %w", ErrDiskInUse, err)
+			}
+
 			return err
 		}
 
@@ -106,7 +111,9 @@ func isInstanceProtected(err error) bool {
 // StartInstance runs `Limactl start` with the given start timeout passed via
 // --timeout: Lima waits for the instance to reach Running and exits
 // gracefully when the timeout expires (its default is 10 minutes). A
-// non-positive timeout omits the flag and keeps Lima's own default.
+// non-positive timeout omits the flag and keeps Lima's own default. A
+// disk-in-use refusal — an additional disk locked by another instance — is
+// wrapped with ErrDiskInUse.
 func (l Controller) StartInstance(ctx context.Context, name string, timeout time.Duration) error {
 	cmdArgs := []string{"start", name}
 
@@ -115,6 +122,9 @@ func (l Controller) StartInstance(ctx context.Context, name string, timeout time
 	}
 
 	_, err := l.Run(ctx, cmdArgs...)
+	if err != nil && isDiskInUse(err) {
+		return fmt.Errorf("%w: %w", ErrDiskInUse, err)
+	}
 
 	return err
 }

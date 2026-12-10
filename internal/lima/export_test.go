@@ -141,6 +141,10 @@ func IsDiskShrinkFunc(err error) bool {
 	return isDiskShrink(err)
 }
 
+func IsDiskInUseFunc(err error) bool {
+	return isDiskInUse(err)
+}
+
 func IsInstanceProtectedFunc(err error) bool {
 	return isInstanceProtected(err)
 }
