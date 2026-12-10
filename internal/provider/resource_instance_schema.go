@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	booldefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	boolplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	planmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -195,13 +196,15 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 			Description:   "Disable Lima extra features (containerd, DNS, etc.).",
 		},
 		attrProtected: schema.BoolAttribute{
-			Optional:    true,
-			Computed:    true,
-			Description: "Enable Lima deletion protection.",
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			Description:   "Enable Lima deletion protection.",
 		},
 		attrRunning: schema.BoolAttribute{
-			Optional: true,
-			Computed: true,
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			Description: "Desired power state. `true` starts the VM so `on_create` runs on a booted guest; " +
 				"`false` stops it. A failed graceful stop is retried once with `limactl stop --force`.",
 		},
