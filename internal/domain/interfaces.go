@@ -87,6 +87,13 @@ type InstanceExecutor interface {
 	ExecInInstance(ctx context.Context, name string, command string) error
 }
 
+// InstanceValidator covers Lima config validation. ValidateInstance runs
+// Lima's authoritative template validation on the config resolved from cfg,
+// so an invalid vm_type/arch/provisioning config fails before any apply.
+type InstanceValidator interface {
+	ValidateInstance(ctx context.Context, name string, cfg *InstanceConfig) error
+}
+
 // InstanceService covers all Lima instance operations.
 type InstanceService interface {
 	InstanceCreator
@@ -98,6 +105,7 @@ type InstanceService interface {
 	InstanceReader
 	InstanceVerifier
 	InstanceExecutor
+	InstanceValidator
 }
 
 // SnapshotService covers Lima instance snapshot operations. Snapshot restore

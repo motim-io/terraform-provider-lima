@@ -323,7 +323,7 @@ func TestInstanceCreateCloneFrom(t *testing.T) {
 
 	attrs := instanceAttrs(map[string]any{
 		attrTemplate: nil,
-		"clone_from": "source-instance",
+		"clone_from": cloneSourceName,
 		attrCPUs:     8,
 	})
 
@@ -350,7 +350,7 @@ func TestInstanceCreateCloneFromConflict(t *testing.T) {
 
 	// clone_from + template should conflict.
 	attrs := instanceAttrs(map[string]any{
-		"clone_from": "source-instance",
+		"clone_from": cloneSourceName,
 	})
 
 	resp := createResponse(t, res)

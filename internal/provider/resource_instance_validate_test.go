@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -383,5 +384,254 @@ func TestInstanceIntRangeDescriptions(t *testing.T) {
 				t.Error("description is empty")
 			}
 		}
+	}
+}
+
+// ── Plan-time config validation (F17) ───────────────────────────────────────
+
+// planValidateClient builds the host-capable client for the ModifyPlan
+// config-validation tests: the template catalogue host info plus the given
+// instance service, so ModifyPlan resolves the host and validates the config.
+func planValidateClient(svc *fakeInstanceService) *limaProvider.Client {
+	return newInstanceClientWithHost(svc, newFakeHostService(templateCatalogHostInfo()))
+}
+
+// TestInstancePlanValidateInvalidConfig pins the F17 plan-time validation: a
+// config Lima's `limactl validate` rejects surfaces as an "Invalid Instance
+// Configuration" error at plan time, naming the underlying error.
+func TestInstancePlanValidateInvalidConfig(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.validateErr = errFakeOp
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(nil), nil)
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityError, "Invalid Instance Configuration")
+	assertDiagDetail(t, resp.Diagnostics, errFakeOp.Error())
+}
+
+// TestInstancePlanValidateRecordsConfig verifies a valid planned config is
+// validated at plan time: no error diagnostics, and the resolved config
+// reaches the service.
+func TestInstancePlanValidateRecordsConfig(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(nil), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() with a valid config expected no errors, got %v", resp.Diagnostics)
+	}
+
+	if !slices.Contains(svc.calls, "ValidateInstance") {
+		t.Errorf("ModifyPlan() calls = %v, want ValidateInstance recorded", svc.calls)
+	}
+
+	if svc.validateCfg == nil {
+		t.Error("ModifyPlan() expected the validated config to be recorded, got nil")
+	}
+}
+
+// TestInstancePlanValidateSkipsNoSource verifies a plan with no instance source
+// (null template) skips config validation: the missing-source error is an
+// apply-time concern, and re-surfacing it at plan time would reject
+// null-template plans.
+func TestInstancePlanValidateSkipsNoSource(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: nil}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a null template expected no diagnostics, got %v", resp.Diagnostics)
+	}
+
+	if slices.Contains(svc.calls, "ValidateInstance") {
+		t.Errorf("ModifyPlan() with a null template must not validate, calls = %v", svc.calls)
+	}
+}
+
+// TestInstancePlanValidateCloneSkips verifies a clone plan skips `limactl
+// validate`: a clone's config resolves from the source instance at apply time,
+// so the create-path resolution carries nothing authoritative to validate.
+func TestInstancePlanValidateCloneSkips(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate:  nil,
+		attrCloneFrom: cloneSourceName,
+	}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with a clone source expected no diagnostics, got %v", resp.Diagnostics)
+	}
+
+	if slices.Contains(svc.calls, "ValidateInstance") {
+		t.Errorf("ModifyPlan() with a clone source must not validate, calls = %v", svc.calls)
+	}
+}
+
+// TestInstancePlanValidateCapabilityWarnings pins the F17 KnownValue warnings:
+// a vm_type the host does not support, an architecture differing from the
+// host's, and a provisioning mode outside Lima's vocabulary each surface a
+// best-effort warning without failing the plan.
+func TestInstancePlanValidateCapabilityWarnings(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrVMType:    "wsl2",
+		imageAttrArch: archX86_64,
+		attrProvision: []any{map[string]any{"mode": "bogus"}},
+	}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() capability mismatches must warn, not error, got %v", resp.Diagnostics)
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Unsupported VM Type")
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Architecture Mismatch")
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Unknown Provision Mode")
+}
+
+// TestInstancePlanValidateImageArchWarning verifies an image whose architecture
+// differs from the host's surfaces an Architecture Mismatch warning naming the
+// offending image entry.
+func TestInstancePlanValidateImageArchWarning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate: nil,
+		attrImages: []any{map[string]any{
+			imageAttrLocation: imageURL,
+			imageAttrArch:     archX86_64,
+		}},
+	}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() image arch mismatch must warn, not error, got %v", resp.Diagnostics)
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Architecture Mismatch")
+	assertDiagDetail(t, resp.Diagnostics, "images[0].arch")
+}
+
+// TestInstancePlanValidateCapabilityMatch verifies matching vm_type, arch, and
+// provisioning mode (including the image architecture) produce no capability
+// warnings — no false positives on a well-formed plan.
+func TestInstancePlanValidateCapabilityMatch(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate:  nil,
+		attrVMType:    attrQemu,
+		imageAttrArch: hostArch,
+		attrProvision: []any{map[string]any{"mode": "boot"}},
+		attrImages: []any{map[string]any{
+			imageAttrLocation: imageURL,
+			imageAttrArch:     hostArch,
+		}},
+	}), nil)
+
+	if hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with matching capabilities expected no warnings, got %v", resp.Diagnostics)
+	}
+}
+
+// TestInstancePlanValidateModelConflict verifies a plan whose sources conflict
+// (clone_from plus template) surfaces an "Invalid Instance Configuration"
+// error at plan time instead of proceeding to validate.
+func TestInstancePlanValidateModelConflict(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrCloneFrom: cloneSourceName}), nil)
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityError, "Invalid Instance Configuration")
+
+	if slices.Contains(svc.calls, "ValidateInstance") {
+		t.Errorf("ModifyPlan() with a conflicting model must not validate, calls = %v", svc.calls)
+	}
+}
+
+// TestInstancePlanValidateUnknownNameSkips verifies a plan with an unknown name
+// (derived from another resource) skips `limactl validate`: there is no
+// instance name to anchor the validation, and the skip is silent.
+func TestInstancePlanValidateUnknownNameSkips(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(svc))
+
+	plan := planWithUnknownAttr(t, res, instanceAttrs(nil), attrName)
+	resp := modifyPlanWith(t, res, plan, nullState(t, res))
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() with an unknown name expected no errors, got %v", resp.Diagnostics)
+	}
+
+	if slices.Contains(svc.calls, "ValidateInstance") {
+		t.Errorf("ModifyPlan() with an unknown name must not validate, calls = %v", svc.calls)
+	}
+}
+
+// TestInstancePlanValidateEmptyHostArchSkips verifies the architecture
+// cross-check is skipped when the host does not report an architecture, so a
+// configured arch produces no false mismatch warning.
+func TestInstancePlanValidateEmptyHostArchSkips(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	info := templateCatalogHostInfo()
+	info.HostArch = ""
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClientWithHost(svc, newFakeHostService(info)))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate:  "template:docker",
+		imageAttrArch: archX86_64,
+	}), nil)
+
+	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
+		t.Errorf("ModifyPlan() with an unreported host arch expected no diagnostics, got %v", resp.Diagnostics)
 	}
 }

@@ -113,9 +113,14 @@ type fakeInstanceService struct {
 	listErr             error
 	listAllErr          error
 	execErr             error
-	calls               []string
-	createCfg           *domain.InstanceConfig
-	editCfg             *domain.InstanceConfig
+	// validateErr simulates a plan-time validation failure (F17):
+	// ValidateInstance returns this error. validateCfg records the config
+	// passed to the most recent ValidateInstance call.
+	validateErr error
+	validateCfg *domain.InstanceConfig
+	calls       []string
+	createCfg   *domain.InstanceConfig
+	editCfg     *domain.InstanceConfig
 	// createStatus overrides the status of instances registered by
 	// CreateInstance (empty keeps the default Running status).
 	createStatus string
@@ -152,6 +157,8 @@ func newFakeInstanceService() *fakeInstanceService {
 		listErr:             nil,
 		listAllErr:          nil,
 		execErr:             nil,
+		validateErr:         nil,
+		validateCfg:         nil,
 		calls:               nil,
 		createCfg:           nil,
 		editCfg:             nil,
@@ -382,6 +389,20 @@ func (f *fakeInstanceService) ExecInInstance(_ context.Context, _ string, _ stri
 	f.record("ExecInInstance")
 
 	return f.execErr
+}
+
+func (f *fakeInstanceService) ValidateInstance(
+	_ context.Context, _ string, cfg *domain.InstanceConfig,
+) error {
+	f.record("ValidateInstance")
+
+	if f.validateErr != nil {
+		return f.validateErr
+	}
+
+	f.validateCfg = cfg
+
+	return nil
 }
 
 // resolvedConfig builds the ResolvedConfig the fake reports for mutator

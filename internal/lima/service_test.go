@@ -3345,6 +3345,86 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 	}
 }
 
+// ── ValidateInstance ───────────────────────────────────────────────────────────
+
+// TestServiceValidateInstance verifies ValidateInstance resolves the config and
+// runs `limactl validate` through the Controller; a valid config passes.
+func TestServiceValidateInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"validate": "config valid",
+	})
+
+	ctrl := &lima.Controller{
+		Path:          fakeLimactl,
+		Home:          testLimaHome,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     0})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
+
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
+
+	err := svc.ValidateInstance(t.Context(), testVMName, cfg)
+	if err != nil {
+		t.Fatalf("ValidateInstance() error = %v", err)
+	}
+}
+
+// TestServiceValidateInstance_ResolveFail verifies a config that fails to
+// resolve surfaces the resolve error before validate ever runs.
+func TestServiceValidateInstance_ResolveFail(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},
+		Indent: 0})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     0})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
+
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
+
+	err := svc.ValidateInstance(t.Context(), testVMName, cfg)
+	if err == nil {
+		t.Fatal("ValidateInstance() expected error from ConfigRouter.Resolve failure")
+	}
+
+	if !strings.Contains(err.Error(), "resolve instance config") {
+		t.Errorf("ValidateInstance() error = %v, want error containing 'resolve instance config'", err)
+	}
+}
+
 // ── applyCreateControls ──────────────────────────────────────────────────────
 
 // TestApplyCreateControls_NilConfig verifies applyCreateControls is a no-op

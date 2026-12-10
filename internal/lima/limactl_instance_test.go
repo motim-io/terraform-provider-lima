@@ -132,6 +132,117 @@ func TestCloneInstance_SocketPathTooLong(t *testing.T) {
 	}
 }
 
+// ── ValidateInstance ───────────────────────────────────────────────────────────
+
+// testValidateScript backs the ValidateInstance tests: `limactl validate`
+// receives the temp config path as $3 (after the --tty=false flag) and fails
+// when the config carries an unsupported vmType, mirroring Lima's authoritative
+// validator rejecting a bad vm_type.
+const testValidateScript = `
+if [ "$1" = "validate" ]; then
+	if grep -q "badvmtype" "$3"; then
+		echo "validation failed: unsupported vmType badvmtype" >&2
+		exit 1
+	fi
+	echo "config valid"
+	exit 0
+fi
+exit 0
+`
+
+// TestValidateInstance verifies ValidateInstance writes the resolved YAML to a
+// private temp file and runs `limactl validate` on it; a valid config exits 0.
+func TestValidateInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testValidateScript)
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte("cpus: 2\nmemory: 4GiB\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err != nil {
+		t.Fatalf("ValidateInstance() error = %v", err)
+	}
+}
+
+// TestValidateInstance_Invalid verifies a config Lima rejects surfaces as a
+// wrapped error naming the validate operation.
+func TestValidateInstance_Invalid(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testValidateScript)
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte("vmType: badvmtype\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err == nil {
+		t.Fatal("ValidateInstance() expected error for invalid config, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "validate instance") {
+		t.Errorf("ValidateInstance() error = %v, want it to name the validate operation", err)
+	}
+}
+
+// TestValidateInstance_NoConfig verifies a nil resolved config is a no-op:
+// there is nothing to validate.
+func TestValidateInstance_NoConfig(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{})
+
+	client := newTestController(t, fakeLimactl)
+
+	err := client.ValidateInstance(t.Context(), testVMName, nil)
+	if err != nil {
+		t.Fatalf("ValidateInstance() with nil config error = %v", err)
+	}
+}
+
+// TestValidateInstance_EmptyYAML verifies a non-nil resolved config with empty
+// YAML is a no-op.
+func TestValidateInstance_EmptyYAML(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{})
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte(""),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err != nil {
+		t.Fatalf("ValidateInstance() with empty YAML error = %v", err)
+	}
+}
+
 // ── IsInstanceProtected ─────────────────────────────────────────────────────
 
 func TestIsInstanceProtected(t *testing.T) {

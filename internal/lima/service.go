@@ -26,6 +26,7 @@ type (
 		EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error
 		DeleteInstance(ctx context.Context, name string) error
 		RenameInstance(ctx context.Context, oldName, newName string) error
+		ValidateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error
 	}
 	// CLIInstanceControl is the autostart/protection slice of the concrete Controller.
 	CLIInstanceControl interface {
@@ -355,6 +356,21 @@ func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *Ins
 	}
 
 	return resolved, nil
+}
+
+// ValidateInstance validates the config resolved from cfg with Lima's
+// authoritative template validation (plan time). Validation does not mutate
+// state, so it takes no lock.
+func (s *Service) ValidateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	resolved, err := s.resolveConfig(ctx, cfg, "instance")
+	if err != nil {
+		return err
+	}
+
+	return s.wrap(s.Controller.ValidateInstance(ctx, name, resolved), "validate instance")
 }
 
 // DeleteInstance deletes a Lima instance and waits for it to disappear.

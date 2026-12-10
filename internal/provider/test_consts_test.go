@@ -47,6 +47,7 @@ const (
 	instanceImport          = "inst-imported"
 	instanceName            = "inst-1"
 	instanceOther           = "inst-a"
+	cloneSourceName         = "source-instance"
 	instanceHostname        = "testhost"
 	instanceMemoryFlag      = "4GiB"
 	instanceStatus          = "Running"
@@ -191,6 +192,7 @@ const (
 	// Shared model literal values (model_decode_test.go).
 	variantUbuntu = "ubuntu"
 	archAarch64   = "aarch64"
+	archX86_64    = "x86_64"
 
 	// Shared list-edit values (listedit_test.go).
 	listMountHome    = "/Users/tester/home"

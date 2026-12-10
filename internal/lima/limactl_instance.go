@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -59,6 +61,41 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 	}
 
 	return ErrCreateInstanceRequiresConfig
+}
+
+// ValidateInstance runs `Limactl validate` on the resolved config — Lima's
+// authoritative template validation (full limayaml load + validate + VM type
+// resolution). Lima reads a config from a file path and derives the instance
+// name from that file name, so the YAML is written to a private temp directory
+// first. The name is used only for error context: the provider does not
+// constrain name shape, so it is not safe to embed in a file path.
+func (l Controller) ValidateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
+	if resolved == nil || len(resolved.YAML) == 0 {
+		return nil
+	}
+
+	dir, err := os.MkdirTemp("", validateTempDirPattern)
+	if err != nil {
+		// coverage: MkdirTemp fails only when the system temp dir is unwritable.
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	configPath := filepath.Join(dir, validateTempFileName)
+
+	err = os.WriteFile(configPath, resolved.YAML, validateTempFilePerm)
+	if err != nil {
+		// coverage: WriteFile on a fresh file in a private dir never fails.
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	_, err = l.Run(ctx, defaultSubCommandValidate, defaultTtyFalseFlag, configPath)
+	if err != nil {
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	return nil
 }
 
 // isInstanceProtected reports whether err indicates a protected instance.
