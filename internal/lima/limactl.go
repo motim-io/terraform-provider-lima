@@ -597,7 +597,7 @@ func validateSocketPath(name, home string) error {
 		return nil
 	}
 
-	// The helper measured the expanded path; recover the total length it
+	// The helper measured the resolved path; recover the total length it
 	// measured: excess = total - UnixPathMax + 1.
 	total := helpers.UnixPathMax + excess - 1
 
