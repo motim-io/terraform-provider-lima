@@ -33,10 +33,6 @@ Unblocking paths are deliberately not proposed.
 - **Real remote E2E** — deferred until a real second host exists; today
   coverage is fake-ssh unit tests + local acceptance. High effort (needs
   infrastructure). Blocked: a real second host does not exist.
-- **Docker sshd transport-integration test** — designed, skipped: no Docker on
-  the dev host; the CI ubuntu runner has Docker. Defense-in-depth (the unit
-  fakes already cover the logic). Medium effort. Blocked: the test runs on a
-  CI runner with Docker, which requires the repository on GitHub.
 
 ## Now
 
@@ -79,6 +75,14 @@ Medium/low value with medium/high effort, or deferred by decision.
 - **Docs-accuracy tests** — beyond drift detection: every attribute
   documented, mutability table matches plan modifiers, documented defaults
   match constants. Medium-low value, medium effort.
+
+### Multi-host follow-ups
+
+- **Docker sshd transport-integration test** — designed, skipped: no Docker on
+  the dev host; the CI ubuntu runner has Docker. Defense-in-depth (the unit
+  fakes already cover the logic). Medium effort. Docker can be provided
+  locally on the dev host via Lima/Colima; the CI runner is only the
+  automated, repeatable execution path.
 
 ## Done
 
