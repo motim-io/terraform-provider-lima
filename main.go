@@ -116,9 +116,12 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 }
 
 // remoteHostServices builds the SSH transport and Lima service for a declared
-// remote host. Remote exec is owned by the transport; Path/Home stay empty and
-// normalizeDefaultServiceOptions fills harmless defaults. The environment rides
-// on the SSH transport, not on the service options.
+// remote host. Remote exec is owned by the transport; Path stays empty (the
+// transport runs limactl remotely) and Home carries the host's configured
+// LIMA_HOME, so the apply-time socket-path guard measures the same budget the
+// transport passes to the remote via LIMA_HOME. An empty value falls back to
+// the library default, as before. The environment rides on the SSH transport,
+// not on the service options.
 func remoteHostServices(
 	input limaProvider.FactoryInput, host limaProvider.HostConfig,
 ) (limaProvider.HostServices, error) {
@@ -139,7 +142,7 @@ func remoteHostServices(
 
 	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
 		Path:         "",
-		Home:         "",
+		Home:         host.LimaHome,
 		Timeout:      input.Timeout,
 		StartTimeout: input.StartTimeout,
 		Environment:  nil,
