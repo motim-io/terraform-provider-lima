@@ -198,7 +198,8 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 		attrPlain: schema.BoolAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
-			Description:   "Disable Lima extra features (containerd, DNS, etc.).",
+			Description: "Disable Lima extra features (containerd, DNS, etc.). " +
+				"Mounts and port forwards are ignored when plain mode is enabled.",
 		},
 		attrProtected: schema.BoolAttribute{
 			Optional:      true,
