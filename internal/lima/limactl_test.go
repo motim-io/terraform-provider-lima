@@ -2003,12 +2003,12 @@ func TestValidateSocketPath_EqualToLimit(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	// DefaultUnixPathMax = 104
-	// Path = home + "/" + name + "/" + DefaultSSHSockSuffix + random(16)
-	//       = len(home) + 1 + len(name) + 1 + 9 + 16 = len(home) + len(name) + 27
-	// To hit >= 104: len(home) + len(name) >= 77
-	// Use a home path that makes the total exactly >= 104
-
+	// DefaultUnixPathMax = 104. Lima measures
+	// len(filepath.Join(instDir, LongestSock)) where instDir =
+	// filepath.Join(home, name); for canonical paths that equals
+	// len(home) + len(name) + 27. The join below mirrors the measurement
+	// exactly — helpers.SocketPathExcess shares it.
+	//
 	// home = "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z" (52 chars)
 	// name needs to be >= 25 chars to reach 104 (52 + 25 + 27 = 104)
 	longHome := "/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z"
@@ -2016,7 +2016,8 @@ func TestValidateSocketPath_EqualToLimit(t *testing.T) {
 
 	err := lima.ValidateSocketPathFunc(longName, longHome)
 
-	total := len(longHome) + 1 + len(longName) + 1 + len(lima.DefaultSSHSockSuffix) + lima.DefaultSSHSockRandomLen
+	sock := lima.DefaultSSHSockSuffix + strings.Repeat("0", lima.DefaultSSHSockRandomLen)
+	total := len(filepath.Join(filepath.Join(longHome, longName), sock))
 
 	if total >= lima.DefaultUnixPathMax {
 		if err == nil {

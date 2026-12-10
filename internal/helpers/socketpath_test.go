@@ -98,11 +98,35 @@ func socketPathExcessTests() []struct {
 // inst) by mirroring Lima's own measurement: Lima checks
 // len(filepath.Join(instDir, LongestSock)) where instDir =
 // filepath.Join(limaDir, name) and LongestSock is "ssh.sock." + 16 random
-// characters, against UnixPathMax. filepath.Join cleans the path, so the
-// oracle builds the cleaned join rather than raw arithmetic (which
-// over-measures non-canonical homes: trailing slashes, repeated slashes,
-// "." segments).
+// characters, against UnixPathMax. The oracle mirrors the full resolution
+// chain — empty-home default, ~ expansion, filepath.Abs, EvalSymlinks when
+// the home exists, and filepath.Join cleaning — so it agrees with Lima's
+// measurement for canonical and non-canonical homes alike.
 func socketPathWantExcess(home, inst string) int {
+	if home == "" {
+		homeDir, err := os.UserHomeDir()
+		if err == nil {
+			home = filepath.Join(homeDir, ".lima")
+		}
+	}
+
+	if home == "~" || strings.HasPrefix(home, "~/") {
+		expanded, err := os.UserHomeDir()
+		if err == nil {
+			home = filepath.Join(expanded, strings.TrimPrefix(home, "~"))
+		}
+	}
+
+	abs, err := filepath.Abs(home)
+	if err == nil {
+		home = abs
+	}
+
+	resolved, err := filepath.EvalSymlinks(home)
+	if err == nil {
+		home = resolved
+	}
+
 	sock := helpers.SSHSockSuffix + strings.Repeat("0", helpers.SSHSockRandomLen)
 	total := len(filepath.Join(filepath.Join(home, inst), sock))
 
@@ -228,6 +252,78 @@ func TestSocketPathExcessBoundary(t *testing.T) {
 			t.Errorf("SocketPathExcess(%q, %d-char name) = %d, want %d",
 				home, testCase.nameLen, got, testCase.want)
 		}
+	}
+}
+
+// TestSocketPathExcessSymlinkedHome pins that a symlinked home is measured
+// through its resolved target, exactly as Lima's LimaDir does: Lima applies
+// filepath.EvalSymlinks to an existing LIMA_HOME, so a home like /tmp on
+// macOS (a symlink to /private/tmp) measures the resolved path. The test
+// builds its own symlink (link → real-home-dir) so it does not depend on
+// platform layout, and anchors the expectation on the resolved path: the
+// link is shorter than the resolved target, so an implementation that
+// measured the unresolved link reports a different excess.
+func TestSocketPathExcessSymlinkedHome(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	root := t.TempDir()
+	realDir := filepath.Join(root, "real-home-dir")
+	link := filepath.Join(root, "link")
+
+	err := os.MkdirAll(realDir, 0o750)
+	if err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", realDir, err)
+	}
+
+	err = os.Symlink(realDir, link)
+	if err != nil {
+		t.Fatalf("Symlink(%q, %q) error = %v", link, realDir, err)
+	}
+
+	resolved, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(%q) error = %v", link, err)
+	}
+
+	if resolved == link {
+		t.Skipf("symlink %q did not resolve on this platform", link)
+	}
+
+	// Name length chosen so the unresolved link path lands at or under the
+	// limit while the resolved target crosses it: only an implementation
+	// that resolves the symlink like Lima reports the positive excess. When
+	// the temp dir is already long enough that both paths exceed the limit,
+	// the two excesses still differ by the length gap between link and
+	// resolved.
+	nameLen := max(76-len(link), 0)
+
+	name := strings.Repeat("n", nameLen)
+	sock := helpers.SSHSockSuffix + strings.Repeat("0", helpers.SSHSockRandomLen)
+
+	unresolvedTotal := len(filepath.Join(filepath.Join(link, name), sock))
+	resolvedTotal := len(filepath.Join(filepath.Join(resolved, name), sock))
+
+	want := 0
+	if resolvedTotal >= helpers.UnixPathMax {
+		want = resolvedTotal - helpers.UnixPathMax + 1
+	}
+
+	unresolvedExcess := 0
+	if unresolvedTotal >= helpers.UnixPathMax {
+		unresolvedExcess = unresolvedTotal - helpers.UnixPathMax + 1
+	}
+
+	got := helpers.SocketPathExcess(link, name)
+
+	if got != want {
+		t.Errorf("SocketPathExcess(%q, %q) = %d, want %d (measured on resolved %q)",
+			link, name, got, want, resolved)
+	}
+
+	if got == unresolvedExcess {
+		t.Errorf("SocketPathExcess(%q, %q) measured the unresolved link path (excess %d), want the resolved target",
+			link, name, got)
 	}
 }
 
