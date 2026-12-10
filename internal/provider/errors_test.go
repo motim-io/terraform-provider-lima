@@ -43,6 +43,13 @@ func TestServiceErrorRemoteLimactlNotFound(t *testing.T) {
 	if !strings.Contains(detail, "limactl_path") {
 		t.Errorf("detail = %q, want the limactl_path remedy", detail)
 	}
+
+	// The version hint must render the domain floor, not a hardcoded copy:
+	// raising domain.MinLimactlVersion updates this message automatically.
+	if !strings.Contains(detail, domain.MinLimactlVersion) {
+		t.Errorf("detail = %q, want the domain version floor %q",
+			detail, domain.MinLimactlVersion)
+	}
 }
 
 func TestServiceErrorGenericPassthrough(t *testing.T) {

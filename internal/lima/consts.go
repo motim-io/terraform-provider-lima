@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // Lima version constraints.
@@ -14,8 +16,9 @@ const (
 	// DefaultSSHBinary is the default ssh binary name.
 	defaultSSHBinary = "ssh"
 
-	// MinLimactlVersion is the minimum supported Lima version.
-	minLimactlVersion = "2.3.0"
+	// minLimactlVersion is the minimum supported Lima version, owned by
+	// domain.MinLimactlVersion so user-facing messages render the same floor.
+	minLimactlVersion = domain.MinLimactlVersion
 
 	// MaxTestedLimactlVersion is the maximum tested Lima version.
 	maxTestedLimactlVersion = "2.3.1"

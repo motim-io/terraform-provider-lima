@@ -71,8 +71,8 @@ func serviceError(err error, summary string) (string, string) {
 			"could not run limactl over SSH on the host"
 	case errors.Is(err, domain.ErrRemoteLimactlNotFound):
 		return "Remote limactl Not Found", err.Error() +
-			". Install limactl on the remote host (>= 2.2.1) or set " +
-			"limactl_path for the host"
+			". Install limactl on the remote host (>= " + domain.MinLimactlVersion +
+			") or set limactl_path for the host"
 	default:
 		return summary, err.Error()
 	}
