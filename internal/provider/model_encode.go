@@ -2,6 +2,7 @@ package provider
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -16,70 +17,100 @@ import (
 // null). Every builder reports success without surfacing diagnostics:
 // reconciliation callers skip silently on failure.
 
-// The attr type maps below mirror the resource schema exactly. If the schema
-// ever drifts, types.ObjectValue fails and reconciliation skips silently.
+// The attr type maps below are derived from the nested schema functions in
+// resource_instance_schema.go: the resource schema is the single source of
+// truth, so the encode-side types cannot drift from it. Derivation reports
+// failure (nil map) only when a schema attribute kind outside the supported
+// set appears; the builders then fail safely and reconciliation skips.
+
+// attrTypesFromSchemaAttributes derives the attr.Type map of a nested schema
+// object. ok is false when any attribute kind is unsupported.
+func attrTypesFromSchemaAttributes(attrs map[string]schema.Attribute) (map[string]attr.Type, bool) {
+	out := make(map[string]attr.Type, len(attrs))
+
+	for name, attribute := range attrs {
+		if !addAttrTypeOfSchemaAttribute(out, name, attribute) {
+			return nil, false
+		}
+	}
+
+	return out, true
+}
+
+// addAttrTypeOfSchemaAttribute writes the attr.Type of one schema attribute
+// into out. It covers the attribute kinds the instance schema uses;
+// unsupported kinds report false so callers fail safely instead of building
+// a wrong object.
+func addAttrTypeOfSchemaAttribute(out map[string]attr.Type, name string, attribute schema.Attribute) bool {
+	switch typed := attribute.(type) {
+	case schema.StringAttribute:
+		out[name] = types.StringType
+	case schema.BoolAttribute:
+		out[name] = types.BoolType
+	case schema.Int64Attribute:
+		out[name] = types.Int64Type
+	case schema.ListAttribute:
+		out[name] = types.ListType{ElemType: typed.ElementType}
+	case schema.MapAttribute:
+		out[name] = types.MapType{ElemType: typed.ElementType}
+	case schema.SingleNestedAttribute:
+		return addNestedObjectType(out, name, typed.Attributes)
+	case schema.ListNestedAttribute:
+		return addNestedObjectType(out, name, typed.NestedObject.Attributes)
+	default:
+		return false
+	}
+
+	return true
+}
+
+// addNestedObjectType writes the object type of a nested schema object into
+// out.
+func addNestedObjectType(out map[string]attr.Type, name string, nestedAttrs map[string]schema.Attribute) bool {
+	nested, ok := attrTypesFromSchemaAttributes(nestedAttrs)
+	if !ok {
+		return false
+	}
+
+	out[name] = types.ObjectType{AttrTypes: nested}
+
+	return true
+}
 
 func mountAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		attrLocation:   types.StringType,
-		attrMountPoint: types.StringType,
-		attrWritable:   types.BoolType,
-		attrSSHFS:      types.ObjectType{AttrTypes: sshfsAttrTypes()},
-		attrNineP:      types.ObjectType{AttrTypes: ninePAttrTypes()},
-		attrVirtiofs:   types.ObjectType{AttrTypes: virtiofsAttrTypes()},
-	}
+	attrTypes, _ := attrTypesFromSchemaAttributes(mountAttributes())
+
+	return attrTypes
 }
 
 func sshfsAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		attrCache:          types.BoolType,
-		attrFollowSymlinks: types.BoolType,
-		attrSFTPDriver:     types.StringType,
-	}
+	attrTypes, _ := attrTypesFromSchemaAttributes(sshfsAttributes())
+
+	return attrTypes
 }
 
 func ninePAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		attrSecurityModel:   types.StringType,
-		attrProtocolVersion: types.StringType,
-		attrMsize:           types.StringType,
-		attrCache:           types.StringType,
-	}
+	attrTypes, _ := attrTypesFromSchemaAttributes(ninePAttributes())
+
+	return attrTypes
 }
 
 func virtiofsAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		attrQueueSize: types.Int64Type,
-	}
+	attrTypes, _ := attrTypesFromSchemaAttributes(virtiofsAttributes())
+
+	return attrTypes
 }
 
 func portForwardAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		attrGuestPort:       types.Int64Type,
-		attrHostPort:        types.Int64Type,
-		attrProto:           types.StringType,
-		attrGuestIP:         types.StringType,
-		attrHostIP:          types.StringType,
-		attrGuestIPMustZero: types.BoolType,
-		attrGuestPortRange:  types.ListType{ElemType: types.Int64Type},
-		attrHostPortRange:   types.ListType{ElemType: types.Int64Type},
-		attrGuestSocket:     types.StringType,
-		attrHostSocket:      types.StringType,
-		attrReverse:         types.BoolType,
-		attrIgnore:          types.BoolType,
-		attrStatic:          types.BoolType,
-	}
+	attrTypes, _ := attrTypesFromSchemaAttributes(portForwardAttributes())
+
+	return attrTypes
 }
 
 func additionalDiskAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		attrName:       types.StringType,
-		attrFormat:     types.BoolType,
-		attrFSType:     types.StringType,
-		attrFSArgs:     types.ListType{ElemType: types.StringType},
-		attrMount:      types.BoolType,
-		attrMountPoint: types.StringType,
-	}
+	attrTypes, _ := attrTypesFromSchemaAttributes(additionalDiskAttributes())
+
+	return attrTypes
 }
 
 // objectValue builds a framework object from exhaustive attribute values.

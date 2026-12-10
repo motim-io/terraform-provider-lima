@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -164,6 +166,36 @@ func ReconcileInstanceLists(ctx context.Context, model *InstanceModel, inst doma
 
 func ReconcilableStatus(status string) bool {
 	return reconcilableStatus(status)
+}
+
+// ── Encode-side attr types (model_encode.go) exported for testing ──────────
+
+func AttrTypesFromSchemaAttributes(attrs map[string]schema.Attribute) (map[string]attr.Type, bool) {
+	return attrTypesFromSchemaAttributes(attrs)
+}
+
+func MountAttrTypes() map[string]attr.Type {
+	return mountAttrTypes()
+}
+
+func SSHFSAttrTypes() map[string]attr.Type {
+	return sshfsAttrTypes()
+}
+
+func NinePAttrTypes() map[string]attr.Type {
+	return ninePAttrTypes()
+}
+
+func VirtiofsAttrTypes() map[string]attr.Type {
+	return virtiofsAttrTypes()
+}
+
+func PortForwardAttrTypes() map[string]attr.Type {
+	return portForwardAttrTypes()
+}
+
+func AdditionalDiskAttrTypes() map[string]attr.Type {
+	return additionalDiskAttrTypes()
 }
 
 // ── Sentinels exported for testing ──────────────────────────────────────────
