@@ -266,8 +266,8 @@ func assertInstanceEntry(t *testing.T, entry instanceEntry) {
 		t.Errorf("instances[0].cpus = %d, want 4", entry.CPUs)
 	}
 
-	if entry.SSHLocalPort != 22 {
-		t.Errorf("instances[0].ssh_local_port = %d, want 22", entry.SSHLocalPort)
+	if entry.SSHLocalPort.ValueInt64() != 22 {
+		t.Errorf("instances[0].ssh_local_port = %v, want 22", entry.SSHLocalPort)
 	}
 
 	if !entry.Protected {
@@ -299,7 +299,10 @@ func TestInstancesDataSourceReadEmpty(t *testing.T) {
 	}
 }
 
-func TestInstancesDataSourceReadNilPort(t *testing.T) {
+// TestInstancesDataSourceSSHLocalPortNull verifies the A6-A8 remediation on
+// the lima_instances data source: an instance without ssh_local_port reports
+// null (not 0), matching the resource's null-preserving behavior.
+func TestInstancesDataSourceSSHLocalPortNull(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
@@ -316,8 +319,8 @@ func TestInstancesDataSourceReadNilPort(t *testing.T) {
 
 	model := readInstances(t, dataSource, nil)
 
-	if model.Instances[0].SSHLocalPort != 0 {
-		t.Errorf("ssh_local_port = %d, want 0 for nil port", model.Instances[0].SSHLocalPort)
+	if !model.Instances[0].SSHLocalPort.IsNull() {
+		t.Errorf("ssh_local_port = %v, want null for nil port", model.Instances[0].SSHLocalPort)
 	}
 }
 
@@ -607,23 +610,23 @@ type hostOutputModelForTest struct {
 }
 
 type instanceEntry struct {
-	Name          string   `tfsdk:"name"`
-	Status        string   `tfsdk:"status"`
-	Hostname      string   `tfsdk:"hostname"`
-	Dir           string   `tfsdk:"dir"`
-	Arch          string   `tfsdk:"arch"`
-	VMType        string   `tfsdk:"vm_type"`
-	CPUs          int      `tfsdk:"cpus"`
-	Memory        int64    `tfsdk:"memory"`
-	Disk          int64    `tfsdk:"disk"`
-	SSHAddress    string   `tfsdk:"ssh_address"`
-	SSHConfigFile string   `tfsdk:"ssh_config_file"`
-	SSHLocalPort  int      `tfsdk:"ssh_local_port"`
-	SSHUser       string   `tfsdk:"ssh_user"`
-	LimaVersion   string   `tfsdk:"lima_version"`
-	Protected     bool     `tfsdk:"protected"`
-	Message       string   `tfsdk:"message"`
-	Errors        []string `tfsdk:"errors"`
+	Name          string      `tfsdk:"name"`
+	Status        string      `tfsdk:"status"`
+	Hostname      string      `tfsdk:"hostname"`
+	Dir           string      `tfsdk:"dir"`
+	Arch          string      `tfsdk:"arch"`
+	VMType        string      `tfsdk:"vm_type"`
+	CPUs          int         `tfsdk:"cpus"`
+	Memory        int64       `tfsdk:"memory"`
+	Disk          int64       `tfsdk:"disk"`
+	SSHAddress    string      `tfsdk:"ssh_address"`
+	SSHConfigFile string      `tfsdk:"ssh_config_file"`
+	SSHLocalPort  types.Int64 `tfsdk:"ssh_local_port"`
+	SSHUser       string      `tfsdk:"ssh_user"`
+	LimaVersion   string      `tfsdk:"lima_version"`
+	Protected     bool        `tfsdk:"protected"`
+	Message       string      `tfsdk:"message"`
+	Errors        []string    `tfsdk:"errors"`
 }
 
 type instancesOutputModelForTest struct {

@@ -12,23 +12,23 @@ import (
 
 // instanceOutputModel holds one instance in the lima_instances data source.
 type instanceOutputModel struct {
-	Name          string   `tfsdk:"name"`
-	Status        string   `tfsdk:"status"`
-	Errors        []string `tfsdk:"errors"`
-	Hostname      string   `tfsdk:"hostname"`
-	Dir           string   `tfsdk:"dir"`
-	Arch          string   `tfsdk:"arch"`
-	VMType        string   `tfsdk:"vm_type"`
-	CPUs          int      `tfsdk:"cpus"`
-	Memory        int64    `tfsdk:"memory"`
-	Disk          int64    `tfsdk:"disk"`
-	SSHAddress    string   `tfsdk:"ssh_address"`
-	SSHConfigFile string   `tfsdk:"ssh_config_file"`
-	SSHLocalPort  int      `tfsdk:"ssh_local_port"`
-	SSHUser       string   `tfsdk:"ssh_user"`
-	LimaVersion   string   `tfsdk:"lima_version"`
-	Protected     bool     `tfsdk:"protected"`
-	Message       string   `tfsdk:"message"`
+	Name          string      `tfsdk:"name"`
+	Status        string      `tfsdk:"status"`
+	Errors        []string    `tfsdk:"errors"`
+	Hostname      string      `tfsdk:"hostname"`
+	Dir           string      `tfsdk:"dir"`
+	Arch          string      `tfsdk:"arch"`
+	VMType        string      `tfsdk:"vm_type"`
+	CPUs          int         `tfsdk:"cpus"`
+	Memory        int64       `tfsdk:"memory"`
+	Disk          int64       `tfsdk:"disk"`
+	SSHAddress    string      `tfsdk:"ssh_address"`
+	SSHConfigFile string      `tfsdk:"ssh_config_file"`
+	SSHLocalPort  types.Int64 `tfsdk:"ssh_local_port"`
+	SSHUser       string      `tfsdk:"ssh_user"`
+	LimaVersion   string      `tfsdk:"lima_version"`
+	Protected     bool        `tfsdk:"protected"`
+	Message       string      `tfsdk:"message"`
 }
 
 // instancesModel holds the state of the lima_instances data source.
@@ -171,7 +171,14 @@ func instanceOutputFromInstance(inst domain.Instance) instanceOutputModel {
 		sshUser = view.User.Name
 	}
 
-	entry := instanceOutputModel{
+	// Preserve null like the resource does: an instance without a local SSH
+	// port reports null, not 0.
+	sshLocalPort := types.Int64Null()
+	if inst.SSHLocalPort != nil {
+		sshLocalPort = types.Int64Value(int64(*inst.SSHLocalPort))
+	}
+
+	return instanceOutputModel{
 		Name:          inst.Name,
 		Status:        inst.Status,
 		Errors:        inst.Errors,
@@ -184,16 +191,10 @@ func instanceOutputFromInstance(inst domain.Instance) instanceOutputModel {
 		Disk:          inst.Disk,
 		SSHAddress:    inst.SSHAddress,
 		SSHConfigFile: inst.SSHConfigFile,
+		SSHLocalPort:  sshLocalPort,
 		Protected:     inst.Protected,
 		Message:       inst.Message,
-		SSHLocalPort:  0,
 		SSHUser:       sshUser,
 		LimaVersion:   inst.LimaVersion,
 	}
-
-	if inst.SSHLocalPort != nil {
-		entry.SSHLocalPort = *inst.SSHLocalPort
-	}
-
-	return entry
 }
