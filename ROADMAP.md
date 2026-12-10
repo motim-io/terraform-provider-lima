@@ -20,14 +20,9 @@ _Three Next items shipped 2026-12-10 — instance rename, richer import, and
 singular `lima_instance`/`lima_disk` data sources (see the 2026-12-10 audit
 remediation entry in Done)._
 
-- **Plan-time name shape validator** — regex + 63-char limit for instance
-  names; port ranges, `KnownValue` warnings (vm_type/arch/provisioning mode),
-  and authoritative `limactl validate` already ship. Medium-low value, low
-  effort.
-- **Cross-attribute validation suite** — duplicate mount locations, duplicate
-  port forwards, plain-mode warnings, socket-path budget vs `LIMA_HOME`. Some
-  mutual-exclusion checks (template vs images, clone sources) already exist.
-  Medium value, medium effort.
+_The last two Next items — the plan-time name shape validator and the
+cross-attribute validation suite — shipped 2026-12-10 (see the 2026-12-10
+plan-time validators entry in Done)._
 
 ## Later
 
@@ -89,6 +84,16 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Plan-time validators 2026-12-10** — the last two ROADMAP Next
+  validations shipped: a name-shape validator enforcing Lima's instance-name
+  rules at plan time — alphanumeric segments joined by single `.`, `_` or `-`
+  separators, no `.yml`/`.yaml` suffix, and the approved 76-char limit,
+  correcting the earlier 63-char figure to mirror Lima's
+  `identifiers.Validate` `maxLength = 76` — and a cross-attribute validation
+  suite: duplicate mount locations, duplicate port forwards, plain-mode
+  warnings, and the socket-path budget against `LIMA_HOME`, shared with the
+  apply-time guard via `helpers.SocketPathExcess` (plan:
+  `docs/superpowers/plans/2026-12-10-next-validators.md`).
 - **Provider-level `name_prefix`** — a validated `name_prefix` provider
   attribute (with a `TF_LIMA_NAME_PREFIX` env fallback) prepended to the
   `name` of every managed instance to form the real Lima instance name; disk,
