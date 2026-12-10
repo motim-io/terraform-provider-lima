@@ -244,6 +244,7 @@ const (
 	attrPortForwards    = "port_forwards"
 	attrAdditionalDisks = "additional_disks"
 	attrProvision       = "provision"
+	attrPlain           = "plain"
 
 	// Instance attributes made editable in place by the 2026-12-09 audit
 	// (A4-1): resource_instance_edit_test.go.

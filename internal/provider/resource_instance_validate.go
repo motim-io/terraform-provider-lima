@@ -35,6 +35,7 @@ func (r *instanceResource) ValidateConfig(
 	validateNameShape(&model, &resp.Diagnostics)
 	validateDuplicateMounts(&model, &resp.Diagnostics)
 	validateDuplicatePortForwards(&model, &resp.Diagnostics)
+	validatePlainMode(&model, &resp.Diagnostics)
 }
 
 // validateNetworksExclusivity enforces that each networks entry carries
@@ -240,5 +241,27 @@ func validateDuplicatePortForwards(model *InstanceModel, diags *diag.Diagnostics
 		}
 
 		seen[identity] = struct{}{}
+	}
+}
+
+// validatePlainMode warns when plain mode is enabled alongside mounts or port
+// forwards: Lima's plain mode ignores both, so the configured entries would be
+// silently dropped. The warning is best-effort and never fails the plan. A
+// false, null, or unknown plain value skips the check.
+func validatePlainMode(model *InstanceModel, diags *diag.Diagnostics) {
+	if model.Plain.IsNull() || model.Plain.IsUnknown() || !model.Plain.ValueBool() {
+		return
+	}
+
+	mounts := model.Mounts
+	if !mounts.IsNull() && !mounts.IsUnknown() && len(mounts.Elements()) > 0 {
+		diags.AddWarning("Plain Mode Ignores Mounts",
+			"plain mode is enabled; mounts will be ignored")
+	}
+
+	forwards := model.PortForwards
+	if !forwards.IsNull() && !forwards.IsUnknown() && len(forwards.Elements()) > 0 {
+		diags.AddWarning("Plain Mode Ignores Port Forwards",
+			"plain mode is enabled; port_forwards will be ignored")
 	}
 }

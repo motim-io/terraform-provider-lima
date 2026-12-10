@@ -599,6 +599,107 @@ func TestInstanceValidateConfigDuplicatePortForwards(t *testing.T) {
 	}, tftypes.NewAttributePath().WithAttributeName(attrPortForwards))
 }
 
+// plainModeCase describes one plain-mode warning scenario. wantWarns lists the
+// warning summaries expected; an empty list means no warning is expected.
+type plainModeCase struct {
+	name      string
+	attrs     map[string]any
+	wantWarns []string
+}
+
+// plainModeCases covers every plain-mode warning scenario.
+func plainModeCases() []plainModeCase {
+	mounts := []any{map[string]any{imageAttrLocation: listMountSrc}}
+	forwards := []any{map[string]any{attrGuestPort: 8080}}
+
+	return []plainModeCase{
+		{
+			name:      "plain with mounts warns",
+			attrs:     map[string]any{attrPlain: true, attrMounts: mounts},
+			wantWarns: []string{"Plain Mode Ignores Mounts"},
+		},
+		{
+			name:      "plain with port_forwards warns",
+			attrs:     map[string]any{attrPlain: true, attrPortForwards: forwards},
+			wantWarns: []string{"Plain Mode Ignores Port Forwards"},
+		},
+		{
+			name: "plain with both warns twice",
+			attrs: map[string]any{
+				attrPlain:        true,
+				attrMounts:       mounts,
+				attrPortForwards: forwards,
+			},
+			wantWarns: []string{"Plain Mode Ignores Mounts", "Plain Mode Ignores Port Forwards"},
+		},
+		{
+			name:      "plain with empty lists does not warn",
+			attrs:     map[string]any{attrPlain: true, attrMounts: []any{}, attrPortForwards: []any{}},
+			wantWarns: nil,
+		},
+		{
+			name:      "plain with absent lists does not warn",
+			attrs:     map[string]any{attrPlain: true},
+			wantWarns: nil,
+		},
+		{
+			name: "plain false does not warn",
+			attrs: map[string]any{
+				attrPlain:        false,
+				attrMounts:       mounts,
+				attrPortForwards: forwards,
+			},
+			wantWarns: nil,
+		},
+		{
+			name: "plain null does not warn",
+			attrs: map[string]any{
+				attrPlain:        nil,
+				attrMounts:       mounts,
+				attrPortForwards: forwards,
+			},
+			wantWarns: nil,
+		},
+	}
+}
+
+// TestInstanceValidateConfigPlainMode pins the plain-mode warning: Lima's plain
+// mode ignores mounts and port_forwards, so configuring them under plain = true
+// warns without failing the plan. A false, null, or unknown plain value skips
+// the check entirely.
+func TestInstanceValidateConfigPlainMode(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	for _, testCase := range plainModeCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := validateInstanceConfig(t, res, testCase.attrs)
+
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("ValidateConfig() unexpected errors: %v", resp.Diagnostics)
+			}
+
+			for _, summary := range testCase.wantWarns {
+				assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, summary)
+			}
+
+			if len(testCase.wantWarns) == 0 && hasWarning(resp.Diagnostics) {
+				t.Errorf("ValidateConfig() unexpected warnings: %v", resp.Diagnostics)
+			}
+		})
+	}
+
+	// Unknown plain cannot be evaluated and must pass through.
+	assertValidateConfigSkips(t, res, map[string]any{
+		attrPlain:  true,
+		attrMounts: []any{map[string]any{imageAttrLocation: listMountSrc}},
+	}, tftypes.NewAttributePath().WithAttributeName(attrPlain))
+}
+
 // TestInstanceIntRangeDescriptions pins the describers of the wired int64
 // validators (tfplugindocs and diagnostics consume them): every wired
 // validator must describe itself.
