@@ -35,13 +35,17 @@ type HostConfig struct {
 
 // FactoryInput is the full provider configuration handed to a ServiceFactory.
 type FactoryInput struct {
-	LimactlPath  string
-	LimaHome     string
-	Timeout      time.Duration
-	StartTimeout time.Duration
-	SSHPath      string
-	Environment  map[string]string
-	Hosts        []HostConfig
+	LimactlPath    string
+	LimaHome       string
+	Timeout        time.Duration
+	StartTimeout   time.Duration
+	DefaultTimeout time.Duration
+	SSHPath        string
+	Environment    map[string]string
+	Hosts          []HostConfig
+	// NamePrefix is prepended to instance names the provider creates. Empty
+	// means no prefix.
+	NamePrefix string
 }
 
 // ServiceFactory builds the per-host client registry from the provider
@@ -54,6 +58,26 @@ type ServiceFactory func(input FactoryInput) (*Client, error)
 type Client struct {
 	Local   HostServices
 	Remotes map[string]HostServices
+	// DefaultTimeout overrides the per-operation timeouts blocks provider-wide;
+	// zero means unset, so each operation falls back to its built-in default.
+	DefaultTimeout time.Duration
+	// NamePrefix is prepended to instance names the provider creates (the
+	// provider `name_prefix` attribute). Empty means no prefix. It is applied
+	// by the instance resource, never by the lima library, so the domain
+	// services always see real Lima names.
+	NamePrefix string
+}
+
+// OpTimeout returns the provider-wide default timeout when one was configured,
+// and the per-operation built-in default otherwise. Resources use it as the
+// fallback for their timeouts blocks, giving precedence: resource timeouts
+// block > provider default_timeout > built-in.
+func (c *Client) OpTimeout(perOperation time.Duration) time.Duration {
+	if c != nil && c.DefaultTimeout > 0 {
+		return c.DefaultTimeout
+	}
+
+	return perOperation
 }
 
 // ForHost returns the services for the named host. Empty names and "local"

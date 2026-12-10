@@ -22,6 +22,7 @@ var (
 	errMissingSnapshotTag          = errors.New("tag is required")
 	errMissingDiskSize             = errors.New("a disk size is required (e.g. `20GiB`)")
 	errMissingDiskSizeUnlessSource = errors.New("a disk size is required (e.g. `20GiB`) unless `source` is set")
+	errNonPositiveDiskSize         = errors.New("disk size must be positive")
 	errDiskSourceWithSize          = errors.New("size cannot be combined with source; " +
 		"an imported disk takes its size from the source file")
 	errDiskSourceWithFormat = errors.New("format cannot be combined with source; " +
@@ -39,7 +40,6 @@ var (
 	errMissingPortForward           = errors.New("port_forwards entries must be objects")
 	errMissingCopyToHost            = errors.New("copy_to_host entries must be objects")
 	errMissingNetwork               = errors.New("networks entries must be objects")
-	errMissingNetworkName           = errors.New("networks entries require a name")
 	errMissingFileImage             = errors.New("image entries must be objects")
 	errMissingFileImageLocation     = errors.New("image entries require a location")
 	errInvalidPortForwardRange      = errors.New("port_forwards ranges must contain exactly 2 elements")
@@ -49,6 +49,7 @@ var (
 	errInvalidResourceID            = errors.New("invalid resource ID")
 	errInvalidSnapshotImport        = errors.New("invalid snapshot import ID")
 	errNegativeValue                = errors.New("must not be negative")
+	errInvalidNamePrefix            = errors.New("must not contain '/', ':', or whitespace")
 )
 
 // Exported sentinels for provider configuration validation and per-host
@@ -60,8 +61,9 @@ var (
 )
 
 // serviceError renders a service error for a diagnostic: SSH transport
-// failures and missing remote limactl get dedicated summaries with actionable
-// remedies; everything else keeps the caller's summary and the raw error text.
+// failures, missing remote limactl, and broken instances get dedicated
+// summaries with actionable remedies; everything else keeps the caller's
+// summary and the raw error text.
 func serviceError(err error, summary string) (string, string) {
 	switch {
 	case errors.Is(err, domain.ErrSSHTransport):
@@ -73,6 +75,11 @@ func serviceError(err error, summary string) (string, string) {
 		return "Remote limactl Not Found", err.Error() +
 			". Install limactl on the remote host (>= " + domain.MinLimactlVersion +
 			") or set limactl_path for the host"
+	case errors.Is(err, domain.ErrInstanceBroken):
+		return "Instance Broken", err.Error() +
+			". The Lima VM failed to come up, so the instance is registered but unusable; " +
+			"polling was aborted instead of waiting for it to settle. Inspect it with " +
+			"'limactl list' and 'limactl logs', or destroy and recreate it"
 	default:
 		return summary, err.Error()
 	}

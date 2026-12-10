@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -794,5 +798,91 @@ func TestNetworkModeValidationUnknownSkips(t *testing.T) {
 
 	if resp.Diagnostics.HasError() {
 		t.Errorf("ValidateConfig() unexpected diagnostics: %v", resp.Diagnostics)
+	}
+}
+
+// TestNetworkModeValidator pins the F10 value validation: only the modes
+// Lima accepts pass; null/unknown (optional or derived) values pass through,
+// mirroring diskFormatValidator.
+func TestNetworkModeValidator(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{name: "user-v2 accepted", value: types.StringValue(networkModeUserV2), wantErr: false},
+		{name: "host accepted", value: types.StringValue(networkModeHost), wantErr: false},
+		{name: "shared accepted", value: types.StringValue(networkModeShared), wantErr: false},
+		{name: "bridged accepted", value: types.StringValue(networkModeBridged), wantErr: false},
+		{name: "null accepted (optional)", value: types.StringNull(), wantErr: false},
+		{name: "unknown accepted", value: types.StringUnknown(), wantErr: false},
+		{name: "unsupported rejected", value: types.StringValue("foo"), wantErr: true},
+		{name: "empty rejected", value: types.StringValue(""), wantErr: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := &validator.StringResponse{}
+			limaProvider.NetworkModeValidator{}.ValidateString(context.Background(),
+				validator.StringRequest{
+					Path:        path.Root(networkModeMode),
+					ConfigValue: test.value,
+				}, resp)
+
+			if got := resp.Diagnostics.HasError(); got != test.wantErr {
+				t.Fatalf("ValidateString(%s) hasError = %v, want %v: %v",
+					test.name, got, test.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+// TestNetworkSchemaModeValidator pins the attachment of the mode validator
+// to the mode attribute. Attribute validators run inside the providerserver's
+// plan phase, so the validator behavior itself is unit-tested directly
+// (TestNetworkModeValidator).
+func TestNetworkSchemaModeValidator(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[2]()
+
+	var resp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	attr, ok := resp.Schema.Attributes[networkModeMode].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("mode attribute is %T, want schema.StringAttribute", resp.Schema.Attributes[networkModeMode])
+	}
+
+	if len(attr.Validators) != 1 {
+		t.Fatalf("mode has %d validators, want 1 (user-v2/host/shared/bridged)", len(attr.Validators))
+	}
+}
+
+// TestNetworkModeValidatorDescription pins the validator describers
+// (tfplugindocs and diagnostics consume them).
+func TestNetworkModeValidatorDescription(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	mod := limaProvider.NetworkModeValidator{}
+
+	for _, desc := range []string{
+		mod.Description(context.Background()),
+		mod.MarkdownDescription(context.Background()),
+	} {
+		if desc == "" {
+			t.Error("description is empty")
+		}
+
+		if strings.HasSuffix(desc, ".") {
+			t.Errorf("description = %q, want no trailing period", desc)
+		}
 	}
 }

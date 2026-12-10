@@ -17,7 +17,7 @@ Manages a Lima VM instance.
 
 ### Required
 
-- `name` (String) Lima instance name.
+- `name` (String) Lima instance name. Changes rename the instance in place (`limactl rename`).
 
 ### Optional
 
@@ -27,6 +27,7 @@ Manages a Lima VM instance.
 - `autostart` (Boolean) Start the instance at boot.
 - `autostart_condition` (String) Autostart trigger: `login` starts the instance when a user session opens; `boot` starts it at system boot (headless). Only relevant when `autostart = true`.
 - `autostart_keep_alive` (Boolean) Let Lima restart the instance when the host agent exits unexpectedly. Only relevant when `autostart = true`.
+- `autostart_user` (String) macOS-only: the username the instance runs as when `autostart_condition = "boot"`. Defaults to the current user (`$USER`). Lima ignores it under any other condition.
 - `block_devices` (List of String) Host block devices to attach to the instance (e.g. `/dev/disk4`); Lima attaches them to the guest rather than excluding them. Editable in place. Requires the `vz` backend and a privileged sudoers helper — generate it with `limactl sudoers --block-device=<device>` and install it under `/etc/sudoers.d/`; without it, starting the instance fails.
 - `ca_certs` (Attributes) CA certificate configuration. (see [below for nested schema](#nestedatt--ca_certs))
 - `clone_from` (String) Source Lima instance name to clone from. Mutually exclusive with `template`, `config`, and `images`. Uses `limactl clone` under the hood.
@@ -65,6 +66,7 @@ Manages a Lima VM instance.
 - `running` (Boolean) Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it. A failed graceful stop is retried once with `limactl stop --force`.
 - `ssh` (Attributes) SSH configuration. Editable in place; the declared block replaces the live one wholesale. (see [below for nested schema](#nestedatt--ssh))
 - `template` (String) Lima template reference (e.g. `template:ubuntu`) or a local template file path. Mutually exclusive with `images`.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 - `timezone` (String) Timezone (e.g. `America/Sao_Paulo`).
 - `tpm` (Boolean) Enable /dev/tpm in the guest.
 - `upgrade_packages` (Boolean) Upgrade installed packages during the first boot.
@@ -75,16 +77,18 @@ Manages a Lima VM instance.
 
 ### Read-Only
 
+- `config_hash` (String) SHA-256 hash of the resolved deterministic Lima configuration; changes when the effective config drifts.
 - `dir` (String) Lima instance directory.
 - `errors` (List of String) Guest errors reported by Lima for this instance.
 - `hostname` (String) Instance hostname.
 - `id` (String) Host-qualified instance identifier <host>/<name>. This is the resource identifier.
 - `lima_version` (String) Lima version that created the instance.
+- `raw_status` (String) Raw Lima instance status before normalization (e.g. `Running`, `Broken`).
 - `ssh_address` (String) SSH address for the instance.
 - `ssh_config_file` (String) SSH config file for the instance.
 - `ssh_local_port` (Number) Local port for the SSH connection.
 - `ssh_user` (String) Guest SSH user reported by Lima (config `user.name`).
-- `status` (String) Current Lima instance status (e.g. `Running`, `Stopped`).
+- `status` (String) Normalized instance status: `running`, `stopped`, `creating`, `broken`, or `unknown`.
 
 <a id="nestedatt--additional_disks"></a>
 ### Nested Schema for `additional_disks`
@@ -298,15 +302,12 @@ Optional:
 <a id="nestedatt--networks"></a>
 ### Nested Schema for `networks`
 
-Required:
-
-- `name` (String) Name of the network (a managed lima_network resource reference).
-
 Optional:
 
 - `interface` (String) Interface name.
 - `mac_address` (String) MAC address.
 - `metric` (Number) Routing metric.
+- `name` (String) Name of the network (a managed lima_network resource reference). Mutually exclusive with `socket`.
 - `socket` (String) QEMU socket — mutually exclusive with `name`.
 - `vz_nat` (Boolean) Attach via vzNAT (VZ only, no root privilege required).
 
@@ -435,6 +436,17 @@ Optional:
 - `load_dot_ssh_pub_keys` (Boolean) Load ~/.ssh/*.pub keys in addition to the Lima default.
 - `local_port` (Number) Local SSH port.
 - `over_vsock` (Boolean) Serve SSH over vsock.
+
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Read operations occur during any refresh or planning operation when refresh is enabled.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 
 
 <a id="nestedatt--user"></a>

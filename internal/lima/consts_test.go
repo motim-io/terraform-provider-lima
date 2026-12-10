@@ -201,6 +201,12 @@ const (
 	testAutostartSubcommand = "autostart"
 	testStopCmdKey          = "stop test"
 
+	// Recorded autostart enable argv fragments shared by the
+	// condition/keep-alive flag tests and the F28 --user tests.
+	testAutostartEnableAction  = "enable"
+	testAutostartBootFlag      = "--condition=boot"
+	testAutostartKeepAliveFlag = "--keep-alive=true"
+
 	// Fake limactl JSON outputs reused by multiple tests.
 	testDiskJSONLine     = `{"name":"data","size":1073741824,"format":"qcow2"}`
 	testDiskJSONLine1MiB = `{"name":"data","size":1048576,"format":"qcow2"}`

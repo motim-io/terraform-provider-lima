@@ -93,10 +93,11 @@ const (
 	statusPresent = "present"
 )
 
-// Lima instance status values.
+// Lima instance status values, owned by domain (single source of truth for
+// the wire vocabulary).
 const (
 	// statusRunning is the instance status Lima reports while the VM is up.
-	statusRunning = "Running"
+	statusRunning = domain.StatusRunning
 )
 
 // YAML rendering defaults.
@@ -116,9 +117,28 @@ const (
 	// DefaultSubCommandClone is the Limactl subcommand for cloning instances.
 	defaultSubCommandClone = "clone"
 
+	// DefaultSubCommandValidate is the Limactl subcommand for validating an
+	// instance config (template validate: full limayaml load + validate).
+	defaultSubCommandValidate = "validate"
+
 	// defaultAutostartCondition is Lima's default `autostart enable
 	// --condition` value ("login": start on user session).
 	defaultAutostartCondition = "login"
+)
+
+// ValidateInstance temp-file constants. Lima reads a config from a file path
+// (deriving the instance name from the file name), so validation writes the
+// resolved YAML to a private temp file. The file mode keeps the config — which
+// may embed provisioning scripts — unreadable to other users.
+const (
+	// validateTempDirPattern is the os.MkdirTemp pattern for the private dir.
+	validateTempDirPattern = "terraform-provider-lima-validate-*"
+
+	// validateTempFileName is the config file name inside the private dir.
+	validateTempFileName = "config.yaml"
+
+	// validateTempFilePerm is the config file mode (owner read/write only).
+	validateTempFilePerm = 0o600
 )
 
 // System limits.

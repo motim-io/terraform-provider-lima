@@ -12,27 +12,6 @@ High/medium value, low effort — quick wins.
 _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 `additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
-- **Audit remediation 2026-12-10** — 38 validated findings (0 critical, 14
-  medium, 24 low) from the daily repository audit: docs accuracy (stale
-  ROADMAP entries, dead links, outdated AGENTS.md/README claims), plan
-  modifiers preserving `protected`/`running`, DRY refactors (23× provider
-  guards, ListAll*/FromList duplication), plan-time validation (networks
-  exclusivity, mode/size/range validators), error-handling hardening, and
-  ROADMAP feature work (config_hash, singular data sources, richer import,
-  plan-time `limactl validate`, rename wiring). This plan is the first
-  activity agents implement daily:
-  `docs/superpowers/plans/2026-12-10-audit.md` (spec:
-  `docs/superpowers/specs/2026-12-10-audit-design.md`).
-
-- **Audit remediation 2026-12-09** — 42 validated findings (3 critical, 16
-  medium, 23 low) from the daily repository audit: lossless disk size
-  parsing/formatting (`ParseSize`/`FormatSize`), non-destructive replace on
-  null transitions (import adoption / attribute removal), in-place-edit parity
-  with `limactl edit`, docs/examples correctness, and DRY cleanups. This plan
-  is the first activity agents implement daily:
-  `docs/superpowers/plans/2026-12-09-audit.md` (spec:
-  `docs/superpowers/specs/2026-12-09-audit-design.md`).
-
 ## Next
 
 Medium value, medium effort — substantive work.
@@ -54,7 +33,8 @@ Medium value, medium effort — substantive work.
   id/host/name only and imported instances are largely inert. Medium value,
   medium effort.
 - **Singular data sources** — `lima_instance` and `lima_disk` (lookup by
-  name); today only list data sources exist. Medium value, medium effort.
+  name); today no singular lookup for instances/disks exists (`lima_host` is
+  singular). Medium value, medium effort.
 
 ## Later
 
@@ -62,21 +42,9 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 ### Service parity — developer experience
 
-- **`actual_format`** — distinguish requested from actual disk format (vz
-  converts qcow2→raw; reading the stored format back would fight the config).
-  Low value.
-- **Normalized status vocabulary** — `status` (running/stopped/creating/
-  broken/unknown) plus `raw_status`; the broken state should abort polling
-  waits with an error. Low-medium value, medium effort.
-- **`config_hash` as a computed attribute** — expose the internally-computed
-  hash to make config drift visible. Low-medium value.
 - **Dedicated error hints** — disk-in-use errors naming the holding instance,
   already-exists errors suggesting import, per-operation troubleshooting
   hints. Medium-low value, medium effort.
-- **Per-resource `timeouts`** — granular create/update/delete/read timeouts
-  plus a provider-level default override. Low-medium value, medium effort.
-- **`name_prefix`** — provider-level prefix on instance names (validated; not
-  applied to disks), stripped on import. Low value, medium effort.
 
 ### CI and platform
 
@@ -110,7 +78,10 @@ Medium/low value with medium/high effort, or deferred by decision.
   `terraform-registry-manifest.json`, generated `docs/`, examples); only the
   human steps remain — create the `motim/lima` provider on a registry
   (registry.opentofu.org and registry.terraform.io both return 404) and push
-  a release tag.
+  a release tag. The GitHub repository URL
+  (`github.com/motim/terraform-provider-lima`) is not yet live either;
+  links to it in docs were replaced with maintainer-contact fallbacks and
+  are pending publication.
 - **Kubernetes / Docker convenience resources** — better served by existing
   providers pointed at a Lima instance.
 - **Cluster orchestration** — out of scope for a provider whose job is one VM
@@ -125,6 +96,47 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Provider-level `name_prefix`** — a validated `name_prefix` provider
+  attribute (with a `TF_LIMA_NAME_PREFIX` env fallback) prepended to the
+  `name` of every managed instance to form the real Lima instance name; disk,
+  network, and snapshot names are never prefixed. The provider applies the
+  prefix — Lima and the domain services always see real names while
+  configuration and state keep the logical name — and strips it on import so
+  the recorded `name` matches the configuration and imports round-trip
+  (finding F38; plan: `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Per-resource `timeouts` blocks** — every managed resource accepts a
+  `timeouts` block (`create`, `read`, `update`, `delete`) that overrides the
+  timeout for that operation, with a provider-level `default_timeout`
+  attribute as the middle tier (precedence: resource block > provider default
+  > built-in per-operation default) (finding F31; plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Normalized status vocabulary** — `lima_instance` exposes a normalized
+  `status` (`running`/`stopped`/`creating`/`broken`/`unknown`) with the raw
+  Lima value preserved in `raw_status`, so a status a newer Lima introduces
+  degrades gracefully instead of breaking a refresh; existence polling on a
+  broken instance aborts with a dedicated diagnostic instead of spinning to
+  the timeout (finding F30; plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
+- **`config_hash` computed attribute** — `lima_instance` exposes the SHA-256
+  hash of the resolved deterministic Lima configuration, making config drift
+  visible: recorded on create (including partial-create recovery) and on
+  successful in-place edits, carried forward across no-edit updates and reads
+  (finding F14; plan: `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Audit remediation 2026-12-10** — 38 validated findings (0 critical, 14
+  medium, 24 low) from the daily repository audit fixed across the provider
+  and Lima library: docs accuracy (stale ROADMAP entries, dead links,
+  outdated AGENTS.md/README claims), plan modifiers preserving
+  `protected`/`running`, DRY refactors (23× provider guards,
+  ListAll*/FromList duplication), plan-time validation (networks exclusivity,
+  mode/size/range validators), error-handling hardening, and ROADMAP feature
+  work (config_hash, singular data sources, richer import, plan-time
+  `limactl validate`, rename wiring) (plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Audit remediation 2026-12-09** — 42 validated findings fixed across the
+  provider and Lima library: lossless disk size parsing/formatting
+  (`ParseSize`/`FormatSize`), non-destructive replace on null transitions,
+  in-place-edit parity with `limactl edit`, docs/examples correctness, and
+  DRY cleanups (plan: `docs/superpowers/plans/2026-12-09-audit.md`).
 - **Audit remediation 2026-12-08** — 42 validated findings from the daily
   repository audit fixed across the provider and Lima library: explicit
   provider `environment` wins over inherited env in `LocalTransport.Run`,

@@ -29,6 +29,7 @@ func TestCreateInstance(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
 		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
@@ -74,6 +75,7 @@ func TestCreateInstance_Error(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -127,6 +129,117 @@ func TestCloneInstance_SocketPathTooLong(t *testing.T) {
 		"this-is-a-very-long-instance-name-that-exceeds-reasonable-limits", nil)
 	if !errors.Is(err, lima.ErrSocketPathTooLong) {
 		t.Fatalf("CloneInstance() error = %v, want ErrSocketPathTooLong", err)
+	}
+}
+
+// ── ValidateInstance ───────────────────────────────────────────────────────────
+
+// testValidateScript backs the ValidateInstance tests: `limactl validate`
+// receives the temp config path as $3 (after the --tty=false flag) and fails
+// when the config carries an unsupported vmType, mirroring Lima's authoritative
+// validator rejecting a bad vm_type.
+const testValidateScript = `
+if [ "$1" = "validate" ]; then
+	if grep -q "badvmtype" "$3"; then
+		echo "validation failed: unsupported vmType badvmtype" >&2
+		exit 1
+	fi
+	echo "config valid"
+	exit 0
+fi
+exit 0
+`
+
+// TestValidateInstance verifies ValidateInstance writes the resolved YAML to a
+// private temp file and runs `limactl validate` on it; a valid config exits 0.
+func TestValidateInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testValidateScript)
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte("cpus: 2\nmemory: 4GiB\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err != nil {
+		t.Fatalf("ValidateInstance() error = %v", err)
+	}
+}
+
+// TestValidateInstance_Invalid verifies a config Lima rejects surfaces as a
+// wrapped error naming the validate operation.
+func TestValidateInstance_Invalid(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testValidateScript)
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte("vmType: badvmtype\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err == nil {
+		t.Fatal("ValidateInstance() expected error for invalid config, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "validate instance") {
+		t.Errorf("ValidateInstance() error = %v, want it to name the validate operation", err)
+	}
+}
+
+// TestValidateInstance_NoConfig verifies a nil resolved config is a no-op:
+// there is nothing to validate.
+func TestValidateInstance_NoConfig(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{})
+
+	client := newTestController(t, fakeLimactl)
+
+	err := client.ValidateInstance(t.Context(), testVMName, nil)
+	if err != nil {
+		t.Fatalf("ValidateInstance() with nil config error = %v", err)
+	}
+}
+
+// TestValidateInstance_EmptyYAML verifies a non-nil resolved config with empty
+// YAML is a no-op.
+func TestValidateInstance_EmptyYAML(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{})
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte(""),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err != nil {
+		t.Fatalf("ValidateInstance() with empty YAML error = %v", err)
 	}
 }
 
@@ -269,6 +382,7 @@ func TestEditInstance(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("edited config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -329,7 +443,7 @@ func TestEnableAutostart(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "login", true)
+	err := client.EnableAutostart(t.Context(), "test-instance", "login", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
@@ -348,12 +462,15 @@ func TestEnableAutostartFlags(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false)
+	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
 
-	want := []string{testAutostartSubcommand, "enable", "--condition=boot", "--keep-alive=false", testEditTargetName}
+	want := []string{
+		testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+		"--keep-alive=false", testEditTargetName,
+	}
 
 	got := readEditArgs(t, argsFile)
 	if !slices.Equal(got, want) {
@@ -373,16 +490,72 @@ func TestEnableAutostartEmptyConditionDefaults(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "", true)
+	err := client.EnableAutostart(t.Context(), "test-instance", "", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
 
-	want := []string{testAutostartSubcommand, "enable", "--condition=login", "--keep-alive=true", testEditTargetName}
+	want := []string{
+		testAutostartSubcommand, testAutostartEnableAction, "--condition=login",
+		testAutostartKeepAliveFlag, testEditTargetName,
+	}
 
 	got := readEditArgs(t, argsFile)
 	if !slices.Equal(got, want) {
 		t.Errorf("EnableAutostart() args = %#v, want %#v", got, want)
+	}
+}
+
+// TestEnableAutostartUser pins the F28 --user flag: `limactl autostart enable
+// --user=<u>` carries the macOS username when set and omits the flag when
+// empty (cmd/limactl/autostart.go: --user defaults to $USER, used only with
+// --condition=boot).
+func TestEnableAutostartUser(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		user string
+		want []string
+	}{
+		{
+			name: "user flag passed when set",
+			user: "bob",
+			want: []string{
+				testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+				testAutostartKeepAliveFlag, "--user=bob", testEditTargetName,
+			},
+		},
+		{
+			name: "user flag omitted when empty",
+			user: "",
+			want: []string{
+				testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+				testAutostartKeepAliveFlag, testEditTargetName,
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
+
+			client := newTestController(t, fakeLimactl)
+
+			err := client.EnableAutostart(t.Context(), "test-instance", "boot", true, test.user)
+			if err != nil {
+				t.Fatalf("EnableAutostart() error = %v", err)
+			}
+
+			got := readEditArgs(t, argsFile)
+			if !slices.Equal(got, test.want) {
+				t.Errorf("EnableAutostart() args = %#v, want %#v", got, test.want)
+			}
+		})
 	}
 }
 
@@ -481,6 +654,7 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("cloned config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -1272,6 +1446,7 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 
 	// YAML passes validateYAMLConfig (non-empty + images) but the binary fails.
 	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
 		YAML: []byte("cpus: 2\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +

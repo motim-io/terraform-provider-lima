@@ -44,8 +44,8 @@ func TestInstanceMetadata(t *testing.T) {
 	var resp resource.MetadataResponse
 	res.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
 
-	if resp.TypeName != "lima_instance" {
-		t.Errorf("TypeName = %q, want %q", resp.TypeName, "lima_instance")
+	if resp.TypeName != typeNameInstance {
+		t.Errorf("TypeName = %q, want %q", resp.TypeName, typeNameInstance)
 	}
 }
 
@@ -61,7 +61,7 @@ func TestInstanceSchema(t *testing.T) {
 
 	for _, name := range []string{
 		attrName, attrHost, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", imageAttrArch,
-		attrVMType, "mount_type", attrProtected, attrAutostart, attrRunning,
+		attrVMType, "mount_type", attrProtected, attrAutostart, attrRunning, attrConfigHash,
 		"plain", "status", "hostname", "dir", "ssh_address", "ssh_config_file", "ssh_local_port", "message",
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
@@ -146,8 +146,33 @@ func TestInstanceCreate(t *testing.T) {
 		t.Errorf("state name = %q, want %q", model.Name.ValueString(), instanceName)
 	}
 
-	if model.Status.ValueString() != instanceStatus {
-		t.Errorf("state status = %q, want %q (refresh should fill it)", model.Status.ValueString(), instanceStatus)
+	if model.Status.ValueString() != normalizedStatusRunning {
+		t.Errorf("state status = %q, want %q (refresh should fill it)", model.Status.ValueString(), normalizedStatusRunning)
+	}
+}
+
+// TestInstanceCreateSetsConfigHash pins F14: the resolved config hash the
+// service reports lands in state as the config_hash computed attribute.
+func TestInstanceCreateSetsConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.resolvedHash = configHashCreate
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	model := recoveredModel(t, resp)
+
+	if model.ConfigHash.ValueString() != configHashCreate {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashCreate)
 	}
 }
 
@@ -298,7 +323,7 @@ func TestInstanceCreateCloneFrom(t *testing.T) {
 
 	attrs := instanceAttrs(map[string]any{
 		attrTemplate: nil,
-		"clone_from": "source-instance",
+		"clone_from": cloneSourceName,
 		attrCPUs:     8,
 	})
 
@@ -325,7 +350,7 @@ func TestInstanceCreateCloneFromConflict(t *testing.T) {
 
 	// clone_from + template should conflict.
 	attrs := instanceAttrs(map[string]any{
-		"clone_from": "source-instance",
+		"clone_from": cloneSourceName,
 	})
 
 	resp := createResponse(t, res)
@@ -658,6 +683,30 @@ func TestInstanceCreatePostCreateFailureRecovers(t *testing.T) {
 	}
 }
 
+// TestInstanceCreatePostCreateFailureRecordsConfigHash pins F14: a partial
+// create records the resolved config hash alongside the recovered state —
+// the VM exists with that resolved config, so the fingerprint is truthful.
+func TestInstanceCreatePostCreateFailureRecordsConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.postCreateErr = fmt.Errorf("%w: enable protection: %w",
+		domain.ErrPostCreateFailure, errFakeOp)
+	svc.resolvedHash = configHashRecovered
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	model := recoveredModel(t, resp)
+
+	if model.ConfigHash.ValueString() != configHashRecovered {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashRecovered)
+	}
+}
+
 // recoveredModel reads a Create response state back into an InstanceModel.
 func recoveredModel(t *testing.T, resp *resource.CreateResponse) limaProvider.InstanceModel {
 	t.Helper()
@@ -694,9 +743,9 @@ func TestInstanceCreatePostCreateFailureRefreshSucceeds(t *testing.T) {
 
 	// The best-effort refresh succeeded (the fake registered the instance),
 	// so live values win over the plan values.
-	if model.Status.ValueString() != instanceStatusStopped {
+	if model.Status.ValueString() != normalizedStatusStopped {
 		t.Errorf("state status = %q, want %q from the live instance",
-			model.Status.ValueString(), instanceStatusStopped)
+			model.Status.ValueString(), normalizedStatusStopped)
 	}
 
 	if want := "/tmp/lima/data/" + instanceName; model.Dir.ValueString() != want {
@@ -829,8 +878,8 @@ func TestInstanceRead(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.Status.ValueString() != instanceStatus {
-		t.Errorf("state status = %q, want %q", model.Status.ValueString(), instanceStatus)
+	if model.Status.ValueString() != normalizedStatusRunning {
+		t.Errorf("state status = %q, want %q", model.Status.ValueString(), normalizedStatusRunning)
 	}
 
 	if model.Hostname.ValueString() != instanceHostname {
@@ -851,6 +900,36 @@ func TestInstanceRead(t *testing.T) {
 
 	if model.ID.ValueString() != hostNameLocal+"/"+instanceName {
 		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+instanceName)
+	}
+}
+
+// TestInstanceReadPreservesConfigHash pins F14: config_hash is derived from
+// the applied configuration, not from Lima, so Read keeps the state value.
+func TestInstanceReadPreservesConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrConfigHash: configHashRead})
+
+	resp := readResponse(t, res, attrs)
+	res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.ConfigHash.ValueString() != configHashRead {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashRead)
 	}
 }
 
@@ -1127,6 +1206,9 @@ func TestInstanceImportState(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeInstanceService()
+	inst := baseInstance()
+	inst.Name = instanceImport
+	svc.instances[instanceImport] = inst
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
@@ -1198,6 +1280,73 @@ func TestInstanceUpdateNoEdit(t *testing.T) {
 		if call == "EditInstance" {
 			t.Error("EditInstance should not be called when nothing changed")
 		}
+	}
+}
+
+// TestInstanceUpdateEditSetsConfigHash pins F14: a successful in-place edit
+// records the freshly resolved config hash, replacing the previous one.
+func TestInstanceUpdateEditSetsConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	svc.resolvedHash = configHashEdit
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(map[string]any{attrConfigHash: configHashOld})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.ConfigHash.ValueString() != configHashEdit {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashEdit)
+	}
+}
+
+// TestInstanceUpdateNoEditPreservesConfigHash pins F14: an update that
+// performs no edit carries the previous state config_hash forward.
+func TestInstanceUpdateNoEditPreservesConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(nil)
+	stateAttrs := instanceAttrs(map[string]any{attrConfigHash: configHashOld})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.ConfigHash.ValueString() != configHashOld {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashOld)
 	}
 }
 
@@ -1432,10 +1581,11 @@ type autostartFlagCase struct {
 	wantCalls      int
 	wantCondition  string
 	wantKeepAlive  bool
+	wantUser       string
 }
 
 // TestInstanceUpdateAutostartFlags pins the M7 update behavior: enabling
-// autostart passes the planned condition/keep-alive to EnableAutostart;
+// autostart passes the planned condition/keep-alive/user to EnableAutostart;
 // changing the flags while autostart stays on re-applies them; unchanged
 // flags are a no-op.
 func TestInstanceUpdateAutostartFlags(t *testing.T) {
@@ -1454,6 +1604,7 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			wantCalls:      1,
 			wantCondition:  autostartConditionBoot,
 			wantKeepAlive:  false,
+			wantUser:       "",
 		},
 		{
 			name: "flag change while enabled re-applies",
@@ -1470,6 +1621,7 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			wantCalls:     1,
 			wantCondition: autostartConditionBoot,
 			wantKeepAlive: true,
+			wantUser:      "",
 		},
 		{
 			name: "unchanged flags are a no-op",
@@ -1486,6 +1638,7 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			wantCalls:     0,
 			wantCondition: "",
 			wantKeepAlive: false,
+			wantUser:      "",
 		},
 	}
 
@@ -1496,6 +1649,34 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			runAutostartFlagCase(t, testCase)
 		})
 	}
+}
+
+// TestInstanceUpdateAutostartUserChange pins that changing autostart_user
+// while autostart stays on re-applies the flags (the user is part of the
+// declarative flag set autostartFlagsUnchanged compares).
+func TestInstanceUpdateAutostartUserChange(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	runAutostartFlagCase(t, autostartFlagCase{
+		name: "user change while enabled re-applies",
+		planOverrides: map[string]any{
+			attrAutostart:          true,
+			attrAutostartCondition: autostartConditionBoot,
+			attrAutostartKeepAlive: true,
+			attrAutostartUser:      autostartTestUser,
+		},
+		stateOverrides: map[string]any{
+			attrAutostart:          true,
+			attrAutostartCondition: autostartConditionBoot,
+			attrAutostartKeepAlive: true,
+			attrAutostartUser:      "alice",
+		},
+		wantCalls:     1,
+		wantCondition: autostartConditionBoot,
+		wantKeepAlive: true,
+		wantUser:      autostartTestUser,
+	})
 }
 
 // runAutostartFlagCase runs one autostart-flag scenario through Update and
@@ -1543,6 +1724,41 @@ func runAutostartFlagCase(t *testing.T, testCase autostartFlagCase) {
 		t.Errorf("EnableAutostart keep-alive = %t, want %t",
 			svc.autostartKeepAlive, testCase.wantKeepAlive)
 	}
+
+	if svc.autostartUser != testCase.wantUser {
+		t.Errorf("EnableAutostart user = %q, want %q",
+			svc.autostartUser, testCase.wantUser)
+	}
+}
+
+// TestAutostartUser pins the F28 attribute: autostart_user = "bob" together
+// with autostart_condition = "boot" reaches EnableAutostart as the user flag.
+func TestAutostartUser(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{
+		attrAutostart:          true,
+		attrAutostartCondition: autostartConditionBoot,
+		attrAutostartUser:      autostartTestUser,
+	})
+	stateAttrs := instanceAttrs(map[string]any{attrAutostart: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if svc.autostartUser != autostartTestUser {
+		t.Errorf("EnableAutostart user = %q, want %q", svc.autostartUser, autostartTestUser)
+	}
 }
 
 // sshUserCase describes one B15 ssh_user/lima_version exposure scenario.
@@ -1564,7 +1780,7 @@ func TestInstanceExposesSshUserAndLimaVersion(t *testing.T) {
 		{
 			name:        "config carries user.name",
 			cfgJSON:     `{"user":{"name":"vinicius"}}`,
-			wantSSHUser: "vinicius",
+			wantSSHUser: sshUserGuest,
 			wantNull:    false,
 		},
 		{
@@ -2714,8 +2930,12 @@ func TestInstanceImportRemote(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeInstanceService()
+	remoteSvc := newFakeInstanceService()
+	remoteInst := baseInstance()
+	remoteInst.Name = instanceImport
+	remoteSvc.instances[instanceImport] = remoteInst
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
-	configureResource(t, res, newInstanceClientWithRemote(svc, newFakeInstanceService(), hostNameCI))
+	configureResource(t, res, newInstanceClientWithRemote(svc, remoteSvc, hostNameCI))
 
 	importID := hostNameCI + "/" + instanceImport
 
@@ -3043,9 +3263,13 @@ func TestInstanceModifyPlanRemovedHost(t *testing.T) {
 		attrHost:     unknownHost,
 	}), nil)
 
-	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
-		t.Errorf("ModifyPlan() with a removed host expected no diagnostics, got %v", resp.Diagnostics)
+	// A removed host no longer passes silently: validation is skipped, but
+	// the skip must be visible (F35) while the plan itself stays valid.
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() with a removed host expected no error diagnostics, got %v", resp.Diagnostics)
 	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template validation skipped")
 }
 
 func TestInstanceModifyPlanUnchangedTemplate(t *testing.T) {
@@ -3096,9 +3320,34 @@ func TestInstanceModifyPlanInfoFails(t *testing.T) {
 
 	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrTemplate: templateMissingRef}), nil)
 
-	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
-		t.Errorf("ModifyPlan() on Info failure expected no diagnostics, got %v", resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() on Info failure expected no error diagnostics, got %v", resp.Diagnostics)
 	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template validation skipped")
+}
+
+// TestTemplateValidationWarning pins the F35 visible skip: when the host
+// cannot be resolved, template validation is skipped — but the skip must be
+// surfaced as a warning instead of passing silently behind a misconfigured host.
+func TestTemplateValidationWarning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(newFakeInstanceService()))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{
+		attrTemplate: instanceTemplate,
+		attrHost:     unknownHost,
+	}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() on unknown host expected no error diagnostics, got %v", resp.Diagnostics)
+	}
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Template validation skipped")
+	assertDiagDetail(t, resp.Diagnostics, unknownHost)
 }
 
 func TestInstanceModifyPlanNilHostService(t *testing.T) {

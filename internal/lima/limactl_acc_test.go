@@ -91,6 +91,7 @@ func TestAccControllerLinkedResources(t *testing.T) {
 
 	yamlContent := buildLinkedResourcesYAML(suffix)
 	resolvedCfg := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte(yamlContent),
 		OverrideFlags:  nil,
 		SetExpressions: nil,

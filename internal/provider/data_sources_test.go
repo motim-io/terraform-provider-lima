@@ -32,6 +32,15 @@ func TestDataSourceMetadataAndSchema(t *testing.T) {
 		{3, "lima_networks", []string{attrTotalCount, "networks", attrHost}},
 		{4, "lima_hosts", []string{attrNames, attrRemoteNames}},
 		{5, "lima_templates", []string{attrHost, attrNamePrefix, attrIncludeInternal, attrTemplates, attrTotalCount}},
+		{6, typeNameInstance, []string{
+			attrName, attrHost, attrStatus, attrCPUs, attrMemory, attrDisk,
+			attrVMType, attrArch, attrSSHAddress, attrSSHConfigFile, attrSSHLocalPort,
+			attrSSHUser, attrLimaVersion, attrHostname, attrDir, attrProtected,
+		}},
+		{7, typeNameDisk, []string{
+			attrName, attrHost, attrSize, attrFormat, attrActualFormat, attrDir,
+			attrMountPoint, attrFSType, attrInstance,
+		}},
 	}
 
 	for _, testCase := range cases {
@@ -274,8 +283,8 @@ func assertInstanceEntry(t *testing.T, entry instanceEntry) {
 		t.Error("instances[0].protected = false, want true")
 	}
 
-	if entry.SSHUser != "vinicius" {
-		t.Errorf("instances[0].ssh_user = %q, want %q", entry.SSHUser, "vinicius")
+	if entry.SSHUser != sshUserGuest {
+		t.Errorf("instances[0].ssh_user = %q, want %q", entry.SSHUser, sshUserGuest)
 	}
 
 	if entry.LimaVersion != hostVersion {

@@ -85,6 +85,14 @@ func ParseVersionOutputFunc(factory abi.VersionFactory, out string) (abi.GoVersi
 	return parseVersionOutput(factory, out)
 }
 
+func MustParseVersionFunc(factory abi.VersionFactory, version string) abi.GoVersion {
+	return mustParseVersion(factory, version)
+}
+
+func MustNewConfigRouterFunc(opts ConfigRouterOptions) *ConfigRouter {
+	return mustNewConfigRouter(opts)
+}
+
 func RedactArgsFunc(args []string) []string {
 	return redactArgs(args)
 }

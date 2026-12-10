@@ -8,8 +8,7 @@ security concerns responsibly.
 Please report suspected security vulnerabilities privately rather than in a
 public issue:
 
-- Open a [GitHub security advisory](https://github.com/motim/terraform-provider-lima/security/advisories/new)
-- Email the maintainers directly
+- Email the maintainers directly (contact details in the repository metadata)
 
 Include the provider version, the Lima version, your host platform, and a
 configuration that reproduces the problem. Please redact any real credentials

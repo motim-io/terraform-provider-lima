@@ -64,6 +64,18 @@ const (
 	NetworkModeCreateBridged NetworkCreateMode = "bridged"
 )
 
+// Lima instance status values as reported by `limactl list --json` — wire
+// vocabulary shared by the lima and provider packages.
+const (
+	// StatusRunning is the instance status Lima reports while the VM is up.
+	StatusRunning = "Running"
+	// StatusStopped is the instance status Lima reports while the VM is down.
+	StatusStopped = "Stopped"
+	// StatusBroken is the instance status Lima reports when the VM failed to
+	// come up: the instance is registered but unusable.
+	StatusBroken = "Broken"
+)
+
 // Instance mirrors one line of `limactl list --json` output. Fields that
 // are only present while the instance is running are pointers. The network
 // key is singular in the CLI output, and the PIDs use uppercase "PID".
@@ -845,12 +857,22 @@ type InstanceConfig struct {
 	// host agent exits unexpectedly. Applied via CLI (autostart enable
 	// --keep-alive), not YAML. Nil means Lima's default (true).
 	AutostartKeepAlive *bool `yaml:"-"`
+
+	// AutostartUser is the macOS username the instance runs as when
+	// autostarting at boot. Applied via CLI (autostart enable --user), not
+	// YAML. Empty means Lima's default ($USER); only honored with the "boot"
+	// condition.
+	AutostartUser string `yaml:"-"`
 }
 
 // ResolvedConfig is the output of the config router.
 type ResolvedConfig struct {
 	// YAML is the final rendered Lima configuration document.
 	YAML []byte
+	// ConfigHash is the SHA-256 hex digest of the deterministic marshalling
+	// of YAML — a stable fingerprint of the resolved configuration that
+	// changes whenever the effective config changes.
+	ConfigHash string
 	// OverrideFlags are CLI flags that can override the base config (e.g. --cpus, --memory).
 	// Used for clone operations where we don't provide a full YAML.
 	OverrideFlags []string

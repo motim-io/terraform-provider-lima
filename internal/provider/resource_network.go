@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -11,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -27,7 +29,7 @@ func (r *networkResource) Metadata(_ context.Context, req resource.MetadataReque
 }
 
 // Schema defines the network attributes.
-func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima network.",
 		Attributes: map[string]schema.Attribute{
@@ -52,6 +54,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			attrMode: schema.StringAttribute{
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
+				Validators:    []validator.String{networkModeValidator{}},
 				Description:   "Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.",
 			},
 			attrGateway: schema.StringAttribute{
@@ -68,6 +71,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Computed:    true,
 				Description: "Network netmask.",
 			},
+			attrTimeouts: timeouts.AttributesAll(ctx),
 		},
 	}
 }
@@ -135,6 +139,51 @@ func networkAttrSet(value types.String) bool {
 	return !value.IsNull() && value.ValueString() != ""
 }
 
+// networkModeValidator rejects modes outside the set Lima accepts, so an
+// invalid mode fails at plan time instead of reaching
+// `limactl network create --mode` at apply. Mirrors diskFormatValidator.
+type networkModeValidator struct{}
+
+var _ validator.String = networkModeValidator{}
+
+// Description implements the validator describer.
+func (networkModeValidator) Description(context.Context) string {
+	return "mode must be `user-v2`, `host`, `shared`, or `bridged`"
+}
+
+// MarkdownDescription implements the validator describer.
+func (networkModeValidator) MarkdownDescription(context.Context) string {
+	return "mode must be `user-v2`, `host`, `shared`, or `bridged`"
+}
+
+// ValidateString rejects modes outside the set Lima accepts. Null and
+// unknown values pass through: mode is optional and defaults to Lima's CLI
+// default (user-v2).
+func (networkModeValidator) ValidateString(
+	_ context.Context, req validator.StringRequest, resp *validator.StringResponse,
+) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	mode := domain.NetworkCreateMode(req.ConfigValue.ValueString())
+
+	switch mode {
+	case domain.NetworkModeCreateUserV2, domain.NetworkModeCreateHost,
+		domain.NetworkModeCreateShared, domain.NetworkModeCreateBridged:
+		return
+	}
+
+	resp.Diagnostics.AddAttributeError(
+		req.Path,
+		"Invalid Network Mode",
+		fmt.Sprintf("Invalid network mode %q: mode must be %q, %q, %q, or %q.",
+			req.ConfigValue.ValueString(),
+			domain.NetworkModeCreateUserV2, domain.NetworkModeCreateHost,
+			domain.NetworkModeCreateShared, domain.NetworkModeCreateBridged),
+	)
+}
+
 // Configure receives the provider-configured client.
 func (r *networkResource) Configure(
 	_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse,
@@ -149,9 +198,7 @@ func (r *networkResource) Configure(
 
 // Create creates the network via the lima library.
 func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -163,6 +210,9 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	cfg, err := networkCreateInputFromModel(&model)
 	if err != nil {
@@ -190,9 +240,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 
 // Read refreshes the Terraform state from the live network.
 func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -205,26 +253,14 @@ func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
-	if !ok {
-		return
-	}
-
-	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Network.ListNetwork,
-		domain.ErrNetworkNotFound, "Unable to Read Network",
-		func(live domain.Network) {
-			model.ApplyNetwork(live)
-			resp.State.Set(ctx, &model)
-		},
-		&resp.Diagnostics)
+	readHostResource(ctx, r.client, resp, &model, model.Timeouts.Read, model.Host, model.Name.ValueString(),
+		networkListFrom, domain.ErrNetworkNotFound, "Unable to Read Network", applyNetworkModel)
 }
 
 // Update refreshes the live network state. Networks are immutable here: the
 // whole resource is replaced on attribute change (see PlanModifiers).
 func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -237,6 +273,9 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
 		return
@@ -248,9 +287,7 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 
 // Delete removes the network from Lima.
 func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -262,6 +299,9 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -289,6 +329,11 @@ func networkModelName(model *NetworkModel) string { return model.Name.ValueStrin
 
 // applyNetworkModel applies the live network state to the model.
 func applyNetworkModel(model *NetworkModel, net domain.Network) { model.ApplyNetwork(net) }
+
+// networkListFrom extracts the network list function from the host's services.
+func networkListFrom(services HostServices) func(context.Context, string) (domain.Network, error) {
+	return services.Network.ListNetwork
+}
 
 // networkCreateInput is the validated create input for a lima_network resource.
 type networkCreateInput struct {

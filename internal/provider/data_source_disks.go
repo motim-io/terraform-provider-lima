@@ -96,9 +96,7 @@ func (d *disksDataSource) Configure(
 
 // Read reads the live disk list.
 func (d *disksDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(d.client, &resp.Diagnostics) {
 		return
 	}
 

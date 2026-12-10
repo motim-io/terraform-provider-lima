@@ -313,7 +313,7 @@ func createAndCleanupDisk(t *testing.T, svc *lima.Service, name *string) {
 func createAndCleanupInstance(t *testing.T, svc *lima.Service, name *string) {
 	t.Helper()
 
-	err := svc.CreateInstance(t.Context(), *name, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+	_, err := svc.CreateInstance(t.Context(), *name, newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestDiskSize
@@ -340,7 +340,7 @@ func operateInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
-	err := svc.EditInstance(t.Context(), name, editCfg)
+	_, err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(%s) error = %v", name, err)
 	}

@@ -9,6 +9,11 @@ var (
 	ErrInstanceNotFound = errors.New("lima instance not found")
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = errors.New("instance is protected")
+	// ErrInstanceBroken is returned when an instance is in the broken state:
+	// Lima registered it but the VM failed to come up, so it is unusable and
+	// waiting for it to settle would spin forever. Consumers match it with
+	// errors.Is to abort polling and surface a dedicated diagnostic.
+	ErrInstanceBroken = errors.New("lima instance is in the broken state")
 	// ErrPostCreateFailure is returned when an instance was created but a
 	// post-create step (protection or autostart) failed. Consumers match it
 	// with errors.Is to recover partial state; the underlying cause stays

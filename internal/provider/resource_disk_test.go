@@ -26,7 +26,7 @@ import (
 func diskAttrs(overrides map[string]any) map[string]any {
 	attrs := map[string]any{
 		attrName:   diskName,
-		attrSize:   "20GiB",
+		attrSize:   testSizeSmall,
 		attrFormat: diskFormatQcow2,
 	}
 
@@ -45,8 +45,8 @@ func TestDiskMetadata(t *testing.T) {
 	var resp resource.MetadataResponse
 	res.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
 
-	if resp.TypeName != "lima_disk" {
-		t.Errorf("TypeName = %q, want %q", resp.TypeName, "lima_disk")
+	if resp.TypeName != typeNameDisk {
+		t.Errorf("TypeName = %q, want %q", resp.TypeName, typeNameDisk)
 	}
 }
 
@@ -1188,5 +1188,32 @@ func TestDiskSchemaFormatValidator(t *testing.T) {
 
 	if len(attr.Validators) != 1 {
 		t.Fatalf("format has %d validators, want 1 (qcow2/raw)", len(attr.Validators))
+	}
+}
+
+// TestDiskSizeZeroRejected pins the F15 guard: a zero size is rejected with
+// a clear message instead of reaching `limactl disk create --size=0` at
+// apply (the size regex accepts "0").
+func TestDiskSizeZeroRejected(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, diskAttrs(map[string]any{attrSize: "0GiB"})), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("Create() expected error for zero size, got none")
+	}
+
+	if !strings.Contains(resp.Diagnostics[0].Detail(), "positive") {
+		t.Errorf("Create() diagnostic = %q, want substring %q", resp.Diagnostics[0].Detail(), "positive")
+	}
+
+	if svc.lastCreate != nil {
+		t.Error("CreateDisk was called despite zero size")
 	}
 }

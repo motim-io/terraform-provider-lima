@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/goccy/go-yaml"
-
-	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // validateYAMLConfig checks that the YAML config is valid.
@@ -61,6 +61,41 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 	}
 
 	return ErrCreateInstanceRequiresConfig
+}
+
+// ValidateInstance runs `Limactl validate` on the resolved config — Lima's
+// authoritative template validation (full limayaml load + validate + VM type
+// resolution). Lima reads a config from a file path and derives the instance
+// name from that file name, so the YAML is written to a private temp directory
+// first. The name is used only for error context: the provider does not
+// constrain name shape, so it is not safe to embed in a file path.
+func (l Controller) ValidateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
+	if resolved == nil || len(resolved.YAML) == 0 {
+		return nil
+	}
+
+	dir, err := os.MkdirTemp("", validateTempDirPattern)
+	if err != nil {
+		// coverage: MkdirTemp fails only when the system temp dir is unwritable.
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	configPath := filepath.Join(dir, validateTempFileName)
+
+	err = os.WriteFile(configPath, resolved.YAML, validateTempFilePerm)
+	if err != nil {
+		// coverage: WriteFile on a fresh file in a private dir never fails.
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	_, err = l.Run(ctx, defaultSubCommandValidate, defaultTtyFalseFlag, configPath)
+	if err != nil {
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	return nil
 }
 
 // isInstanceProtected reports whether err indicates a protected instance.
@@ -131,18 +166,28 @@ func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 }
 
 // EnableAutostart runs `Limactl autostart enable` with the declarative
-// flags: `--condition=<condition>` and `--keep-alive=<keepAlive>` (autostart.go:
-// condition defaults to "login", keep-alive to true). An empty condition falls
-// back to Lima's default.
-func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
+// flags: `--condition=<condition>`, `--keep-alive=<keepAlive>`, and (when
+// non-empty) `--user=<user>` (autostart.go: condition defaults to "login",
+// keep-alive to true, user to $USER). An empty condition falls back to Lima's
+// default; the user flag is only honored by Lima with the "boot" condition.
+func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error {
 	if condition == "" {
 		condition = defaultAutostartCondition
 	}
 
-	_, err := l.Run(ctx, "autostart", "enable",
-		"--condition="+condition,
+	args := []string{
+		"autostart", "enable",
+		"--condition=" + condition,
 		fmt.Sprintf("--keep-alive=%t", keepAlive),
-		name)
+	}
+
+	if user != "" {
+		args = append(args, "--user="+user)
+	}
+
+	args = append(args, name)
+
+	_, err := l.Run(ctx, args...)
 
 	return err
 }
@@ -221,21 +266,7 @@ func (l Controller) ListInstance(ctx context.Context, name string) (Instance, er
 
 // ListAllInstances returns all Lima instances via `limactl list --json`.
 func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
-	out, err := l.Run(ctx, "list", "--json")
-	if err != nil {
-		return nil, err
-	}
-
-	instances, err := helpers.ParseJSONLines[Instance](out)
-	if err != nil {
-		return nil, fmt.Errorf("parse Limactl list output: %w", err)
-	}
-
-	if instances == nil {
-		return []Instance{}, nil
-	}
-
-	return instances, nil
+	return l.listJSONLines[Instance](ctx, "list", "list", "--json")
 }
 
 // ResolveTemplate expands a template reference into its effective YAML configuration.

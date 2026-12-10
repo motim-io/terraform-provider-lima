@@ -116,9 +116,7 @@ func (d *templatesDataSource) Configure(
 
 // Read reads the live template catalogue and classifies moving targets.
 func (d *templatesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(d.client, &resp.Diagnostics) {
 		return
 	}
 

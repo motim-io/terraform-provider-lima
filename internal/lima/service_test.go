@@ -168,6 +168,7 @@ func TestNewDefaultServiceWith(t *testing.T) {
 		Timeout:      0,
 		StartTimeout: 0,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 
@@ -193,6 +194,60 @@ func TestNewDefaultServiceWith(t *testing.T) {
 
 	if svc.StartTimeout == 0 {
 		t.Error("StartTimeout is zero")
+	}
+}
+
+// TestMustParseVersionPanics pins the F33 loud-failure behavior: parsing an
+// invalid version constant must panic with a message naming the constant
+// instead of silently degrading the controller's version bounds.
+func TestMustParseVersionPanics(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var panicked any
+
+	func() {
+		defer func() { panicked = recover() }()
+
+		lima.MustParseVersionFunc(testVersionFactory(), "not-a-version")
+	}()
+
+	if panicked == nil {
+		t.Fatal("MustParseVersionFunc() with an invalid version did not panic")
+	}
+
+	panicMsg := fmt.Sprint(panicked)
+	if !strings.Contains(panicMsg, "not-a-version") {
+		t.Errorf("panic message = %q, want it to name the invalid version", panicMsg)
+	}
+}
+
+// TestMustNewConfigRouterPanics pins the F34 loud-failure behavior: building a
+// ConfigRouter without the required YAML must panic with a clear message
+// instead of returning a nil router.
+func TestMustNewConfigRouterPanics(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var panicked any
+
+	func() {
+		defer func() { panicked = recover() }()
+
+		lima.MustNewConfigRouterFunc(lima.ConfigRouterOptions{
+			Controller: nil,
+			YAML:       nil,
+			Indent:     0,
+		})
+	}()
+
+	if panicked == nil {
+		t.Fatal("MustNewConfigRouterFunc() without YAML did not panic")
+	}
+
+	panicMsg := fmt.Sprint(panicked)
+	if !strings.Contains(panicMsg, "config router") {
+		t.Errorf("panic message = %q, want it to mention the config router", panicMsg)
 	}
 }
 
@@ -821,7 +876,7 @@ func TestServiceEnableAutostart(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EnableAutostart(t.Context(), "test", "login", true)
+	err := svc.EnableAutostart(t.Context(), "test", "login", true, "")
 	if err != nil {
 		t.Errorf("EnableAutostart() error = %v", err)
 	}
@@ -859,7 +914,7 @@ func TestServiceEditInstance(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EditInstance(t.Context(), "test", nil)
+	_, err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -878,7 +933,7 @@ func TestServiceCloneInstance(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -1067,7 +1122,7 @@ func TestServiceCreateInstanceError(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CreateInstance(t.Context(), "test", nil)
+	_, err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error, got nil")
 	}
@@ -1107,7 +1162,7 @@ func TestServiceCreateInstancePostCreateFailure(t *testing.T) {
 	cfg := newTestInstanceConfigWithImages()
 	cfg.Protected = true
 
-	err := svc.CreateInstance(t.Context(), testVMName, cfg)
+	_, err := svc.CreateInstance(t.Context(), testVMName, cfg)
 	if !errors.Is(err, lima.ErrPostCreateFailure) {
 		t.Errorf("CreateInstance() error = %v, want ErrPostCreateFailure", err)
 	}
@@ -1132,7 +1187,7 @@ func TestServiceCreateInstancePostCreateFailureAutostart(t *testing.T) {
 	cfg := newTestInstanceConfigWithImages()
 	cfg.Autostart = true
 
-	err := svc.CreateInstance(t.Context(), testVMName, cfg)
+	_, err := svc.CreateInstance(t.Context(), testVMName, cfg)
 	if !errors.Is(err, lima.ErrPostCreateFailure) {
 		t.Errorf("CreateInstance() error = %v, want ErrPostCreateFailure", err)
 	}
@@ -1830,7 +1885,7 @@ func TestServiceCreateInstanceKeyedLock(t *testing.T) {
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
 
-	err := svc.CreateInstance(t.Context(), "test", nil)
+	_, err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
 	}
@@ -1848,7 +1903,7 @@ func TestServiceCloneInstanceKeyedLock(t *testing.T) {
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -1866,7 +1921,7 @@ func TestServiceEditInstanceKeyedLock(t *testing.T) {
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
 
-	err := svc.EditInstance(t.Context(), "test", nil)
+	_, err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -2159,7 +2214,7 @@ func TestServiceCreateInstanceNonKeyedLockError(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CreateInstance(t.Context(), "test", nil)
+	_, err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
 	}
@@ -2177,7 +2232,7 @@ func TestServiceCloneInstanceNonKeyedLock(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -2195,7 +2250,7 @@ func TestServiceEditInstanceNonKeyedLock(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EditInstance(t.Context(), "test", nil)
+	_, err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -2611,7 +2666,7 @@ func TestServiceCreateInstanceConfigRouter(t *testing.T) {
 		testCmdCreateConfig: testOutputCreated,
 	})
 
-	err := svc.CreateInstance(t.Context(), "test", newTestInstanceConfigWithImages())
+	_, err := svc.CreateInstance(t.Context(), "test", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("CreateInstance() error = %v", err)
 	}
@@ -2627,7 +2682,7 @@ func TestServiceCloneInstanceConfigRouter(t *testing.T) {
 		testCmdCreateClone: testOutputCloned,
 	})
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", newTestInstanceConfigWithImages())
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -2643,7 +2698,7 @@ func TestServiceEditInstanceConfigRouter(t *testing.T) {
 		testCmdEditConfig: testOutputEdited,
 	})
 
-	err := svc.EditInstance(t.Context(), "test", newTestInstanceConfigWithImages())
+	_, err := svc.EditInstance(t.Context(), "test", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -2705,7 +2760,7 @@ func TestServiceCreateInstanceConfigRouterError(t *testing.T) {
 		c.CPUs = 2
 	})
 
-	err := svc.CreateInstance(t.Context(), "test", cfg)
+	_, err := svc.CreateInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error, got nil")
 	}
@@ -2732,7 +2787,7 @@ func TestServiceCloneInstanceConfigRouterError(t *testing.T) {
 		c.CPUs = 2
 	})
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
 	if err == nil {
 		t.Fatal("CloneInstance() expected error, got nil")
 	}
@@ -2759,7 +2814,7 @@ func TestServiceEditInstanceConfigRouterError(t *testing.T) {
 		c.CPUs = 2
 	})
 
-	err := svc.EditInstance(t.Context(), "test", cfg)
+	_, err := svc.EditInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("EditInstance() expected error, got nil")
 	}
@@ -2789,7 +2844,7 @@ func TestServiceCreateInstanceConfigRouterResolveError(t *testing.T) {
 		c.Config = ""
 	})
 
-	err := svc.CreateInstance(t.Context(), "test", cfg)
+	_, err := svc.CreateInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error from empty config, got nil")
 	}
@@ -2819,7 +2874,7 @@ func TestServiceCloneInstanceConfigRouterNoResolve(t *testing.T) {
 		c.Config = ""
 	})
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
 	if err != nil {
 		t.Fatalf("CloneInstance() unexpected error = %v", err)
 	}
@@ -2850,7 +2905,7 @@ func TestServiceEditInstanceConfigRouterResolveError(t *testing.T) {
 
 	cfg := newTestInstanceConfig(nil)
 
-	err := svc.EditInstance(t.Context(), "test", cfg)
+	_, err := svc.EditInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("EditInstance() expected error from ConfigRouter.Resolve, got nil")
 	}
@@ -2884,6 +2939,34 @@ func TestServiceDeleteInstanceKeepPolling(t *testing.T) {
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err == nil {
 		t.Fatal("DeleteInstance() expected timeout error from keep-polling, got nil")
+	}
+}
+
+// TestBrokenAbortsPolling pins F30: polling an instance that reports the
+// broken status aborts with a dedicated error instead of spinning until the
+// poll timeout. The scripted delete exits 0 without removing the instance —
+// how Lima behaves when the VM failed to come up but the command returns —
+// so the instance stays registered as Broken.
+func TestBrokenAbortsPolling(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake delete succeeds but the instance stays registered as Broken.
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDeleteTest: testOutputDeleted,
+		testListJSONTest:  `{"name":"test","status":"Broken"}`,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() on a broken instance succeeded, want an error")
+	}
+
+	if !errors.Is(err, lima.ErrInstanceBroken) {
+		t.Errorf("error = %v, want it to wrap ErrInstanceBroken (fast abort, not a timeout)", err)
 	}
 }
 
@@ -2974,7 +3057,7 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 		cfg.CPUs = 2
 	})
 
-	err := svc.CreateInstance(context.Background(), "test-no-lock", cfg)
+	_, err := svc.CreateInstance(context.Background(), "test-no-lock", cfg)
 	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
 	if !errors.Is(err, lima.ErrCreateInstanceRequiresConfig) {
 		t.Errorf("CreateInstance() error = %v, want ErrCreateInstanceRequiresConfig", err)
@@ -3008,7 +3091,7 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := svc.CloneInstance(ctx, "source", "dest", nil)
+	_, err := svc.CloneInstance(ctx, "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -3148,7 +3231,7 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 			"  digest: sha256:abc"
 	})
 
-	err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)
+	_, err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)
 	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
 	if !errors.Is(err, lima.ErrCreateInstanceRequiresConfig) {
 		t.Errorf("CreateInstance() error = %v, want ErrCreateInstanceRequiresConfig", err)
@@ -3183,7 +3266,7 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := svc.CloneInstance(ctx, "source", "dest", nil)
+	_, err := svc.CloneInstance(ctx, "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -3231,7 +3314,7 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 		cfg.CPUs = 2
 	})
 
-	err := svc.CreateInstance(ctx, "test", cfg)
+	_, err := svc.CreateInstance(ctx, "test", cfg)
 	if err == nil {
 		t.Fatal("expected error from ConfigRouter.Resolve failure")
 	}
@@ -3281,13 +3364,93 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 		cfg.CPUs = 2
 	})
 
-	err := svc.CloneInstance(ctx, "source", "dest", cfg)
+	_, err := svc.CloneInstance(ctx, "source", "dest", cfg)
 	if err == nil {
 		t.Fatal("expected error from ConfigRouter.Resolve failure")
 	}
 
 	if !strings.Contains(err.Error(), "resolve clone config") {
 		t.Errorf("CloneInstance() error = %v, want error containing 'resolve clone config'", err)
+	}
+}
+
+// ── ValidateInstance ───────────────────────────────────────────────────────────
+
+// TestServiceValidateInstance verifies ValidateInstance resolves the config and
+// runs `limactl validate` through the Controller; a valid config passes.
+func TestServiceValidateInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"validate": "config valid",
+	})
+
+	ctrl := &lima.Controller{
+		Path:          fakeLimactl,
+		Home:          testLimaHome,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     0})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
+
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
+
+	err := svc.ValidateInstance(t.Context(), testVMName, cfg)
+	if err != nil {
+		t.Fatalf("ValidateInstance() error = %v", err)
+	}
+}
+
+// TestServiceValidateInstance_ResolveFail verifies a config that fails to
+// resolve surfaces the resolve error before validate ever runs.
+func TestServiceValidateInstance_ResolveFail(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},
+		Indent: 0})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     0})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
+
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
+
+	err := svc.ValidateInstance(t.Context(), testVMName, cfg)
+	if err == nil {
+		t.Fatal("ValidateInstance() expected error from ConfigRouter.Resolve failure")
+	}
+
+	if !strings.Contains(err.Error(), "resolve instance config") {
+		t.Errorf("ValidateInstance() error = %v, want error containing 'resolve instance config'", err)
 	}
 }
 
@@ -3503,6 +3666,7 @@ func TestServiceViaSSHTransport(t *testing.T) {
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    sshTransport,
 	})
 
@@ -3552,6 +3716,7 @@ func TestServiceLocalDefaultUnchanged(t *testing.T) {
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 

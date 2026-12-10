@@ -75,7 +75,9 @@ func reconcileInstanceLists(ctx context.Context, model *InstanceModel, inst doma
 // reconcilableStatus reports whether Lima reports a settled status: drift
 // reconciliation only makes sense against a config that is not mid-transition.
 func reconcilableStatus(status string) bool {
-	return strings.EqualFold(status, statusRunning) || strings.EqualFold(status, statusStopped)
+	normalized := normalizeStatus(status)
+
+	return normalized == normalizedRunning || normalized == normalizedStopped
 }
 
 // reconcileModelList reconciles one declared list of the model in place

@@ -1,0 +1,147 @@
+package provider
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// ValidateConfig enforces the cross-attribute rules the schema cannot
+// express: each networks entry carries exactly one of name/socket, and port
+// forward ranges do not invert start/end. Without this, a socket-only entry
+// is unreachable (name was Required), an entry setting both produces a Lima
+// network block with both keys, and an inverted range fails only at apply.
+func (r *instanceResource) ValidateConfig(
+	ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var model InstanceModel
+
+	diags := req.Config.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	validateNetworksExclusivity(&model, &resp.Diagnostics)
+	validatePortForwardRanges(&model, &resp.Diagnostics)
+	validateAutostartUser(&model, &resp.Diagnostics)
+}
+
+// validateNetworksExclusivity enforces that each networks entry carries
+// exactly one of name/socket: `name` references a managed lima_network
+// resource, `socket` is a raw QEMU socket. Unknown values (e.g. derived from
+// other resources) cannot be validated and are skipped.
+func validateNetworksExclusivity(model *InstanceModel, diags *diag.Diagnostics) {
+	if model.Networks.IsNull() || model.Networks.IsUnknown() {
+		return
+	}
+
+	networksPath := path.Root(attrNetworks)
+
+	for idx, element := range model.Networks.Elements() {
+		checkNetworkEntryExclusivity(element, networksPath.AtListIndex(idx), diags)
+	}
+}
+
+// checkNetworkEntryExclusivity validates one networks entry: exactly one of
+// name/socket must carry a known, non-blank value.
+func checkNetworkEntryExclusivity(element attr.Value, entryPath path.Path, diags *diag.Diagnostics) {
+	obj, ok := element.(types.Object)
+	if !ok || obj.IsNull() || obj.IsUnknown() {
+		return
+	}
+
+	attributes := obj.Attributes()
+	name := knownNonEmptyString(attributes[attrName])
+	socket := knownNonEmptyString(attributes[attrSocket])
+
+	switch {
+	case name && socket:
+		diags.AddAttributeError(entryPath.AtName(attrSocket), summaryInvalidInstanceConfig,
+			"networks entries set both `name` and `socket`; exactly one is required")
+
+	case !name && !socket:
+		diags.AddAttributeError(entryPath.AtName(attrName), summaryInvalidInstanceConfig,
+			"networks entries require exactly one of `name` or `socket`")
+	}
+}
+
+// knownNonEmptyString reports whether an attribute value carries a known,
+// non-blank string.
+func knownNonEmptyString(value attr.Value) bool {
+	s, ok := value.(types.String)
+	if !ok || s.IsNull() || s.IsUnknown() {
+		return false
+	}
+
+	return strings.TrimSpace(s.ValueString()) != ""
+}
+
+// validatePortForwardRanges rejects port forward ranges whose start exceeds
+// their end: Lima decodes these into a [2]int and fails at apply. Element
+// count is rejected at decode time; unknown values are skipped.
+func validatePortForwardRanges(model *InstanceModel, diags *diag.Diagnostics) {
+	if model.PortForwards.IsNull() || model.PortForwards.IsUnknown() {
+		return
+	}
+
+	forwardsPath := path.Root(attrPortForwards)
+
+	for idx, element := range model.PortForwards.Elements() {
+		obj, ok := element.(types.Object)
+		if !ok || obj.IsNull() || obj.IsUnknown() {
+			continue
+		}
+
+		attributes := obj.Attributes()
+		entryPath := forwardsPath.AtListIndex(idx)
+
+		checkPortRange(attributes, attrGuestPortRange, entryPath, diags)
+		checkPortRange(attributes, attrHostPortRange, entryPath, diags)
+	}
+}
+
+// checkPortRange validates one optional port-range attribute of a port
+// forward entry: when present with exactly two elements, the start must not
+// exceed the end.
+func checkPortRange(
+	attributes map[string]attr.Value, name string, entryPath path.Path, diags *diag.Diagnostics,
+) {
+	values := intsFromAttrs(attributes, name)
+	if values == nil || len(values) != portForwardRangeElementCount {
+		return
+	}
+
+	if values[0] > values[1] {
+		diags.AddAttributeError(entryPath.AtName(name), summaryInvalidInstanceConfig,
+			fmt.Sprintf("port range start %d exceeds end %d", values[0], values[1]))
+	}
+}
+
+// validateAutostartUser warns when autostart_user is set but the autostart
+// condition is not "boot": Lima honors the --user flag only under the boot
+// condition, so the configured user would be silently ignored. An unknown
+// condition cannot be evaluated yet and is skipped; the warning is best-effort
+// and never fails the plan.
+func validateAutostartUser(model *InstanceModel, diags *diag.Diagnostics) {
+	user := model.AutostartUser
+	condition := model.AutostartCondition
+
+	userSet := !user.IsNull() && !user.IsUnknown() && user.ValueString() != ""
+	if !userSet || condition.IsUnknown() {
+		return
+	}
+
+	if condition.ValueString() != autostartConditionBoot {
+		diags.AddWarning("Autostart User Ignored", fmt.Sprintf(
+			"autostart_user is only honored when autostart_condition = %q; "+
+				"the instance will run as the default user instead", autostartConditionBoot))
+	}
+}
