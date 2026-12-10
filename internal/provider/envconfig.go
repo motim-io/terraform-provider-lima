@@ -33,11 +33,16 @@ func stringOrEnv(attr types.String, envKey string) string {
 }
 
 // int64OrEnv returns the attribute value when positive, otherwise the parsed
-// environment value. A malformed or negative env value is an error naming the
-// variable; 0 (from attribute, env, or unset) means "no preference".
+// environment value. A negative attribute or a malformed/negative env value is
+// an error; 0 (from attribute, env, or unset) means "no preference".
 func int64OrEnv(attr types.Int64, envKey string) (int64, error) {
-	if attr.ValueInt64() > 0 {
-		return attr.ValueInt64(), nil
+	attrValue := attr.ValueInt64()
+	if attrValue < 0 {
+		return 0, fmt.Errorf("invalid attribute value %d: %w", attrValue, errNegativeValue)
+	}
+
+	if attrValue > 0 {
+		return attrValue, nil
 	}
 
 	raw := os.Getenv(envKey)
@@ -51,7 +56,7 @@ func int64OrEnv(attr types.Int64, envKey string) (int64, error) {
 	}
 
 	if value < 0 {
-		return 0, fmt.Errorf("invalid %s=%d: %w", envKey, value, errNegativeEnvValue)
+		return 0, fmt.Errorf("invalid %s=%d: %w", envKey, value, errNegativeValue)
 	}
 
 	return value, nil

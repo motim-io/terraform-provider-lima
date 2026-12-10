@@ -48,7 +48,7 @@ var (
 	errInvalidOsOptsObject          = errors.New("os_opts must not be a null object; absence is handled by the caller")
 	errInvalidResourceID            = errors.New("invalid resource ID")
 	errInvalidSnapshotImport        = errors.New("invalid snapshot import ID")
-	errNegativeEnvValue             = errors.New("must not be negative")
+	errNegativeValue                = errors.New("must not be negative")
 )
 
 // Exported sentinels for provider configuration validation and per-host
