@@ -308,7 +308,7 @@ func TestAccInstanceAutostart(t *testing.T) {
 	registerInstanceCleanup(t, svc, &instanceName)
 
 	// ── 2. Enable autostart ───────────────────────────────────────────────
-	err = svc.EnableAutostart(t.Context(), instanceName, "login", true)
+	err = svc.EnableAutostart(t.Context(), instanceName, "login", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart(%s) error = %v", instanceName, err)
 	}

@@ -1145,7 +1145,7 @@ func TestAccServiceAutostart(t *testing.T) {
 	// Register cleanup immediately — a failure mid-test still deletes.
 	registerInstanceCleanup(t, svc, &instanceName)
 
-	err = svc.EnableAutostart(t.Context(), instanceName, "login", true)
+	err = svc.EnableAutostart(t.Context(), instanceName, "login", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}

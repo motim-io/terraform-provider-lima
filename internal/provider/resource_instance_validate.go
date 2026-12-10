@@ -31,6 +31,7 @@ func (r *instanceResource) ValidateConfig(
 
 	validateNetworksExclusivity(&model, &resp.Diagnostics)
 	validatePortForwardRanges(&model, &resp.Diagnostics)
+	validateAutostartUser(&model, &resp.Diagnostics)
 }
 
 // validateNetworksExclusivity enforces that each networks entry carries
@@ -121,5 +122,26 @@ func checkPortRange(
 	if values[0] > values[1] {
 		diags.AddAttributeError(entryPath.AtName(name), summaryInvalidInstanceConfig,
 			fmt.Sprintf("port range start %d exceeds end %d", values[0], values[1]))
+	}
+}
+
+// validateAutostartUser warns when autostart_user is set but the autostart
+// condition is not "boot": Lima honors the --user flag only under the boot
+// condition, so the configured user would be silently ignored. An unknown
+// condition cannot be evaluated yet and is skipped; the warning is best-effort
+// and never fails the plan.
+func validateAutostartUser(model *InstanceModel, diags *diag.Diagnostics) {
+	user := model.AutostartUser
+	condition := model.AutostartCondition
+
+	userSet := !user.IsNull() && !user.IsUnknown() && user.ValueString() != ""
+	if !userSet || condition.IsUnknown() {
+		return
+	}
+
+	if condition.ValueString() != autostartConditionBoot {
+		diags.AddWarning("Autostart User Ignored", fmt.Sprintf(
+			"autostart_user is only honored when autostart_condition = %q; "+
+				"the instance will run as the default user instead", autostartConditionBoot))
 	}
 }

@@ -59,8 +59,9 @@ type InstanceProtector interface {
 // InstanceAutostarter covers Lima instance autostart operations.
 type InstanceAutostarter interface {
 	// EnableAutostart registers the instance for automatic startup with the
-	// given condition ("login" or "boot") and keep-alive behavior.
-	EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error
+	// given condition ("login" or "boot"), keep-alive behavior, and macOS user
+	// (empty defers to Lima's $USER default; only honored with "boot").
+	EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error
 	DisableAutostart(ctx context.Context, name string) error
 }
 

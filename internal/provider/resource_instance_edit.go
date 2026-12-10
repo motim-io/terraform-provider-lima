@@ -498,7 +498,8 @@ func (r *instanceResource) applyAutostart(
 
 	err := svc.EnableAutostart(ctx, name,
 		plan.AutostartCondition.ValueString(),
-		knownBool(plan.AutostartKeepAlive) && plan.AutostartKeepAlive.ValueBool())
+		knownBool(plan.AutostartKeepAlive) && plan.AutostartKeepAlive.ValueBool(),
+		plan.AutostartUser.ValueString())
 	if err != nil {
 		return fmt.Errorf("enable autostart: %w", err)
 	}
@@ -510,7 +511,8 @@ func (r *instanceResource) applyAutostart(
 // equal in plan and state.
 func autostartFlagsUnchanged(plan, state InstanceModel) bool {
 	return plan.AutostartCondition.Equal(state.AutostartCondition) &&
-		plan.AutostartKeepAlive.Equal(state.AutostartKeepAlive)
+		plan.AutostartKeepAlive.Equal(state.AutostartKeepAlive) &&
+		plan.AutostartUser.Equal(state.AutostartUser)
 }
 
 // startInstanceWithTolerance starts the VM and tolerates a degraded start:

@@ -30,7 +30,7 @@ type (
 	}
 	// CLIInstanceControl is the autostart/protection slice of the concrete Controller.
 	CLIInstanceControl interface {
-		EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error
+		EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error
 		DisableAutostart(ctx context.Context, name string) error
 		ProtectInstance(ctx context.Context, name string) error
 		UnprotectInstance(ctx context.Context, name string) error
@@ -617,9 +617,9 @@ func (s *Service) UnprotectInstance(ctx context.Context, name string) error {
 }
 
 // EnableAutostart enables autostart for an instance with the given
-// condition and keep-alive behavior.
-func (s *Service) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
-	return s.wrap(s.Controller.EnableAutostart(ctx, name, condition, keepAlive), "enable autostart")
+// condition, keep-alive behavior, and macOS user.
+func (s *Service) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error {
+	return s.wrap(s.Controller.EnableAutostart(ctx, name, condition, keepAlive, user), "enable autostart")
 }
 
 // DisableAutostart disables autostart for an instance.
@@ -844,7 +844,7 @@ func (s *Service) applyCreateControls(ctx context.Context, name string, cfg *Ins
 	if cfg.Autostart {
 		keepAlive := cfg.AutostartKeepAlive == nil || *cfg.AutostartKeepAlive
 
-		err := s.EnableAutostart(ctx, name, cfg.AutostartCondition, keepAlive)
+		err := s.EnableAutostart(ctx, name, cfg.AutostartCondition, keepAlive, cfg.AutostartUser)
 		if err != nil {
 			return fmt.Errorf("enable autostart: %w", err)
 		}

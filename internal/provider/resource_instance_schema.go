@@ -217,7 +217,7 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 }
 
 // instanceAutostartAttributes returns the autostart attributes: the boolean
-// switch plus the declarative condition/keep-alive flags applied through
+// switch plus the declarative condition/keep-alive/user flags applied through
 // `limactl autostart enable`.
 func instanceAutostartAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
@@ -239,6 +239,12 @@ func instanceAutostartAttributes() map[string]schema.Attribute {
 			Default:  booldefault.StaticBool(true),
 			Description: "Let Lima restart the instance when the host agent exits " +
 				"unexpectedly. Only relevant when `autostart = true`.",
+		},
+		attrAutostartUser: schema.StringAttribute{
+			Optional: true,
+			Description: "macOS-only: the username the instance runs as when " +
+				"`autostart_condition = \"boot\"`. Defaults to the current user " +
+				"(`$USER`). Lima ignores it under any other condition.",
 		},
 	}
 }

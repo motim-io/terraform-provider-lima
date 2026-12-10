@@ -876,7 +876,7 @@ func TestServiceEnableAutostart(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EnableAutostart(t.Context(), "test", "login", true)
+	err := svc.EnableAutostart(t.Context(), "test", "login", true, "")
 	if err != nil {
 		t.Errorf("EnableAutostart() error = %v", err)
 	}

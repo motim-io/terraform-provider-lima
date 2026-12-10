@@ -8,6 +8,7 @@ const (
 	attrAutostart               = "autostart"
 	attrAutostartCondition      = "autostart_condition"
 	attrAutostartKeepAlive      = "autostart_keep_alive"
+	attrAutostartUser           = "autostart_user"
 	attrRunning                 = "running"
 	attrSSHUser                 = "ssh_user"
 	attrLimaVersion             = "lima_version"
@@ -42,9 +43,11 @@ const (
 	configHashRecovered = "recovered-hash"
 	configHashRead      = "read-hash"
 
-	// Declarative autostart condition values (M7).
+	// Declarative autostart condition values (M7) and the autostart_user test
+	// username.
 	autostartConditionBoot  = "boot"
 	autostartConditionLogin = "login"
+	autostartTestUser       = "bob"
 	attrCPUs                = "cpus"
 	attrFormat              = "format"
 	attrActualFormat        = "actual_format"

@@ -31,6 +31,7 @@ type InstanceModel struct {
 	Autostart             types.Bool     `tfsdk:"autostart"`
 	AutostartCondition    types.String   `tfsdk:"autostart_condition"`
 	AutostartKeepAlive    types.Bool     `tfsdk:"autostart_keep_alive"`
+	AutostartUser         types.String   `tfsdk:"autostart_user"`
 	Running               types.Bool     `tfsdk:"running"`
 	Arch                  types.String   `tfsdk:"arch"`
 	Timezone              types.String   `tfsdk:"timezone"`
@@ -259,6 +260,7 @@ func applyScalarInstanceFields(model InstanceModel, cfg *domain.InstanceConfig) 
 	cfg.Autostart = knownBool(model.Autostart) && model.Autostart.ValueBool()
 	cfg.AutostartCondition = model.AutostartCondition.ValueString()
 	cfg.AutostartKeepAlive = boolPtrFromTypes(model.AutostartKeepAlive)
+	cfg.AutostartUser = model.AutostartUser.ValueString()
 }
 
 // applyImageInstanceFields decodes the images, additional disks, and mounts sections.

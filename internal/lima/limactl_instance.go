@@ -166,18 +166,28 @@ func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 }
 
 // EnableAutostart runs `Limactl autostart enable` with the declarative
-// flags: `--condition=<condition>` and `--keep-alive=<keepAlive>` (autostart.go:
-// condition defaults to "login", keep-alive to true). An empty condition falls
-// back to Lima's default.
-func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
+// flags: `--condition=<condition>`, `--keep-alive=<keepAlive>`, and (when
+// non-empty) `--user=<user>` (autostart.go: condition defaults to "login",
+// keep-alive to true, user to $USER). An empty condition falls back to Lima's
+// default; the user flag is only honored by Lima with the "boot" condition.
+func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error {
 	if condition == "" {
 		condition = defaultAutostartCondition
 	}
 
-	_, err := l.Run(ctx, "autostart", "enable",
-		"--condition="+condition,
+	args := []string{
+		"autostart", "enable",
+		"--condition=" + condition,
 		fmt.Sprintf("--keep-alive=%t", keepAlive),
-		name)
+	}
+
+	if user != "" {
+		args = append(args, "--user="+user)
+	}
+
+	args = append(args, name)
+
+	_, err := l.Run(ctx, args...)
 
 	return err
 }

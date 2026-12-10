@@ -857,6 +857,12 @@ type InstanceConfig struct {
 	// host agent exits unexpectedly. Applied via CLI (autostart enable
 	// --keep-alive), not YAML. Nil means Lima's default (true).
 	AutostartKeepAlive *bool `yaml:"-"`
+
+	// AutostartUser is the macOS username the instance runs as when
+	// autostarting at boot. Applied via CLI (autostart enable --user), not
+	// YAML. Empty means Lima's default ($USER); only honored with the "boot"
+	// condition.
+	AutostartUser string `yaml:"-"`
 }
 
 // ResolvedConfig is the output of the config router.

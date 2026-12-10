@@ -151,6 +151,7 @@ const (
 	attrAutostart             = "autostart"
 	attrAutostartCondition    = "autostart_condition"
 	attrAutostartKeepAlive    = "autostart_keep_alive"
+	attrAutostartUser         = "autostart_user"
 	attrRunning               = "running"
 	attrStatus                = "status"
 	attrRawStatus             = "raw_status"
@@ -274,4 +275,8 @@ const (
 	// instanceLimaVersionDescription is the shared schema description of the
 	// Lima version that created an instance.
 	instanceLimaVersionDescription = "Lima version that created the instance."
+
+	// autostartConditionBoot is Lima's boot autostart condition. It is the
+	// only condition under which autostart_user (limactl --user) is honored.
+	autostartConditionBoot = "boot"
 )

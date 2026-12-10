@@ -387,6 +387,70 @@ func TestInstanceIntRangeDescriptions(t *testing.T) {
 	}
 }
 
+// autostartUserCase describes one autostart_user/condition warning scenario.
+type autostartUserCase struct {
+	name     string
+	attrs    map[string]any
+	wantWarn bool
+}
+
+// TestAutostartUserWarning pins the F28 cross-attribute rule: Lima honors
+// autostart_user only when autostart_condition = "boot"; setting it under any
+// other condition (or leaving the condition at its "login" default) warns
+// without failing the plan.
+func TestAutostartUserWarning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	testCases := []autostartUserCase{
+		{
+			name: "user under login condition warns",
+			attrs: map[string]any{
+				attrAutostartUser:      autostartTestUser,
+				attrAutostartCondition: autostartConditionLogin,
+			},
+			wantWarn: true,
+		},
+		{
+			name:     "user under default condition warns",
+			attrs:    map[string]any{attrAutostartUser: autostartTestUser},
+			wantWarn: true,
+		},
+		{
+			name: "user under boot condition does not warn",
+			attrs: map[string]any{
+				attrAutostartUser:      autostartTestUser,
+				attrAutostartCondition: autostartConditionBoot,
+			},
+			wantWarn: false,
+		},
+		{
+			name:     "no user does not warn",
+			attrs:    map[string]any{attrAutostartCondition: autostartConditionLogin},
+			wantWarn: false,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+			resp := validateInstanceConfig(t, res, testCase.attrs)
+
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("ValidateConfig() unexpected errors: %v", resp.Diagnostics)
+			}
+
+			if testCase.wantWarn {
+				assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, "Autostart User Ignored")
+			} else if hasWarning(resp.Diagnostics) {
+				t.Errorf("ValidateConfig() unexpected warnings: %v", resp.Diagnostics)
+			}
+		})
+	}
+}
+
 // ── Plan-time config validation (F17) ───────────────────────────────────────
 
 // planValidateClient builds the host-capable client for the ModifyPlan

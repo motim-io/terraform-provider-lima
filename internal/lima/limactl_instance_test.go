@@ -443,7 +443,7 @@ func TestEnableAutostart(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "login", true)
+	err := client.EnableAutostart(t.Context(), "test-instance", "login", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
@@ -462,12 +462,15 @@ func TestEnableAutostartFlags(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false)
+	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
 
-	want := []string{testAutostartSubcommand, "enable", "--condition=boot", "--keep-alive=false", testEditTargetName}
+	want := []string{
+		testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+		"--keep-alive=false", testEditTargetName,
+	}
 
 	got := readEditArgs(t, argsFile)
 	if !slices.Equal(got, want) {
@@ -487,16 +490,72 @@ func TestEnableAutostartEmptyConditionDefaults(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "", true)
+	err := client.EnableAutostart(t.Context(), "test-instance", "", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
 
-	want := []string{testAutostartSubcommand, "enable", "--condition=login", "--keep-alive=true", testEditTargetName}
+	want := []string{
+		testAutostartSubcommand, testAutostartEnableAction, "--condition=login",
+		testAutostartKeepAliveFlag, testEditTargetName,
+	}
 
 	got := readEditArgs(t, argsFile)
 	if !slices.Equal(got, want) {
 		t.Errorf("EnableAutostart() args = %#v, want %#v", got, want)
+	}
+}
+
+// TestEnableAutostartUser pins the F28 --user flag: `limactl autostart enable
+// --user=<u>` carries the macOS username when set and omits the flag when
+// empty (cmd/limactl/autostart.go: --user defaults to $USER, used only with
+// --condition=boot).
+func TestEnableAutostartUser(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		user string
+		want []string
+	}{
+		{
+			name: "user flag passed when set",
+			user: "bob",
+			want: []string{
+				testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+				testAutostartKeepAliveFlag, "--user=bob", testEditTargetName,
+			},
+		},
+		{
+			name: "user flag omitted when empty",
+			user: "",
+			want: []string{
+				testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+				testAutostartKeepAliveFlag, testEditTargetName,
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
+
+			client := newTestController(t, fakeLimactl)
+
+			err := client.EnableAutostart(t.Context(), "test-instance", "boot", true, test.user)
+			if err != nil {
+				t.Fatalf("EnableAutostart() error = %v", err)
+			}
+
+			got := readEditArgs(t, argsFile)
+			if !slices.Equal(got, test.want) {
+				t.Errorf("EnableAutostart() args = %#v, want %#v", got, test.want)
+			}
+		})
 	}
 }
 

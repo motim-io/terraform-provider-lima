@@ -1581,10 +1581,11 @@ type autostartFlagCase struct {
 	wantCalls      int
 	wantCondition  string
 	wantKeepAlive  bool
+	wantUser       string
 }
 
 // TestInstanceUpdateAutostartFlags pins the M7 update behavior: enabling
-// autostart passes the planned condition/keep-alive to EnableAutostart;
+// autostart passes the planned condition/keep-alive/user to EnableAutostart;
 // changing the flags while autostart stays on re-applies them; unchanged
 // flags are a no-op.
 func TestInstanceUpdateAutostartFlags(t *testing.T) {
@@ -1603,6 +1604,7 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			wantCalls:      1,
 			wantCondition:  autostartConditionBoot,
 			wantKeepAlive:  false,
+			wantUser:       "",
 		},
 		{
 			name: "flag change while enabled re-applies",
@@ -1619,6 +1621,7 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			wantCalls:     1,
 			wantCondition: autostartConditionBoot,
 			wantKeepAlive: true,
+			wantUser:      "",
 		},
 		{
 			name: "unchanged flags are a no-op",
@@ -1635,6 +1638,7 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			wantCalls:     0,
 			wantCondition: "",
 			wantKeepAlive: false,
+			wantUser:      "",
 		},
 	}
 
@@ -1645,6 +1649,34 @@ func TestInstanceUpdateAutostartFlags(t *testing.T) {
 			runAutostartFlagCase(t, testCase)
 		})
 	}
+}
+
+// TestInstanceUpdateAutostartUserChange pins that changing autostart_user
+// while autostart stays on re-applies the flags (the user is part of the
+// declarative flag set autostartFlagsUnchanged compares).
+func TestInstanceUpdateAutostartUserChange(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	runAutostartFlagCase(t, autostartFlagCase{
+		name: "user change while enabled re-applies",
+		planOverrides: map[string]any{
+			attrAutostart:          true,
+			attrAutostartCondition: autostartConditionBoot,
+			attrAutostartKeepAlive: true,
+			attrAutostartUser:      autostartTestUser,
+		},
+		stateOverrides: map[string]any{
+			attrAutostart:          true,
+			attrAutostartCondition: autostartConditionBoot,
+			attrAutostartKeepAlive: true,
+			attrAutostartUser:      "alice",
+		},
+		wantCalls:     1,
+		wantCondition: autostartConditionBoot,
+		wantKeepAlive: true,
+		wantUser:      autostartTestUser,
+	})
 }
 
 // runAutostartFlagCase runs one autostart-flag scenario through Update and
@@ -1691,6 +1723,41 @@ func runAutostartFlagCase(t *testing.T, testCase autostartFlagCase) {
 	if svc.autostartKeepAlive != testCase.wantKeepAlive {
 		t.Errorf("EnableAutostart keep-alive = %t, want %t",
 			svc.autostartKeepAlive, testCase.wantKeepAlive)
+	}
+
+	if svc.autostartUser != testCase.wantUser {
+		t.Errorf("EnableAutostart user = %q, want %q",
+			svc.autostartUser, testCase.wantUser)
+	}
+}
+
+// TestAutostartUser pins the F28 attribute: autostart_user = "bob" together
+// with autostart_condition = "boot" reaches EnableAutostart as the user flag.
+func TestAutostartUser(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{
+		attrAutostart:          true,
+		attrAutostartCondition: autostartConditionBoot,
+		attrAutostartUser:      autostartTestUser,
+	})
+	stateAttrs := instanceAttrs(map[string]any{attrAutostart: false})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	if svc.autostartUser != autostartTestUser {
+		t.Errorf("EnableAutostart user = %q, want %q", svc.autostartUser, autostartTestUser)
 	}
 }
 
