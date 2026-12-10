@@ -86,6 +86,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - **Body** (optional): after a blank line, explain **why**, not how. Reference issue numbers when applicable.
 - **Language**: English only for commit messages and user-facing docs; internal audit artifacts under `docs/superpowers/` may use the operator's language.
 - **Prohibited**: `Co-Authored-By:` trailers referencing Claude/OpenCode/Copilot/any AI tool; any mention of AI code assistants in the body (e.g., "Generated with Claude Code", 🤖); non-semantic messages (`.`, `initial commit`, `wip`).
+- **Merge commits**: exempt from the semantic-release `type(scope)` format. Merges of automation worktree branches into `dev` use the `merge:` prefix; the `dev` → `master` promotion merge uses the `release:` prefix. Keep the subject succinct and carry a changelog (Added/Fixed/Changed/Docs) in the body to feed release notes.
 
 ## Architecture
 
