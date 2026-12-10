@@ -137,6 +137,13 @@ type HostInfo struct {
 	Templates []TemplateInfo `json:"templates"`
 }
 
+// TemplateRefPrefix marks a Lima catalogue template reference
+// ("template:ubuntu") as opposed to a local template file path. It is the
+// single source for the prefix shared by the provider (attribute handling)
+// and the lima config router (resolution), mirroring Lima's own
+// resolveTemplate convention.
+const TemplateRefPrefix = "template:"
+
 // TemplateInfo is one entry of the template catalogue.
 type TemplateInfo struct {
 	Name     string `json:"name"`
