@@ -25,20 +25,31 @@ const (
 	UnixPathMax = 104
 )
 
-// SocketPathExcess returns how many characters Lima's SSH socket path
-// (<home>/<name>/ssh.sock.<random>) must be shortened by to fit inside
-// UnixPathMax, or a non-positive value when it already fits. A path exactly
-// at the limit must be shortened by 1. An empty home falls back to ~/.lima,
-// as Lima treats an unset LIMA_HOME. A leading "~" or "~/..." in home
-// expands to the real home directory; "~user" and any other form stays
-// literal — Lima does not expand them. The home is then resolved exactly as
-// Lima's LimaDir does — made absolute, then symlink-resolved when it exists —
-// so a relative or symlinked LIMA_HOME measures the same budget Lima sees.
-func SocketPathExcess(home, name string) int {
+// ResolveHome resolves home exactly as Lima's LimaDir does, so a budget
+// measured against it is the budget Lima itself measures:
+//
+//   - An empty home falls back to ~/.lima, as Lima treats an unset
+//     LIMA_HOME (Lima's dirnames.DotLima).
+//   - A leading "~" or "~/..." expands to the real home directory; "~user"
+//     and any other form stays literal — Lima does not expand them.
+//   - filepath.Abs makes the home absolute (Lima applies it to every home).
+//   - filepath.EvalSymlinks resolves symlinks when the home exists (e.g.
+//     /tmp on macOS is a symlink to /private/tmp). Lima returns the
+//     absolute path untouched when the home directory does not exist, and
+//     EvalSymlinks fails the same way here, so a missing home keeps its
+//     absolute form.
+//
+// Divergences from Lima (all best-effort, all effectively unreachable):
+// Lima errors out when os.UserHomeDir fails on an empty home or when
+// filepath.Abs fails (Getwd error); this keeps the empty home (which then
+// resolves to the absolute working directory) or the relative path instead,
+// because a plan-time check should report a budget rather than fail on
+// environment quirks. EvalSymlinks failing on an existing home (e.g.
+// permissions) likewise keeps the absolute path where Lima would error.
+func ResolveHome(home string) string {
 	// An empty home means "unset", exactly as Lima treats an empty
-	// LIMA_HOME: fall back to ~/.lima (Lima's dirnames.DotLima). Callers
-	// resolve the default before reaching the guard; this mirrors Lima for
-	// direct callers and tests.
+	// LIMA_HOME: fall back to ~/.lima. Callers resolve the default before
+	// reaching the guard; this mirrors Lima for direct callers and tests.
 	if home == "" {
 		homeDir, err := os.UserHomeDir()
 		if err == nil {
@@ -56,14 +67,10 @@ func SocketPathExcess(home, name string) int {
 	}
 
 	// Mirror Lima's LimaDir resolution: filepath.Abs first, then
-	// EvalSymlinks. Lima returns the absolute path untouched when the home
-	// directory does not exist, and EvalSymlinks fails the same way here, so
-	// the best-effort fallback below reproduces Lima's behavior for both
-	// cases: a relative home resolves against the working directory and a
-	// symlinked home (e.g. /tmp on macOS, a symlink to /private/tmp)
-	// measures its resolved target. If EvalSymlinks fails on an existing
-	// home (e.g. permissions), Lima errors out; this keeps the absolute
-	// path instead — a best-effort divergence.
+	// EvalSymlinks. A relative home resolves against the working directory
+	// and a symlinked home (e.g. /tmp on macOS) measures its resolved
+	// target; a missing home keeps its absolute form because EvalSymlinks
+	// fails on it, exactly as Lima's Stat/EvalSymlinks pair does.
 	abs, err := filepath.Abs(home)
 	if err == nil {
 		home = abs
@@ -73,6 +80,18 @@ func SocketPathExcess(home, name string) int {
 	if err == nil {
 		home = resolved
 	}
+
+	return home
+}
+
+// SocketPathExcess returns how many characters Lima's SSH socket path
+// (<home>/<name>/ssh.sock.<random>) must be shortened by to fit inside
+// UnixPathMax, or a non-positive value when it already fits. A path exactly
+// at the limit must be shortened by 1. The home is resolved exactly as
+// Lima's LimaDir does — see ResolveHome — so a relative or symlinked
+// LIMA_HOME measures the same budget Lima sees.
+func SocketPathExcess(home, name string) int {
+	home = ResolveHome(home)
 
 	// Mirror Lima's own measurement: Lima checks
 	// len(filepath.Join(instDir, filenames.LongestSock)) where

@@ -98,34 +98,12 @@ func socketPathExcessTests() []struct {
 // inst) by mirroring Lima's own measurement: Lima checks
 // len(filepath.Join(instDir, LongestSock)) where instDir =
 // filepath.Join(limaDir, name) and LongestSock is "ssh.sock." + 16 random
-// characters, against UnixPathMax. The oracle mirrors the full resolution
-// chain — empty-home default, ~ expansion, filepath.Abs, EvalSymlinks when
-// the home exists, and filepath.Join cleaning — so it agrees with Lima's
-// measurement for canonical and non-canonical homes alike.
+// characters, against UnixPathMax. The home resolution is shared with the
+// implementation via helpers.ResolveHome; the oracle independently pins the
+// join measurement and the boundary formula, which TestSocketPathExcessBoundary
+// anchors with hand-computed absolute values.
 func socketPathWantExcess(home, inst string) int {
-	if home == "" {
-		homeDir, err := os.UserHomeDir()
-		if err == nil {
-			home = filepath.Join(homeDir, ".lima")
-		}
-	}
-
-	if home == "~" || strings.HasPrefix(home, "~/") {
-		expanded, err := os.UserHomeDir()
-		if err == nil {
-			home = filepath.Join(expanded, strings.TrimPrefix(home, "~"))
-		}
-	}
-
-	abs, err := filepath.Abs(home)
-	if err == nil {
-		home = abs
-	}
-
-	resolved, err := filepath.EvalSymlinks(home)
-	if err == nil {
-		home = resolved
-	}
+	home = helpers.ResolveHome(home)
 
 	sock := helpers.SSHSockSuffix + strings.Repeat("0", helpers.SSHSockRandomLen)
 	total := len(filepath.Join(filepath.Join(home, inst), sock))
@@ -255,17 +233,11 @@ func TestSocketPathExcessBoundary(t *testing.T) {
 	}
 }
 
-// TestSocketPathExcessSymlinkedHome pins that a symlinked home is measured
-// through its resolved target, exactly as Lima's LimaDir does: Lima applies
-// filepath.EvalSymlinks to an existing LIMA_HOME, so a home like /tmp on
-// macOS (a symlink to /private/tmp) measures the resolved path. The test
-// builds its own symlink (link → real-home-dir) so it does not depend on
-// platform layout, and anchors the expectation on the resolved path: the
-// link is shorter than the resolved target, so an implementation that
-// measured the unresolved link reports a different excess.
-func TestSocketPathExcessSymlinkedHome(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
+// symlinkedHome builds a symlink (link → real-home-dir) under a temp dir so
+// tests do not depend on platform layout, and returns the link path and its
+// fully resolved target.
+func symlinkedHome(t *testing.T) (string, string) {
+	t.Helper()
 
 	root := t.TempDir()
 	realDir := filepath.Join(root, "real-home-dir")
@@ -285,6 +257,23 @@ func TestSocketPathExcessSymlinkedHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EvalSymlinks(%q) error = %v", link, err)
 	}
+
+	return link, resolved
+}
+
+// TestSocketPathExcessSymlinkedHome pins that a symlinked home is measured
+// through its resolved target, exactly as Lima's LimaDir does: Lima applies
+// filepath.EvalSymlinks to an existing LIMA_HOME, so a home like /tmp on
+// macOS (a symlink to /private/tmp) measures the resolved path. The test
+// builds its own symlink via symlinkedHome so it does not depend on
+// platform layout, and anchors the expectation on the resolved path: the
+// link is shorter than the resolved target, so an implementation that
+// measured the unresolved link reports a different excess.
+func TestSocketPathExcessSymlinkedHome(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	link, resolved := symlinkedHome(t)
 
 	if resolved == link {
 		t.Skipf("symlink %q did not resolve on this platform", link)
@@ -364,5 +353,115 @@ func TestSocketPathExcessHomeExpansion(t *testing.T) {
 	// the excess is positive even though the literal home is tiny.
 	if got := helpers.SocketPathExcess("~/", longName); got <= 0 {
 		t.Errorf("SocketPathExcess(~/, long name) = %d, want positive", got)
+	}
+}
+
+// resolveHomeCases returns the ResolveHome cases: the empty-home default,
+// ~ expansion, the literal ~user form, relative homes, missing absolute
+// homes, and a symlinked home resolved to its target.
+func resolveHomeCases(t *testing.T) []struct {
+	name string
+	home string
+	want string
+} {
+	t.Helper()
+
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("UserHomeDir() error = %v", err)
+	}
+
+	workDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd() error = %v", err)
+	}
+
+	link, resolvedLink := symlinkedHome(t)
+
+	return []struct {
+		name string
+		home string
+		want string
+	}{
+		{
+			name: "empty home falls back to ~/.lima",
+			home: "",
+			want: filepath.Join(homeDir, ".lima"),
+		},
+		{
+			name: "tilde expands to the real home",
+			home: "~",
+			want: homeDir,
+		},
+		{
+			name: "tilde-slash expands under the real home",
+			home: "~/x",
+			want: filepath.Join(homeDir, "x"),
+		},
+		{
+			name: "tilde-user stays literal and absolutizes",
+			home: "~user/x",
+			want: filepath.Join(workDir, "~user/x"),
+		},
+		{
+			name: "relative home resolves against the working directory",
+			home: "lima",
+			want: filepath.Join(workDir, "lima"),
+		},
+		{
+			name: "missing absolute home keeps its absolute form",
+			home: "/nonexistent/lima-home",
+			want: "/nonexistent/lima-home",
+		},
+		{
+			name: "symlinked home resolves to its target",
+			home: link,
+			want: resolvedLink,
+		},
+	}
+}
+
+// TestResolveHome pins the LimaDir resolution chain directly: empty home →
+// ~/.lima, "~"/"~/..." → the real home directory, "~user" stays literal,
+// relative homes resolve against the working directory, existing symlinked
+// homes resolve to their target, and missing absolute homes keep their
+// absolute form.
+func TestResolveHome(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	for _, testCase := range resolveHomeCases(t) {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := helpers.ResolveHome(testCase.home); got != testCase.want {
+				t.Errorf("ResolveHome(%q) = %q, want %q", testCase.home, got, testCase.want)
+			}
+		})
+	}
+}
+
+// TestResolveHomeNoHomeEnv pins the documented best-effort divergences when
+// os.UserHomeDir fails (HOME unset): "~" expansion is skipped — the literal
+// stays and absolutizes — and an empty home falls through to the absolute
+// working directory, where Lima itself would error out.
+//
+// Not parallel: uses t.Setenv.
+func TestResolveHomeNoHomeEnv(t *testing.T) {
+	helpers.SkipTestUnit(t)
+
+	t.Setenv("HOME", "")
+
+	workDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd() error = %v", err)
+	}
+
+	if got := helpers.ResolveHome("~"); got != filepath.Join(workDir, "~") {
+		t.Errorf(`ResolveHome("~") with HOME unset = %q, want %q`, got, filepath.Join(workDir, "~"))
+	}
+
+	if got := helpers.ResolveHome(""); got != workDir {
+		t.Errorf(`ResolveHome("") with HOME unset = %q, want %q`, got, workDir)
 	}
 }
