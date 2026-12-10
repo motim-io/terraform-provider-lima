@@ -475,6 +475,8 @@ func CopyToHostFromList(list types.List) ([]domain.CopyToHostShape, error) {
 
 // NetworksFromList unpacks a types.List of network objects.
 // The schema attribute `name` becomes the lima network reference (YAML `lima:`).
+// The name/socket exclusivity is enforced at plan time by the instance
+// resource's ValidateConfig, so decode does not require a name here.
 func NetworksFromList(list types.List) ([]domain.InstanceNetwork, error) {
 	return decodeObjectList(list, errMissingNetwork, func(obj types.Object) (domain.InstanceNetwork, error) {
 		if obj.IsNull() || obj.IsUnknown() {
@@ -483,13 +485,8 @@ func NetworksFromList(list types.List) ([]domain.InstanceNetwork, error) {
 
 		attributes := obj.Attributes()
 
-		name := attributeString(attributes, attrName)
-		if strings.TrimSpace(name) == "" {
-			return domain.InstanceNetwork{}, errMissingNetworkName
-		}
-
 		return domain.InstanceNetwork{
-			Lima:       name,
+			Lima:       attributeString(attributes, attrName),
 			Socket:     attributeString(attributes, attrSocket),
 			VZNAT:      boolPtrFromAttrs(attributes, attrVZNAT),
 			MACAddress: attributeString(attributes, attrMACAddress),

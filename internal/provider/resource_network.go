@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -52,6 +53,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			attrMode: schema.StringAttribute{
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
+				Validators:    []validator.String{networkModeValidator{}},
 				Description:   "Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.",
 			},
 			attrGateway: schema.StringAttribute{
@@ -133,6 +135,51 @@ func validateNetworkModeCombination(model *NetworkModel, diags *diag.Diagnostics
 // non-empty configured value.
 func networkAttrSet(value types.String) bool {
 	return !value.IsNull() && value.ValueString() != ""
+}
+
+// networkModeValidator rejects modes outside the set Lima accepts, so an
+// invalid mode fails at plan time instead of reaching
+// `limactl network create --mode` at apply. Mirrors diskFormatValidator.
+type networkModeValidator struct{}
+
+var _ validator.String = networkModeValidator{}
+
+// Description implements the validator describer.
+func (networkModeValidator) Description(context.Context) string {
+	return "mode must be `user-v2`, `host`, `shared`, or `bridged`"
+}
+
+// MarkdownDescription implements the validator describer.
+func (networkModeValidator) MarkdownDescription(context.Context) string {
+	return "mode must be `user-v2`, `host`, `shared`, or `bridged`"
+}
+
+// ValidateString rejects modes outside the set Lima accepts. Null and
+// unknown values pass through: mode is optional and defaults to Lima's CLI
+// default (user-v2).
+func (networkModeValidator) ValidateString(
+	_ context.Context, req validator.StringRequest, resp *validator.StringResponse,
+) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	mode := domain.NetworkCreateMode(req.ConfigValue.ValueString())
+
+	switch mode {
+	case domain.NetworkModeCreateUserV2, domain.NetworkModeCreateHost,
+		domain.NetworkModeCreateShared, domain.NetworkModeCreateBridged:
+		return
+	}
+
+	resp.Diagnostics.AddAttributeError(
+		req.Path,
+		"Invalid Network Mode",
+		fmt.Sprintf("Invalid network mode %q: mode must be %q, %q, %q, or %q.",
+			req.ConfigValue.ValueString(),
+			domain.NetworkModeCreateUserV2, domain.NetworkModeCreateHost,
+			domain.NetworkModeCreateShared, domain.NetworkModeCreateBridged),
+	)
 }
 
 // Configure receives the provider-configured client.

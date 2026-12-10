@@ -11,6 +11,7 @@ import (
 	planmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -97,6 +98,7 @@ func instanceEditAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrCPUs: schema.Int64Attribute{
 			Optional:    true,
+			Validators:  []validator.Int64{newCpusValidator()},
 			Description: "Number of virtual CPUs.",
 		},
 		attrMemory: schema.StringAttribute{
@@ -434,6 +436,15 @@ func optionalInt(desc string) schema.Int64Attribute {
 	}
 }
 
+// optionalIntValidated builds an Optional int64 attribute carrying the given
+// plan-time validators.
+func optionalIntValidated(desc string, validators ...validator.Int64) schema.Int64Attribute {
+	attr := optionalInt(desc)
+	attr.Validators = validators
+
+	return attr
+}
+
 // optionalListString builds a plain Optional list-of-strings attribute.
 func optionalListString(desc string) schema.ListAttribute {
 	return schema.ListAttribute{
@@ -646,8 +657,8 @@ func probeAttributes() map[string]schema.Attribute {
 
 func portForwardAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrGuestPort:       optionalInt("Guest port."),
-		attrHostPort:        optionalInt("Host port."),
+		attrGuestPort:       optionalIntValidated("Guest port.", newPortRangeValidator()),
+		attrHostPort:        optionalIntValidated("Host port.", newPortRangeValidator()),
 		attrProto:           optionalString("Protocol (`tcp`, `udp`, `any`)."),
 		attrGuestIP:         optionalString("Guest IP."),
 		attrHostIP:          optionalString("Host IP."),
@@ -673,12 +684,13 @@ func copyToHostAttributes() map[string]schema.Attribute {
 
 func networkAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrName:       requiredString("Name of the network (a managed lima_network resource reference)."),
+		attrName: optionalString("Name of the network (a managed lima_network resource reference). " +
+			"Mutually exclusive with `socket`."),
 		attrSocket:     optionalString("QEMU socket — mutually exclusive with `name`."),
 		attrVZNAT:      optionalBool("Attach via vzNAT (VZ only, no root privilege required)."),
 		attrMACAddress: optionalString("MAC address."),
 		attrInterface:  optionalString("Interface name."),
-		attrMetric:     optionalInt("Routing metric."),
+		attrMetric:     optionalIntValidated("Routing metric.", newMetricValidator()),
 	}
 }
 

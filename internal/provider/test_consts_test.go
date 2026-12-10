@@ -56,6 +56,7 @@ const (
 	netInterface            = "en0"
 	netNetmask              = "255.255.255.0"
 	netName                 = "net-1"
+	qemuSocket              = "/run/qemu.sock"
 	snapshotID              = "snap-1"
 	snapshotTag             = "test-snapshot"
 	snapshotCreatedAt       = "2026-12-07T12:00:00Z"

@@ -22,6 +22,7 @@ var (
 	errMissingSnapshotTag          = errors.New("tag is required")
 	errMissingDiskSize             = errors.New("a disk size is required (e.g. `20GiB`)")
 	errMissingDiskSizeUnlessSource = errors.New("a disk size is required (e.g. `20GiB`) unless `source` is set")
+	errNonPositiveDiskSize         = errors.New("disk size must be positive")
 	errDiskSourceWithSize          = errors.New("size cannot be combined with source; " +
 		"an imported disk takes its size from the source file")
 	errDiskSourceWithFormat = errors.New("format cannot be combined with source; " +
@@ -39,7 +40,6 @@ var (
 	errMissingPortForward           = errors.New("port_forwards entries must be objects")
 	errMissingCopyToHost            = errors.New("copy_to_host entries must be objects")
 	errMissingNetwork               = errors.New("networks entries must be objects")
-	errMissingNetworkName           = errors.New("networks entries require a name")
 	errMissingFileImage             = errors.New("image entries must be objects")
 	errMissingFileImageLocation     = errors.New("image entries require a location")
 	errInvalidPortForwardRange      = errors.New("port_forwards ranges must contain exactly 2 elements")

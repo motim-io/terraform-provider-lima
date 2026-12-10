@@ -298,15 +298,12 @@ Optional:
 <a id="nestedatt--networks"></a>
 ### Nested Schema for `networks`
 
-Required:
-
-- `name` (String) Name of the network (a managed lima_network resource reference).
-
 Optional:
 
 - `interface` (String) Interface name.
 - `mac_address` (String) MAC address.
 - `metric` (Number) Routing metric.
+- `name` (String) Name of the network (a managed lima_network resource reference). Mutually exclusive with `socket`.
 - `socket` (String) QEMU socket — mutually exclusive with `name`.
 - `vz_nat` (Boolean) Attach via vzNAT (VZ only, no root privilege required).
 

@@ -259,6 +259,10 @@ func diskCreateInputFromModel(model *DiskModel) (diskCreateInput, error) {
 		return cfg, fmt.Errorf("invalid disk size %q: %w", model.Size.ValueString(), err)
 	}
 
+	if sizeBytes <= 0 {
+		return cfg, fmt.Errorf("invalid disk size %q: %w", model.Size.ValueString(), errNonPositiveDiskSize)
+	}
+
 	cfg.name = model.Name.ValueString()
 	cfg.sizeBytes = sizeBytes
 

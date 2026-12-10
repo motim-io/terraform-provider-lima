@@ -246,6 +246,10 @@ const summaryInvalidDiskConfig = "Invalid Disk Configuration"
 // lima_network configuration (mode/gateway/interface cross-validation).
 const summaryInvalidNetworkConfig = "Invalid Network Configuration"
 
+// summaryInvalidInstanceConfig is the diagnostic summary for invalid
+// lima_instance configuration (cross-attribute validation).
+const summaryInvalidInstanceConfig = "Invalid Instance Configuration"
+
 // defaults applied to provider configuration when the user does not set them.
 const (
 	defaultTimeout      = 20 * time.Minute
