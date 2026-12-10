@@ -2013,11 +2013,11 @@ func TestServiceResizeDiskDrift(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	// First resize to 1000, but actual size is 1048576 (MiB rounded)
-	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
+	diskLine := testDiskJSONLine1MiB
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		"disk resize --tty=false data --size=1000": testOutputResized,
-		testDiskListKey: diskLine,
+		testCmdDiskResizeData1000:                     testOutputResized,
+		testDiskListKey:                               diskLine,
 		"disk resize --tty=false data --size=1048576": "resized2",
 	})
 
@@ -2370,12 +2370,12 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
+	diskLine := testDiskJSONLine1MiB
 
 	// Create a fake that succeeds for first resize and list, but fails for second resize
 	path := helpers.CreateFakeCommandWithExit(t, tmpDir, "limactl", map[string]helpers.ExitCommand{
-		"disk resize --tty=false data --size=1000": {Output: testOutputResized, ExitCode: 0},
-		testDiskListKey: {Output: diskLine, ExitCode: 0},
+		testCmdDiskResizeData1000:                     {Output: testOutputResized, ExitCode: 0},
+		testDiskListKey:                               {Output: diskLine, ExitCode: 0},
 		"disk resize --tty=false data --size=1048576": {Output: "resize error", ExitCode: 1},
 	}, 0)
 
@@ -2397,6 +2397,169 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 	err := svc.ResizeDisk(t.Context(), "data", 1000)
 	if err == nil {
 		t.Fatal("ResizeDisk() expected error from drift-corrected resize, got nil")
+	}
+}
+
+// TestServiceResizeDiskShrinkDrift verifies ResizeDisk reports a clear
+// diagnostic when drift correction would shrink the disk (A6-A5): Lima
+// refuses shrinks, so the retry is rejected up front instead of surfacing a
+// confusing shrink error.
+func TestServiceResizeDiskShrinkDrift(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Resize to 1000, but Lima reports a smaller size (512): correcting the
+	// drift would shrink the disk.
+	diskLine := `{"name":"data","size":512,"format":"qcow2"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDiskResizeData1000: testOutputResized,
+		testDiskListKey:           diskLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.ResizeDisk(t.Context(), "data", 1000)
+	if err == nil {
+		t.Fatal("ResizeDisk() expected error for shrink drift, got nil")
+	}
+
+	for _, fragment := range []string{"shrink", "512", "1000"} {
+		if !strings.Contains(err.Error(), fragment) {
+			t.Errorf("ResizeDisk() error = %v, want it to contain %q", err, fragment)
+		}
+	}
+}
+
+// newReverifyController builds a Controller whose `disk list` reports
+// beforeOutput on the first call and afterOutput/afterExit afterwards — the
+// shape the drift-correction re-verification tests need.
+func newReverifyController(t *testing.T, tmpDir, beforeOutput, afterOutput string, afterExit int) *lima.Controller {
+	t.Helper()
+
+	fakeLimactl := helpers.CreateStatefulFakeCommand(t, tmpDir, testLimactlBinary, []helpers.StatefulCommand{
+		{
+			Key:            testDiskListKey,
+			BeforeOutput:   beforeOutput,
+			BeforeExitCode: 0,
+			AfterOutput:    afterOutput,
+			AfterExitCode:  afterExit,
+			Transitions:    1,
+		},
+	}, 0)
+
+	return &lima.Controller{
+		Path:          fakeLimactl,
+		Home:          testLimaHome,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: testVersionFactory(),
+		Environment:   nil,
+		Transport:     nil,
+	}
+}
+
+// TestServiceResizeDiskReverify verifies ResizeDisk re-verifies after the
+// drift-correction retry (A6-A5): it must not trust a blind retry. When the
+// re-verification reports a different size, the correction did not settle and
+// the operation fails; when the re-verification itself fails, the operation
+// reports that failure.
+func TestServiceResizeDiskReverify(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		afterOutput string
+		afterExit   int
+		wantErrFrag string
+	}{
+		{
+			name:        "size mismatch after retry",
+			afterOutput: testDiskJSONLine2MiB,
+			afterExit:   0,
+			wantErrFrag: "did not settle",
+		},
+		{
+			name:        "re-verification fails",
+			afterOutput: "re-verify failed",
+			afterExit:   1,
+			wantErrFrag: "re-verify",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			// The first `disk list` reports 1 MiB (drift up from the requested
+			// 1000); after the drift-correction retry succeeds, the second
+			// `disk list` returns the After output.
+			ctrl := newReverifyController(t, t.TempDir(),
+				testDiskJSONLine1MiB, test.afterOutput, test.afterExit)
+
+			svc := newTestService(t, ctrl)
+
+			err := svc.ResizeDisk(t.Context(), "data", 1000)
+			if err == nil {
+				t.Fatal("ResizeDisk() expected error from the re-verification path, got nil")
+			}
+
+			if !strings.Contains(err.Error(), test.wantErrFrag) {
+				t.Errorf("ResizeDisk() error = %v, want it to contain %q", err, test.wantErrFrag)
+			}
+		})
+	}
+}
+
+// recordingLock records Lock/Unlock calls to verify KeyedLock wrapping.
+type recordingLock struct {
+	locks   []string
+	unlocks []string
+}
+
+func (l *recordingLock) Lock(key string) { l.locks = append(l.locks, key) }
+
+func (l *recordingLock) Unlock(key string) { l.unlocks = append(l.unlocks, key) }
+
+// TestServiceResizeDiskKeyedLock verifies ResizeDisk runs under the KeyedLock
+// (A6-A5): the disk name is locked for the whole operation.
+func TestServiceResizeDiskKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDiskResizeData: testOutputResized,
+		testDiskListKey:       testDiskJSONLine,
+	})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     1 * time.Second,
+	})
+
+	lock := &recordingLock{locks: nil, unlocks: nil}
+	svc := lima.NewService(ctrl, nil, lock, poller,
+		30*time.Second, 60*time.Second, testServiceOptions())
+
+	err := svc.ResizeDisk(t.Context(), "data", 1073741824)
+	if err != nil {
+		t.Fatalf("ResizeDisk() unexpected error: %v", err)
+	}
+
+	if !slices.Contains(lock.locks, "data") {
+		t.Errorf("ResizeDisk() locks = %v, want it to lock the disk name", lock.locks)
+	}
+
+	if !slices.Contains(lock.unlocks, "data") {
+		t.Errorf("ResizeDisk() unlocks = %v, want it to unlock the disk name", lock.unlocks)
 	}
 }
 

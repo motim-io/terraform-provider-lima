@@ -438,34 +438,65 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	})
 }
 
-// ResizeDisk resizes a Lima disk with drift correction.
+// ResizeDisk resizes a Lima disk with drift correction under the keyed lock.
+// Lima may round disk sizes to MiB boundaries: when the size Lima reports
+// after the resize differs from the requested one, the operation retries with
+// the reported size and re-verifies the result instead of trusting a blind
+// retry. A retry that would shrink the disk is rejected up front with a clear
+// diagnostic, because Lima refuses shrinks.
 func (s *Service) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	err := s.Controller.ResizeDisk(ctx, name, sizeBytes)
-	if err != nil {
-		return fmt.Errorf("resize disk %q to %d bytes: %w", name, sizeBytes, err)
-	}
+	return s.withLock(name, func() error {
+		err := s.Controller.ResizeDisk(ctx, name, sizeBytes)
+		if err != nil {
+			return fmt.Errorf("resize disk %q to %d bytes: %w", name, sizeBytes, err)
+		}
 
-	// Verify drift: Lima may round disk sizes to MiB boundaries.
-	actual, err := s.Controller.ListDisk(ctx, name)
-	if err != nil {
-		return fmt.Errorf("resize disk %q: verify actual size: %w", name, err)
-	}
+		// Verify drift: Lima may round disk sizes to MiB boundaries.
+		actual, err := s.Controller.ListDisk(ctx, name)
+		if err != nil {
+			return fmt.Errorf("resize disk %q: verify actual size: %w", name, err)
+		}
 
-	if actual.Size != sizeBytes {
-		// Lima rounded the size. Retry with the actual size.
-		err := s.Controller.ResizeDisk(ctx, name, actual.Size)
+		if actual.Size == sizeBytes {
+			return nil
+		}
+
+		if actual.Size < sizeBytes {
+			// Correcting the drift would shrink the disk, which Lima
+			// refuses. Report the drift instead of a confusing shrink error.
+			return fmt.Errorf(
+				"resize disk %q: Lima reports %d bytes after resizing to %d bytes: %w",
+				name, actual.Size, sizeBytes, ErrDiskShrinkDrift,
+			)
+		}
+
+		// Lima rounded the size up. Retry with the reported size, then
+		// re-verify that the correction took effect.
+		err = s.Controller.ResizeDisk(ctx, name, actual.Size)
 		if err != nil {
 			return fmt.Errorf(
 				"resize disk %q: drift-corrected %d→%d bytes: resize: %w",
 				name, sizeBytes, actual.Size, err,
 			)
 		}
-	}
 
-	return nil
+		rechecked, err := s.Controller.ListDisk(ctx, name)
+		if err != nil {
+			return fmt.Errorf("resize disk %q: re-verify actual size: %w", name, err)
+		}
+
+		if rechecked.Size != actual.Size {
+			return fmt.Errorf(
+				"resize disk %q: retried %d bytes, Lima reports %d bytes: %w",
+				name, actual.Size, rechecked.Size, ErrDiskDriftUnsettled,
+			)
+		}
+
+		return nil
+	})
 }
 
 // DeleteDisk deletes a Lima disk and waits for it to disappear.

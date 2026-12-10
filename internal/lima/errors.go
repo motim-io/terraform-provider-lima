@@ -93,3 +93,16 @@ var (
 	// without an InstanceConfig and a configured ConfigRouter.
 	ErrCreateInstanceRequiresConfig = errors.New("CreateInstance requires InstanceConfig")
 )
+
+// ResizeDisk drift-correction errors.
+var (
+	// ErrDiskShrinkDrift is returned when the size Lima reports after a resize
+	// is smaller than the requested one: correcting the drift would shrink the
+	// disk, which Lima refuses. Surfaced up front instead of a confusing
+	// shrink error from the retry.
+	ErrDiskShrinkDrift = errors.New("correcting the drift would shrink the disk, which Lima refuses")
+	// ErrDiskDriftUnsettled is returned when the drift-correction retry
+	// succeeds but Lima still reports a different size afterwards, so the
+	// correction did not settle.
+	ErrDiskDriftUnsettled = errors.New("drift correction did not settle")
+)

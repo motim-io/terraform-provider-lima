@@ -202,23 +202,26 @@ const (
 	testStopCmdKey          = "stop test"
 
 	// Fake limactl JSON outputs reused by multiple tests.
-	testDiskJSONLine = `{"name":"data","size":1073741824,"format":"qcow2"}`
-	testNetJSONLine  = `{"name":"mynet","mode":"nat"}`
+	testDiskJSONLine     = `{"name":"data","size":1073741824,"format":"qcow2"}`
+	testDiskJSONLine1MiB = `{"name":"data","size":1048576,"format":"qcow2"}`
+	testDiskJSONLine2MiB = `{"name":"data","size":2097152,"format":"qcow2"}`
+	testNetJSONLine      = `{"name":"mynet","mode":"nat"}`
 
 	// Fake limactl command keys and outputs reused by multiple tests.
-	testCmdEditConfig     = "edit --tty=false --config=-"
-	testCmdCreateConfig   = "create --tty=false --config=-"
-	testCmdCreateClone    = "create --tty=false source dest"
-	testOutputCreated     = "created"
-	testOutputCloned      = "cloned"
-	testOutputEdited      = "edited"
-	testOutputDeleted     = "deleted"
-	testOutputResized     = "resized"
-	testCmdDeleteTest     = "delete test"
-	testCmdDiskCreateData = "disk create --tty=false data"
-	testCmdDiskResizeData = "disk resize --tty=false data --size=1073741824"
-	testCmdNetDeleteMynet = "network delete --force --tty=false mynet"
-	testListJSONTest      = "list --json test"
+	testCmdEditConfig         = "edit --tty=false --config=-"
+	testCmdCreateConfig       = "create --tty=false --config=-"
+	testCmdCreateClone        = "create --tty=false source dest"
+	testOutputCreated         = "created"
+	testOutputCloned          = "cloned"
+	testOutputEdited          = "edited"
+	testOutputDeleted         = "deleted"
+	testOutputResized         = "resized"
+	testCmdDeleteTest         = "delete test"
+	testCmdDiskCreateData     = "disk create --tty=false data"
+	testCmdDiskResizeData     = "disk resize --tty=false data --size=1073741824"
+	testCmdDiskResizeData1000 = "disk resize --tty=false data --size=1000"
+	testCmdNetDeleteMynet     = "network delete --force --tty=false mynet"
+	testListJSONTest          = "list --json test"
 
 	// Fake limactl command keys and outputs for snapshot tests.
 	testSnapshotCmdCreate  = "snapshot create --tty=false my-instance --tag=snap-1"
