@@ -58,7 +58,9 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 		attrConfig: schema.StringAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
-			Description:   "Full Lima YAML document. Overlays on top of `template` when both are set.",
+			Description: "Full Lima YAML document. Overlays on top of `template` when both are set. " +
+				"An explicit `null` removes a key the template contributed (e.g. `mounts: null` " +
+				"drops the template's mounts); a typed attribute set for the same key wins.",
 		},
 		attrImages: schema.ListNestedAttribute{
 			Optional:      true,

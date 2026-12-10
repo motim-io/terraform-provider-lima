@@ -30,7 +30,7 @@ Manages a Lima VM instance.
 - `block_devices` (List of String) Host block devices to attach to the instance (e.g. `/dev/disk4`); Lima attaches them to the guest rather than excluding them. Editable in place. Requires the `vz` backend and a privileged sudoers helper — generate it with `limactl sudoers --block-device=<device>` and install it under `/etc/sudoers.d/`; without it, starting the instance fails.
 - `ca_certs` (Attributes) CA certificate configuration. (see [below for nested schema](#nestedatt--ca_certs))
 - `clone_from` (String) Source Lima instance name to clone from. Mutually exclusive with `template`, `config`, and `images`. Uses `limactl clone` under the hood.
-- `config` (String) Full Lima YAML document. Overlays on top of `template` when both are set.
+- `config` (String) Full Lima YAML document. Overlays on top of `template` when both are set. An explicit `null` removes a key the template contributed (e.g. `mounts: null` drops the template's mounts); a typed attribute set for the same key wins.
 - `containerd` (Attributes) Built-in containerd installer configuration. (see [below for nested schema](#nestedatt--containerd))
 - `copy_to_host` (Attributes List) Copy-to-host entries. (see [below for nested schema](#nestedatt--copy_to_host))
 - `cpus` (Number) Number of virtual CPUs.
