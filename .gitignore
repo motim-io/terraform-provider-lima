@@ -12,6 +12,8 @@
 
 CLAUDE.md
 
+.worktrees/
+
 !.gitignore
 !.gitmodules
 

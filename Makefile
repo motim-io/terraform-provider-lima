@@ -123,18 +123,24 @@ version-sync: version-sync-go version-sync-lima version-sync-submodules
 # the dev branch. master is protected: it never receives direct edits or local
 # merges (only remote PRs). Each job works in a dedicated worktree on a
 # dedicated branch based on dev, merges back into dev, then cleans up.
-# Per-job overrides: AUTOMATION_WORKTREE, AUTOMATION_BRANCH (required by
-# automation-worktree-add), AUTOMATION_COMMIT_MSG, AUTOMATION_BASE.
+# Worktrees always live under .worktrees/ inside the project folder - never at
+# the repo root or outside the project. AUTOMATION_WORKTREE is the worktree
+# NAME (no slashes); every target resolves it to .worktrees/<name> via
+# AUTOMATION_WORKTREE_PATH.
+# Per-job overrides: AUTOMATION_WORKTREE (name), AUTOMATION_BRANCH (required
+# by automation-worktree-add), AUTOMATION_COMMIT_MSG, AUTOMATION_BASE.
 # Project operations inside the worktree are invoked as
-# make -C $(AUTOMATION_WORKTREE) <target>.
+# make -C $(AUTOMATION_WORKTREE_PATH) <target>.
 AUTOMATION_WORKTREE ?= automation-tf-lima-update
+AUTOMATION_WORKTREE_DIR ?= .worktrees
+AUTOMATION_WORKTREE_PATH = $(AUTOMATION_WORKTREE_DIR)/$(AUTOMATION_WORKTREE)
 AUTOMATION_BASE ?= dev
 AUTOMATION_COMMIT_MSG ?= chore(repo): automation update
 
 .PHONY: automation-worktree-clean
 automation-worktree-clean:
-	@B=$$(git -C $(AUTOMATION_WORKTREE) branch --show-current 2>/dev/null); \
-	git worktree remove --force $(AUTOMATION_WORKTREE) 2>/dev/null || true; \
+	@B=$$(git -C $(AUTOMATION_WORKTREE_PATH) branch --show-current 2>/dev/null); \
+	git worktree remove --force $(AUTOMATION_WORKTREE_PATH) 2>/dev/null || true; \
 	if [ -n "$$B" ]; then git branch -D $$B 2>/dev/null || true; fi
 
 .PHONY: automation-worktree-add
@@ -142,24 +148,27 @@ automation-worktree-add:
 	@if [ -z "$(AUTOMATION_BRANCH)" ]; then \
 		echo "automation-worktree-add: AUTOMATION_BRANCH is required"; exit 1; \
 	fi; \
+	case "$(AUTOMATION_WORKTREE)" in \
+		""|*/*) echo "automation-worktree-add: AUTOMATION_WORKTREE must be a plain name (no slashes, not empty); worktrees are always created under $(AUTOMATION_WORKTREE_DIR)/"; exit 1;; \
+	esac; \
 	git rev-parse --verify $(AUTOMATION_BASE) >/dev/null 2>&1 || { \
 		echo "automation-worktree-add: base branch $(AUTOMATION_BASE) not found"; exit 1; }; \
-	git worktree add -b $(AUTOMATION_BRANCH) $(AUTOMATION_WORKTREE) $(AUTOMATION_BASE)
+	git worktree add -b $(AUTOMATION_BRANCH) $(AUTOMATION_WORKTREE_PATH) $(AUTOMATION_BASE)
 
 .PHONY: automation-commit
 automation-commit:
-	@git -C $(AUTOMATION_WORKTREE) add -A
-	@if git -C $(AUTOMATION_WORKTREE) diff --cached --quiet; then \
+	@git -C $(AUTOMATION_WORKTREE_PATH) add -A
+	@if git -C $(AUTOMATION_WORKTREE_PATH) diff --cached --quiet; then \
 		echo "automation-commit: nothing to commit"; \
 	else \
-		git -C $(AUTOMATION_WORKTREE) commit -m "$(AUTOMATION_COMMIT_MSG)"; \
+		git -C $(AUTOMATION_WORKTREE_PATH) commit -m "$(AUTOMATION_COMMIT_MSG)"; \
 	fi
 
 .PHONY: automation-merge
 automation-merge:
-	@B=$$(git -C $(AUTOMATION_WORKTREE) branch --show-current 2>/dev/null); \
+	@B=$$(git -C $(AUTOMATION_WORKTREE_PATH) branch --show-current 2>/dev/null); \
 	if [ -z "$$B" ]; then \
-		echo "automation-merge: worktree $(AUTOMATION_WORKTREE) not found"; exit 1; \
+		echo "automation-merge: worktree $(AUTOMATION_WORKTREE_PATH) not found"; exit 1; \
 	fi; \
 	git checkout $(AUTOMATION_BASE); \
 	git merge --no-edit $$B
@@ -170,8 +179,8 @@ automation-sync-main:
 
 .PHONY: automation-worktree-remove
 automation-worktree-remove:
-	@B=$$(git -C $(AUTOMATION_WORKTREE) branch --show-current 2>/dev/null); \
-	git worktree remove --force $(AUTOMATION_WORKTREE); \
+	@B=$$(git -C $(AUTOMATION_WORKTREE_PATH) branch --show-current 2>/dev/null); \
+	git worktree remove --force $(AUTOMATION_WORKTREE_PATH); \
 	if [ -n "$$B" ]; then git branch -D $$B; fi
 
 .PHONY: test_unit

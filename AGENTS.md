@@ -56,7 +56,7 @@ make clean_lima      # Tears down all tf-lima-* resources (VMs, disks, networks)
 make clean_coverage  # Removes coverage files (*.out, coverage_*)
 make clean_misc      # Removes *.test binaries and .superpowers/
 make clean_cache     # go clean -testcache
-make automation-worktree-add    # Adds a worktree on a dedicated branch (AUTOMATION_BRANCH, required) based on dev
+make automation-worktree-add    # Adds a worktree under .worktrees/<name> on a dedicated branch (AUTOMATION_WORKTREE=name, AUTOMATION_BRANCH required) based on dev
 make automation-worktree-clean  # Force-removes the automation worktree and its branch (ignores missing)
 make automation-commit          # Commits changes inside the automation worktree
 make automation-merge           # Checks out the base branch (dev) and merges the automation worktree branch into it
@@ -100,7 +100,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 ## Branch & worktree workflow
 
 - **master is protected**: it never receives direct commits or local merges — it only receives changes via PRs on the remote (when a remote exists, enable branch protection on master there). The main checkout must stay on `dev`.
-- **Every implementation activity** (features, fixes, audit artifacts, dependency updates) runs in a dedicated git worktree on a dedicated branch based on `dev`, created with `make automation-worktree-add AUTOMATION_WORKTREE=<dir> AUTOMATION_BRANCH=automation/<job>-<timestamp>` (each session does this per activity).
+- **Every implementation activity** (features, fixes, audit artifacts, dependency updates) runs in a dedicated git worktree on a dedicated branch based on `dev`, created with `make automation-worktree-add AUTOMATION_WORKTREE=<name> AUTOMATION_BRANCH=automation/<job>-<timestamp>` (each session does this per activity). `AUTOMATION_WORKTREE` is a worktree **name**, not a path: the worktree always lands under `.worktrees/<name>` inside the project folder — never at the repo root or outside the project (the Makefile rejects names containing slashes).
 - **Finish of each activity**: commit inside the worktree → `make automation-merge` (merges the branch into `dev`) → `make automation-worktree-remove` (removes the worktree and deletes the branch). Cleanup is mandatory after every activity; use `make automation-worktree-clean` to force-remove a stuck worktree and its branch.
 - **Promotion dev → master**: only via a PR on the remote. Never commit or merge to master locally.
 
@@ -108,7 +108,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
 - `limactl edit` refuses running instances and `limactl stop` refuses stopped ones — the resource orchestrates stop → edit → restore power state during in-place updates.
-- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with one explicit exception: `CLAUDE.md` is ignored even though `*.md` is whitelisted.
+- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with explicit exceptions: `CLAUDE.md` is ignored even though `*.md` is whitelisted, and `.worktrees/` (automation worktrees) is deliberately kept ignored.
 - `golangci-lint` v2 with 112 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
