@@ -228,7 +228,6 @@ clean_coverage:
 .PHONY: clean_misc
 clean_misc:
 	rm -fr *.test
-	rm -fr .superpowers
 
 .PHONY: clean_cache
 clean_cache:

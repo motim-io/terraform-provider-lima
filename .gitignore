@@ -42,3 +42,9 @@ CLAUDE.md
 !templates/**/
 
 !terraform-registry-manifest.json
+
+!.superpowers/
+!.superpowers/**/
+
+!.worktrees/
+!.worktrees/**/
