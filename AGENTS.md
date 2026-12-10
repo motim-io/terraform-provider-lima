@@ -92,7 +92,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - **Provider** (`internal/provider`) depends only on `domain` service interfaces, injected via `provider.Client`; `main.go` wires the concrete `lima.Service` implementations.
 - **Controller** wraps `limactl` CLI calls (exec, error handling, binary safety).
 - **Service** adds timeouts, keyed locking (per-resource), config resolution, and existence polling.
-- **ConfigRouter** resolves templates → YAML overlay → typed field merge → deterministic marshalling.
+- **ConfigRouter** resolves templates → YAML overlay → typed field merge → deterministic marshalling → SHA-256 config hash.
 - **Poller** uses exponential backoff to wait for resource presence/absence.
 - **KeyedLock** serializes concurrent creates/edits per resource. `AwaitSharedSetup` holds the home lock for the whole operation, serializing every mutation that passes through it (no early unlock).
 - **CommandError** wraps `limactl` failures with redacted args and sanitized stderr (logrus parsing, progress bar filtering).

@@ -153,6 +153,7 @@ const (
 	attrAutostartKeepAlive    = "autostart_keep_alive"
 	attrRunning               = "running"
 	attrStatus                = "status"
+	attrConfigHash            = "config_hash"
 	attrHostname              = "hostname"
 	attrDir                   = "dir"
 	attrSSHAddress            = "ssh_address"

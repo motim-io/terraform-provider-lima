@@ -11,6 +11,14 @@ const (
 	attrRunning                 = "running"
 	attrSSHUser                 = "ssh_user"
 	attrLimaVersion             = "lima_version"
+	attrConfigHash              = "config_hash"
+
+	// config_hash values the fake instance service reports (F14).
+	configHashCreate    = "create-hash"
+	configHashEdit      = "edit-hash"
+	configHashOld       = "old-hash"
+	configHashRecovered = "recovered-hash"
+	configHashRead      = "read-hash"
 
 	// Declarative autostart condition values (M7).
 	autostartConditionBoot  = "boot"

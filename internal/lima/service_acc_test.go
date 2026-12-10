@@ -275,7 +275,7 @@ func testTypedConfig(t *testing.T, svc *lima.Service) {
 
 	name := "tf-lima-instance-" + randomSuffix()
 
-	err := svc.CreateInstance(t.Context(), name, typedCfg)
+	_, err := svc.CreateInstance(t.Context(), name, typedCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(typed config) error = %v", err)
 	}
@@ -301,7 +301,7 @@ func testLocalTemplate(t *testing.T, svc *lima.Service) {
 		cfg.Template = templatePath
 	})
 
-	err = svc.CreateInstance(t.Context(), name, templateCfg)
+	_, err = svc.CreateInstance(t.Context(), name, templateCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(template) error = %v", err)
 	}
@@ -329,7 +329,7 @@ func testLimaTemplate(t *testing.T, svc *lima.Service) {
 
 	name := "tf-lima-instance-" + randomSuffix()
 
-	err := svc.CreateInstance(t.Context(), name, limaCfg)
+	_, err := svc.CreateInstance(t.Context(), name, limaCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(lima template) error = %v", err)
 	}
@@ -385,7 +385,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 	})
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	err := svc.CreateInstance(t.Context(), instanceName, baseCfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, baseCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -398,7 +398,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(true), User: nil, Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, systemCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, systemCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(containerd=system) error = %v", err)
 	}
@@ -408,7 +408,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: nil, User: new(true), Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, userCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, userCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(containerd=user) error = %v", err)
 	}
@@ -418,7 +418,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, noneCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, noneCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(containerd=off) error = %v", err)
 	}
@@ -1021,7 +1021,7 @@ func TestAccServiceRenameInstance(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), oldName, cfg)
+	_, err := svc.CreateInstance(t.Context(), oldName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1071,7 +1071,7 @@ func TestAccServiceProtectInstance(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1137,7 +1137,7 @@ func TestAccServiceAutostart(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1281,7 +1281,7 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1293,7 +1293,7 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 
 	cloneName := "tf-lima-clone-" + suffix
 
-	err = svcWithLock.CloneInstance(t.Context(), instanceName, cloneName, nil)
+	_, err = svcWithLock.CloneInstance(t.Context(), instanceName, cloneName, nil)
 	if err != nil {
 		t.Fatalf("CloneInstance() with KeyedLock error = %v", err)
 	}
@@ -1337,7 +1337,7 @@ func TestAccVerifyTemplate(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1501,7 +1501,7 @@ func TestAccServiceDeleteInstanceKeyedLock(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1604,7 +1604,7 @@ func TestAccServiceApplyOverridesContainerd(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: nil, User: new(true), Archives: nil}
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(containerd=user) error = %v", err)
 	}
@@ -1647,7 +1647,7 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1659,7 +1659,7 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(true), User: nil, Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, editCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, editCfg)
 	if err != nil {
 		t.Fatalf("EditInstance() error = %v", err)
 	}
@@ -2160,7 +2160,7 @@ func createTestNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
 func createTestInstance(t *testing.T, svc *lima.Service, name string, cfg *lima.InstanceConfig) {
 	t.Helper()
 
-	err := svc.CreateInstance(t.Context(), name, cfg)
+	_, err := svc.CreateInstance(t.Context(), name, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
@@ -2205,7 +2205,7 @@ func createVMInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.Disk = lima.TestLargeDiskSize
 	})
 
-	err := svc.CreateInstance(t.Context(), name, vmCfg)
+	_, err := svc.CreateInstance(t.Context(), name, vmCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
@@ -2226,7 +2226,7 @@ func editVMInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
-	err := svc.EditInstance(t.Context(), name, editCfg)
+	_, err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {
 		t.Logf("EditInstance(%s) error = %v (continuing)", name, err)
 	}

@@ -337,6 +337,11 @@ func instanceNestedAttributes() map[string]schema.Attribute {
 
 func instanceComputedAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
+		attrConfigHash: schema.StringAttribute{
+			Computed: true,
+			Description: "SHA-256 hash of the resolved deterministic Lima configuration; " +
+				"changes when the effective config drifts.",
+		},
 		attrStatus: schema.StringAttribute{
 			Computed:    true,
 			Description: "Current Lima instance status (e.g. `Running`, `Stopped`).",

@@ -2,6 +2,8 @@ package lima
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -98,6 +100,7 @@ func (router *ConfigRouter) Resolve(ctx context.Context, cfg InstanceConfig) (*R
 
 	return &ResolvedConfig{
 		YAML:           out,
+		ConfigHash:     hashDeterministicConfig(out),
 		OverrideFlags:  buildOverrideFlags(cfg),
 		SetExpressions: setExpressions,
 	}, nil
@@ -508,6 +511,27 @@ func (router *ConfigRouter) MarshalDeterministic(doc map[string]any) ([]byte, er
 	}
 
 	return result, nil
+}
+
+// ConfigHash returns the SHA-256 hex digest of the deterministic marshalling
+// of doc — a stable fingerprint of the resolved Lima configuration (F14).
+func (router *ConfigRouter) ConfigHash(doc map[string]any) (string, error) {
+	out, err := router.MarshalDeterministic(doc)
+	if err != nil {
+		return "", err
+	}
+
+	return hashDeterministicConfig(out), nil
+}
+
+// hashDeterministicConfig returns the SHA-256 hex digest of an already
+// deterministically marshalled config document. Resolve hashes its marshalled
+// output directly; ConfigHash marshals first — both share this digest step so
+// the fingerprint cannot drift between the two paths.
+func hashDeterministicConfig(out []byte) string {
+	sum := sha256.Sum256(out)
+
+	return hex.EncodeToString(sum[:])
 }
 
 // ToOrdered converts maps into a sorted key-value collection, recursively.

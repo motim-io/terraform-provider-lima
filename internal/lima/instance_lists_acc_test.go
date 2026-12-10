@@ -237,7 +237,7 @@ func TestAccServiceEditListsInPlace(t *testing.T) {
 		t.Fatalf("live mounts = %+v, want exactly the declared %q entry", view.Mounts, src)
 	}
 
-	err = svc.EditInstance(t.Context(), name, accBaseInstanceConfig(func(cfg *lima.InstanceConfig) {
+	_, err = svc.EditInstance(t.Context(), name, accBaseInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Mounts = []lima.MountShape{accMountShape(dst)}
 		cfg.PortForwards = []lima.PortForwardShape{accPortForward(9090, 9090)}
 	}))
@@ -377,7 +377,7 @@ func TestAccServiceEditPreservesForeignEntries(t *testing.T) {
 		t.Fatalf("live mounts = %+v, want the simulated foreign entry", view.Mounts)
 	}
 
-	err = svc.EditInstance(t.Context(), name, accBaseInstanceConfig(func(cfg *lima.InstanceConfig) {
+	_, err = svc.EditInstance(t.Context(), name, accBaseInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Mounts = []lima.MountShape{
 			accMountShape(dst),
 			// MountView and MountShape have identical fields (different
@@ -442,14 +442,14 @@ func TestAccServiceEditAdditionalDisksInPlace(t *testing.T) {
 		cfg.AdditionalDisks = []lima.AdditionalDisk{accDiskShape(disk)}
 	})
 
-	err := svc.CreateInstance(t.Context(), name, cfg)
+	_, err := svc.CreateInstance(t.Context(), name, cfg)
 	if err != nil {
 		// VERIFICATION POINT — create rejects the entry for a disk that does
 		// not exist yet: create the disk first, then retry.
 		t.Logf("create rejected the additionalDisks entry for a missing disk (%v); creating the disk first", err)
 		createAccDisk(t, svc, disk)
 
-		err = svc.CreateInstance(t.Context(), name, cfg)
+		_, err = svc.CreateInstance(t.Context(), name, cfg)
 	} else {
 		t.Log("create tolerates an additionalDisks entry for a missing disk")
 	}
@@ -463,7 +463,7 @@ func TestAccServiceEditAdditionalDisksInPlace(t *testing.T) {
 	// The second disk must exist before the edit references it.
 	createAccDisk(t, svc, second)
 
-	err = svc.EditInstance(t.Context(), name, accBaseInstanceConfig(func(cfg *lima.InstanceConfig) {
+	_, err = svc.EditInstance(t.Context(), name, accBaseInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.AdditionalDisks = []lima.AdditionalDisk{accDiskShape(disk), accDiskShape(second)}
 	}))
 	if err != nil {

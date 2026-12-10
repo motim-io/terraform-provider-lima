@@ -860,6 +860,10 @@ type InstanceConfig struct {
 type ResolvedConfig struct {
 	// YAML is the final rendered Lima configuration document.
 	YAML []byte
+	// ConfigHash is the SHA-256 hex digest of the deterministic marshalling
+	// of YAML — a stable fingerprint of the resolved configuration that
+	// changes whenever the effective config changes.
+	ConfigHash string
 	// OverrideFlags are CLI flags that can override the base config (e.g. --cpus, --memory).
 	// Used for clone operations where we don't provide a full YAML.
 	OverrideFlags []string

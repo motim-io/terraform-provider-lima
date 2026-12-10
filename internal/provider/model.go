@@ -66,6 +66,7 @@ type InstanceModel struct {
 	VMOpts                types.Object `tfsdk:"vm_opts"`
 	OsOpts                types.Object `tfsdk:"os_opts"`
 	SSH                   types.Object `tfsdk:"ssh"`
+	ConfigHash            types.String `tfsdk:"config_hash"`
 	Status                types.String `tfsdk:"status"`
 	Errors                types.List   `tfsdk:"errors"`
 	Hostname              types.String `tfsdk:"hostname"`

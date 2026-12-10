@@ -18,13 +18,16 @@ import (
 )
 
 // applyUpdateChanges applies the protection, autostart, and edit-or-power
-// state changes to the instance. Failures are added to resp.Diagnostics;
-// callers must check resp.Diagnostics.HasError() before continuing.
+// state changes to the instance. The plan model is a pointer: a successful
+// edit records the freshly resolved config_hash on it (the caller persists
+// the model afterwards). Failures are added to resp.Diagnostics; callers
+// must check resp.Diagnostics.HasError() before continuing.
 func (r *instanceResource) applyUpdateChanges(
 	ctx context.Context,
 	svc domain.InstanceService,
 	name string,
-	plan, state InstanceModel,
+	plan *InstanceModel,
+	state InstanceModel,
 	resp *resource.UpdateResponse,
 ) {
 	err := r.applyProtected(ctx, svc, name, plan.Protected, state.Protected)
@@ -35,7 +38,7 @@ func (r *instanceResource) applyUpdateChanges(
 		return
 	}
 
-	err = r.applyAutostart(ctx, svc, name, plan, state)
+	err = r.applyAutostart(ctx, svc, name, *plan, state)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Update Instance Autostart")
 		resp.Diagnostics.AddError(sum, detail)
@@ -43,7 +46,7 @@ func (r *instanceResource) applyUpdateChanges(
 		return
 	}
 
-	if instanceEditChanged(&plan, &state) {
+	if instanceEditChanged(plan, &state) {
 		r.applyEdit(ctx, svc, name, plan, state, resp)
 
 		return
@@ -76,23 +79,27 @@ func validateInstanceName(name types.String) (string, bool) {
 	return trimmed, true
 }
 
-// createInstance creates or clones the instance based on the config.
+// createInstance creates or clones the instance based on the config. Returns
+// the resolved config whenever the service resolved it — even on a
+// post-create failure — and nil otherwise.
 func (r *instanceResource) createInstance(
 	ctx context.Context, svc domain.InstanceService, name string, cfg *domain.InstanceConfig,
-) error {
+) (*domain.ResolvedConfig, error) {
+	var resolved *domain.ResolvedConfig
+
 	var err error
 
 	if cfg.CloneFrom != "" {
-		err = svc.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
+		resolved, err = svc.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
 	} else {
-		err = svc.CreateInstance(ctx, name, cfg)
+		resolved, err = svc.CreateInstance(ctx, name, cfg)
 	}
 
 	if err != nil {
-		return fmt.Errorf("create instance: %w", err)
+		return resolved, fmt.Errorf("create instance: %w", err)
 	}
 
-	return nil
+	return resolved, nil
 }
 
 // execLifecycleOnCreate executes the on_create lifecycle command if set.
@@ -137,13 +144,15 @@ func execLifecycleCommand(
 // when running, edited, and the desired power state restored. The live
 // instance is inspected once, up front; list edits go through editListEntries
 // (template preservation + no-op guards) and the whole stop/edit/restore cycle
-// is skipped when nothing would actually change. Diagnostics are appended to
+// is skipped when nothing would actually change. A successful edit records the
+// freshly resolved config_hash on the plan model. Diagnostics are appended to
 // resp; callers must check resp.Diagnostics.HasError() before continuing.
 func (r *instanceResource) applyEdit(
 	ctx context.Context,
 	svc domain.InstanceService,
 	name string,
-	plan, state InstanceModel,
+	plan *InstanceModel,
+	state InstanceModel,
 	resp *resource.UpdateResponse,
 ) {
 	inst, err := svc.ListInstance(ctx, name)
@@ -154,7 +163,7 @@ func (r *instanceResource) applyEdit(
 		return
 	}
 
-	editCfg, cfgErr := editConfigFromPlan(&plan)
+	editCfg, cfgErr := editConfigFromPlan(plan)
 	if cfgErr != nil {
 		sum, detail := serviceError(cfgErr, "Unable to Edit Instance")
 		resp.Diagnostics.AddError(sum, detail)
@@ -164,7 +173,7 @@ func (r *instanceResource) applyEdit(
 
 	editListEntries(inst, &state, editCfg)
 
-	if !editNeeded(&plan, &state, editCfg) {
+	if !editNeeded(plan, &state, editCfg) {
 		return
 	}
 
@@ -176,16 +185,20 @@ func (r *instanceResource) applyEdit(
 		return
 	}
 
-	err = svc.EditInstance(ctx, name, editCfg)
+	resolved, err := svc.EditInstance(ctx, name, editCfg)
 	if err != nil {
 		r.reportEditFailure(ctx, svc, inst, name, err, resp)
 
 		return
 	}
 
+	if resolved != nil {
+		plan.ConfigHash = types.StringValue(resolved.ConfigHash)
+	}
+
 	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
-		r.recoverAfterFailedRestore(ctx, svc, &plan, name, err, resp)
+		r.recoverAfterFailedRestore(ctx, svc, plan, name, err, resp)
 
 		return
 	}

@@ -29,6 +29,7 @@ func TestCreateInstance(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
 		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
@@ -74,6 +75,7 @@ func TestCreateInstance_Error(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -269,6 +271,7 @@ func TestEditInstance(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("edited config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -481,6 +484,7 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("cloned config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -1272,6 +1276,7 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 
 	// YAML passes validateYAMLConfig (non-empty + images) but the binary fails.
 	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
 		YAML: []byte("cpus: 2\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +

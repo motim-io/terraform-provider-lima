@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
@@ -66,7 +67,11 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 
 	svc := services.Instance
 
-	err = r.createInstance(ctx, svc, name, cfg)
+	resolved, err := r.createInstance(ctx, svc, name, cfg)
+	if resolved != nil {
+		model.ConfigHash = types.StringValue(resolved.ConfigHash)
+	}
+
 	if err != nil {
 		r.reportCreateError(ctx, svc, &model, name, err, resp)
 
@@ -150,7 +155,12 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 	name := plan.Name.ValueString()
 
-	r.applyUpdateChanges(ctx, svc, name, plan, state, resp)
+	// config_hash is computed, never configured: carry the previous state
+	// value forward so a no-edit update keeps it; a successful edit replaces
+	// it with the freshly resolved hash.
+	plan.ConfigHash = state.ConfigHash
+
+	r.applyUpdateChanges(ctx, svc, name, &plan, state, resp)
 
 	if resp.Diagnostics.HasError() {
 		return

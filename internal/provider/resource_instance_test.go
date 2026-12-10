@@ -61,7 +61,7 @@ func TestInstanceSchema(t *testing.T) {
 
 	for _, name := range []string{
 		attrName, attrHost, attrTemplate, "config", attrImages, attrCPUs, "memory", "disk", imageAttrArch,
-		attrVMType, "mount_type", attrProtected, attrAutostart, attrRunning,
+		attrVMType, "mount_type", attrProtected, attrAutostart, attrRunning, attrConfigHash,
 		"plain", "status", "hostname", "dir", "ssh_address", "ssh_config_file", "ssh_local_port", "message",
 	} {
 		if _, ok := resp.Schema.Attributes[name]; !ok {
@@ -148,6 +148,31 @@ func TestInstanceCreate(t *testing.T) {
 
 	if model.Status.ValueString() != instanceStatus {
 		t.Errorf("state status = %q, want %q (refresh should fill it)", model.Status.ValueString(), instanceStatus)
+	}
+}
+
+// TestInstanceCreateSetsConfigHash pins F14: the resolved config hash the
+// service reports lands in state as the config_hash computed attribute.
+func TestInstanceCreateSetsConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.resolvedHash = configHashCreate
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Create() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	model := recoveredModel(t, resp)
+
+	if model.ConfigHash.ValueString() != configHashCreate {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashCreate)
 	}
 }
 
@@ -658,6 +683,30 @@ func TestInstanceCreatePostCreateFailureRecovers(t *testing.T) {
 	}
 }
 
+// TestInstanceCreatePostCreateFailureRecordsConfigHash pins F14: a partial
+// create records the resolved config hash alongside the recovered state —
+// the VM exists with that resolved config, so the fingerprint is truthful.
+func TestInstanceCreatePostCreateFailureRecordsConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.postCreateErr = fmt.Errorf("%w: enable protection: %w",
+		domain.ErrPostCreateFailure, errFakeOp)
+	svc.resolvedHash = configHashRecovered
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, instanceAttrs(nil)), resp)
+
+	model := recoveredModel(t, resp)
+
+	if model.ConfigHash.ValueString() != configHashRecovered {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashRecovered)
+	}
+}
+
 // recoveredModel reads a Create response state back into an InstanceModel.
 func recoveredModel(t *testing.T, resp *resource.CreateResponse) limaProvider.InstanceModel {
 	t.Helper()
@@ -851,6 +900,36 @@ func TestInstanceRead(t *testing.T) {
 
 	if model.ID.ValueString() != hostNameLocal+"/"+instanceName {
 		t.Errorf("state id = %q, want %q", model.ID.ValueString(), hostNameLocal+"/"+instanceName)
+	}
+}
+
+// TestInstanceReadPreservesConfigHash pins F14: config_hash is derived from
+// the applied configuration, not from Lima, so Read keeps the state value.
+func TestInstanceReadPreservesConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	attrs := instanceAttrs(map[string]any{attrConfigHash: configHashRead})
+
+	resp := readResponse(t, res, attrs)
+	res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.ConfigHash.ValueString() != configHashRead {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashRead)
 	}
 }
 
@@ -1198,6 +1277,73 @@ func TestInstanceUpdateNoEdit(t *testing.T) {
 		if call == "EditInstance" {
 			t.Error("EditInstance should not be called when nothing changed")
 		}
+	}
+}
+
+// TestInstanceUpdateEditSetsConfigHash pins F14: a successful in-place edit
+// records the freshly resolved config hash, replacing the previous one.
+func TestInstanceUpdateEditSetsConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	svc.resolvedHash = configHashEdit
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(map[string]any{attrCPUs: 8})
+	stateAttrs := instanceAttrs(map[string]any{attrConfigHash: configHashOld})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.ConfigHash.ValueString() != configHashEdit {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashEdit)
+	}
+}
+
+// TestInstanceUpdateNoEditPreservesConfigHash pins F14: an update that
+// performs no edit carries the previous state config_hash forward.
+func TestInstanceUpdateNoEditPreservesConfigHash(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceName] = baseInstance()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, newInstanceClient(svc))
+
+	planAttrs := instanceAttrs(nil)
+	stateAttrs := instanceAttrs(map[string]any{attrConfigHash: configHashOld})
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	for _, diag := range resp.Diagnostics {
+		t.Fatalf("Update() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+	}
+
+	var model limaProvider.InstanceModel
+
+	diags := resp.State.Get(context.Background(), &model)
+	if diags.HasError() {
+		t.Fatalf("state Get diagnostics: %v", diags)
+	}
+
+	if model.ConfigHash.ValueString() != configHashOld {
+		t.Errorf("state config_hash = %q, want %q", model.ConfigHash.ValueString(), configHashOld)
 	}
 }
 

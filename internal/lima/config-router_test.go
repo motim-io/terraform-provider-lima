@@ -2506,3 +2506,88 @@ func TestResolveLimaTemplate_ControllerYAMLError(t *testing.T) {
 		t.Errorf("ResolveBase() error = %v, want 'parse resolved template'", err)
 	}
 }
+
+// sha256HexLen is the length of a SHA-256 digest rendered as lowercase hex.
+const sha256HexLen = 64
+
+// TestConfigHashStable pins the F14 config fingerprint: the same resolved
+// document always hashes to the same 64-char lowercase hex SHA-256 digest.
+func TestConfigHashStable(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	doc := map[string]any{testCPUsKey: 4, "memory": "8GiB"}
+
+	first, err := router.ConfigHash(doc)
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	second, err := router.ConfigHash(doc)
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	if first != second {
+		t.Errorf("ConfigHash() unstable: %q != %q", first, second)
+	}
+
+	if len(first) != sha256HexLen {
+		t.Errorf("ConfigHash() = %q, want %d chars", first, sha256HexLen)
+	}
+
+	for _, char := range first {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			t.Errorf("ConfigHash() = %q, want lowercase hex", first)
+
+			break
+		}
+	}
+}
+
+// TestConfigHashDiffers pins the F14 config fingerprint: different documents
+// hash to different digests.
+func TestConfigHashDiffers(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	first, err := router.ConfigHash(map[string]any{testCPUsKey: 4})
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	second, err := router.ConfigHash(map[string]any{testCPUsKey: 8})
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	if first == second {
+		t.Errorf("ConfigHash() collision: both documents hash to %q", first)
+	}
+}
+
+// TestConfigHashMarshalError pins F14: a deterministic marshalling failure
+// surfaces as a ConfigHash error instead of a digest.
+func TestConfigHashMarshalError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
+		marshalErr:            nil,
+		unmarshalErr:          nil,
+		marshalWithOptionsErr: errMockMarshal,
+	}, Indent: 2, Controller: &mockTemplateClient{}})
+
+	_, err := router.ConfigHash(map[string]any{testCPUsKey: 4})
+	if err == nil {
+		t.Fatal("ConfigHash() expected error for marshal failure")
+	}
+
+	if !strings.Contains(err.Error(), "serialising Lima configuration") {
+		t.Errorf("ConfigHash() error = %v, want 'serialising Lima configuration'", err)
+	}
+}

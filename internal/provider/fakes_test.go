@@ -119,6 +119,9 @@ type fakeInstanceService struct {
 	// createStatus overrides the status of instances registered by
 	// CreateInstance (empty keeps the default Running status).
 	createStatus string
+	// resolvedHash is the ConfigHash the fake reports from the resolved
+	// config of Create/Clone/Edit operations (F14); empty by default.
+	resolvedHash string
 	// startDegraded simulates a degraded start: StartInstance returns
 	// startErr but the instance ends up Running.
 	startDegraded bool
@@ -153,6 +156,7 @@ func newFakeInstanceService() *fakeInstanceService {
 		createCfg:           nil,
 		editCfg:             nil,
 		createStatus:        "",
+		resolvedHash:        "",
 		startDegraded:       false,
 		listErrAfterCalls:   0,
 		listCalls:           0,
@@ -161,11 +165,15 @@ func newFakeInstanceService() *fakeInstanceService {
 	}
 }
 
-func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg *domain.InstanceConfig) error {
+func (f *fakeInstanceService) CreateInstance(
+	_ context.Context, name string, cfg *domain.InstanceConfig,
+) (*domain.ResolvedConfig, error) {
 	f.record("CreateInstance")
 
+	resolved := f.resolvedConfig()
+
 	if f.createErr != nil {
-		return f.createErr
+		return resolved, f.createErr
 	}
 
 	f.createCfg = cfg
@@ -181,36 +189,42 @@ func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg
 	f.instances[name] = inst
 
 	if f.postCreateErr != nil {
-		return f.postCreateErr
+		return resolved, f.postCreateErr
 	}
 
-	return nil
+	return resolved, nil
 }
 
-func (f *fakeInstanceService) CloneInstance(_ context.Context, _, _ string, _ *domain.InstanceConfig) error {
+func (f *fakeInstanceService) CloneInstance(
+	_ context.Context, _, _ string, _ *domain.InstanceConfig,
+) (*domain.ResolvedConfig, error) {
 	f.record("CloneInstance")
 
-	return nil
+	return f.resolvedConfig(), nil
 }
 
 func (f *fakeInstanceService) RenameInstance(_ context.Context, _, _ string) error {
 	return nil
 }
 
-func (f *fakeInstanceService) EditInstance(_ context.Context, name string, cfg *domain.InstanceConfig) error {
+func (f *fakeInstanceService) EditInstance(
+	_ context.Context, name string, cfg *domain.InstanceConfig,
+) (*domain.ResolvedConfig, error) {
 	f.record("EditInstance")
 
+	resolved := f.resolvedConfig()
+
 	if f.editErr != nil {
-		return f.editErr
+		return resolved, f.editErr
 	}
 
 	if inst, ok := f.instances[name]; ok && inst.Status == instanceStatus {
-		return errEditRunning
+		return resolved, errEditRunning
 	}
 
 	f.editCfg = cfg
 
-	return nil
+	return resolved, nil
 }
 
 func (f *fakeInstanceService) DeleteInstance(_ context.Context, name string) error {
@@ -368,6 +382,17 @@ func (f *fakeInstanceService) ExecInInstance(_ context.Context, _ string, _ stri
 	f.record("ExecInInstance")
 
 	return f.execErr
+}
+
+// resolvedConfig builds the ResolvedConfig the fake reports for mutator
+// operations: only ConfigHash carries meaning to the provider (F14).
+func (f *fakeInstanceService) resolvedConfig() *domain.ResolvedConfig {
+	return &domain.ResolvedConfig{
+		YAML:           nil,
+		ConfigHash:     f.resolvedHash,
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
 }
 
 func (f *fakeInstanceService) record(name string) {

@@ -75,6 +75,7 @@ Manages a Lima VM instance.
 
 ### Read-Only
 
+- `config_hash` (String) SHA-256 hash of the resolved deterministic Lima configuration; changes when the effective config drifts.
 - `dir` (String) Lima instance directory.
 - `errors` (List of String) Guest errors reported by Lima for this instance.
 - `hostname` (String) Instance hostname.

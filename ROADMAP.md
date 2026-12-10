@@ -57,8 +57,6 @@ Medium/low value with medium/high effort, or deferred by decision.
 - **Normalized status vocabulary** — `status` (running/stopped/creating/
   broken/unknown) plus `raw_status`; the broken state should abort polling
   waits with an error. Low-medium value, medium effort.
-- **`config_hash` as a computed attribute** — expose the internally-computed
-  hash to make config drift visible. Low-medium value.
 - **Dedicated error hints** — disk-in-use errors naming the holding instance,
   already-exists errors suggesting import, per-operation troubleshooting
   hints. Medium-low value, medium effort.
@@ -117,6 +115,11 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **`config_hash` computed attribute** — `lima_instance` exposes the SHA-256
+  hash of the resolved deterministic Lima configuration, making config drift
+  visible: recorded on create (including partial-create recovery) and on
+  successful in-place edits, carried forward across no-edit updates and reads
+  (finding F14; plan: `docs/superpowers/plans/2026-12-10-audit.md`).
 - **Audit remediation 2026-12-09** — 42 validated findings fixed across the
   provider and Lima library: lossless disk size parsing/formatting
   (`ParseSize`/`FormatSize`), non-destructive replace on null transitions,

@@ -308,44 +308,53 @@ func mustNewConfigRouter(opts ConfigRouterOptions) *ConfigRouter {
 
 // CreateInstance creates a new Lima instance with concurrency, timeout, and config resolution.
 // After a successful create it applies the instance protection and autostart side
-// effects from the config.
-func (s *Service) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+// effects from the config. Returns the resolved config whenever resolution
+// succeeded — even on a post-create failure, where the VM exists with that
+// config — and nil only when resolution failed.
+func (s *Service) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) (*ResolvedConfig, error) {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
 	resolved, err := s.resolveConfig(ctx, cfg, "instance")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = s.withLock(name, func() error {
 		return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
 	})
 	if err != nil {
-		return err
+		return resolved, err
 	}
 
 	err = s.applyCreateControls(ctx, name, cfg)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrPostCreateFailure, err)
+		return resolved, fmt.Errorf("%w: %w", ErrPostCreateFailure, err)
 	}
 
-	return nil
+	return resolved, nil
 }
 
-// CloneInstance clones an existing instance with concurrency, timeout, and config resolution.
-func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error {
+// CloneInstance clones an existing instance with concurrency, timeout, and
+// config resolution. Returns the resolved config whenever resolution
+// succeeded, nil only when it failed.
+func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) (*ResolvedConfig, error) {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
 	resolved, err := s.resolveConfig(ctx, cfg, "clone")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return s.withLock(name, func() error {
+	err = s.withLock(name, func() error {
 		return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
 	})
+	if err != nil {
+		return resolved, err
+	}
+
+	return resolved, nil
 }
 
 // DeleteInstance deletes a Lima instance and waits for it to disappear.
@@ -597,17 +606,24 @@ func (s *Service) DisableAutostart(ctx context.Context, name string) error {
 	return s.wrap(s.Controller.DisableAutostart(ctx, name), "disable autostart")
 }
 
-// EditInstance edits an existing instance configuration with config resolution.
-func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+// EditInstance edits an existing instance configuration with config
+// resolution. Returns the resolved config whenever resolution succeeded,
+// nil only when it failed.
+func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) (*ResolvedConfig, error) {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
 	resolved, err := s.resolveConfig(ctx, cfg, "edit")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
+	err = s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
+	if err != nil {
+		return resolved, err
+	}
+
+	return resolved, nil
 }
 
 // Version returns the installed Lima version as a string.
