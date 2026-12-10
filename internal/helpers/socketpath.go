@@ -11,8 +11,11 @@ import (
 // UnixPathMax. The lima library guards this at apply time and the provider
 // checks it at plan time; both share this one implementation.
 const (
-	// SSHSockSuffix is the fixed prefix of Lima's SSH socket path.
-	SSHSockSuffix = "/ssh.sock."
+	// SSHSockSuffix is the fixed prefix of Lima's SSH socket filename; Lima
+	// appends SSHSockRandomLen random characters to it. The path separators
+	// are added by the formula below, so the constant carries no leading
+	// slash — matching Lima's own LongestSock ("ssh.sock." + random).
+	SSHSockSuffix = "ssh.sock."
 
 	// SSHSockRandomLen is the length of the random suffix appended to
 	// Lima's SSH socket path (e.g. ssh.sock.1a2b3c4d5e6f7g8h).
@@ -38,7 +41,8 @@ func SocketPathExcess(home, name string) int {
 	}
 
 	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
-	// Counting characters: home + "/" + name + "/" + SSHSockSuffix + random(16)
+	// Counting characters: home + "/" + name + "/" + SSHSockSuffix (no
+	// leading slash) + random(16) — exactly Lima's own path length.
 	total := len(home) + 1 + len(name) + 1 + len(SSHSockSuffix) + SSHSockRandomLen
 	if total >= UnixPathMax {
 		return total - UnixPathMax + 1

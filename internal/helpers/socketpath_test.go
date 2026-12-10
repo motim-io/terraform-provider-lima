@@ -12,20 +12,30 @@ import (
 // socketPathTestInst is a short instance name used across these tests.
 const socketPathTestInst = "inst-1"
 
+// socketPathTestHome is a short home path used by the boundary cases: 5
+// chars, so the boundary trio's totals read off easily.
+const socketPathTestHome = "/lima"
+
 // socketPathNameOverLimit is the instance name length that puts the socket
 // path one character over helpers.UnixPathMax for the "/lima" test home:
-// 5 + 1 + 72 + 1 + 10 + 16 = 105.
-const socketPathNameOverLimit = 72
+// 5 + 1 + 73 + 1 + 9 + 16 = 105.
+const socketPathNameOverLimit = 73
 
 // socketPathNameAtLimit is the instance name length that puts the socket path
-// exactly at helpers.UnixPathMax for the "/lima" test home: 5 + 1 + 71 + 1 +
-// 10 + 16 = 104. The check rejects total >= UnixPathMax, so this name still
+// exactly at helpers.UnixPathMax for the "/lima" test home: 5 + 1 + 72 + 1 +
+// 9 + 16 = 104. The check rejects total >= UnixPathMax, so this name still
 // fails.
-const socketPathNameAtLimit = 71
+const socketPathNameAtLimit = 72
+
+// socketPathNameUnderLimit is the instance name length that puts the socket
+// path one character under helpers.UnixPathMax for the "/lima" test home:
+// 5 + 1 + 71 + 1 + 9 + 16 = 103. This name fits.
+const socketPathNameUnderLimit = 71
 
 // socketPathExcessTests returns the SocketPathExcess cases: they mirror the
-// apply-time validation cases in internal/lima, plus the >= boundary itself
-// (total exactly at UnixPathMax, the first rejected value) and one over it.
+// apply-time validation cases in internal/lima, plus the boundary trio — one
+// under the limit (fits), exactly at UnixPathMax (the first rejected value),
+// and one over it.
 func socketPathExcessTests() []struct {
 	name string
 	home string
@@ -52,13 +62,18 @@ func socketPathExcessTests() []struct {
 			inst: socketPathTestInst,
 		},
 		{
+			name: "one under the limit",
+			home: socketPathTestHome,
+			inst: strings.Repeat("n", socketPathNameUnderLimit),
+		},
+		{
 			name: "one over the limit",
-			home: "/lima",
+			home: socketPathTestHome,
 			inst: strings.Repeat("n", socketPathNameOverLimit),
 		},
 		{
 			name: "exactly at the limit",
-			home: "/lima",
+			home: socketPathTestHome,
 			inst: strings.Repeat("n", socketPathNameAtLimit),
 		},
 		{
@@ -117,8 +132,8 @@ func TestSocketPathConstants(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	if helpers.SSHSockSuffix != "/ssh.sock." {
-		t.Errorf("SSHSockSuffix = %q, want %q", helpers.SSHSockSuffix, "/ssh.sock.")
+	if helpers.SSHSockSuffix != "ssh.sock." {
+		t.Errorf("SSHSockSuffix = %q, want %q", helpers.SSHSockSuffix, "ssh.sock.")
 	}
 
 	if helpers.SSHSockRandomLen != 16 {
@@ -127,6 +142,34 @@ func TestSocketPathConstants(t *testing.T) {
 
 	if helpers.UnixPathMax != 104 {
 		t.Errorf("UnixPathMax = %d, want 104", helpers.UnixPathMax)
+	}
+}
+
+// TestSocketPathExcessBoundary pins the >= boundary with hand-computed
+// absolute values — not derived from the implementation's constants — so a
+// change to the formula or the constants that shifts the boundary fails this
+// test. For the "/lima" home (5 chars): total = 5 + 1 + len(name) + 1 + 9 +
+// 16 = len(name) + 32, so a 71-char name totals 103 (fits), 72 totals 104
+// (the first rejected value, excess 1), and 73 totals 105 (excess 2).
+func TestSocketPathExcessBoundary(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	home := socketPathTestHome
+
+	for _, testCase := range []struct {
+		nameLen int
+		want    int
+	}{
+		{nameLen: 71, want: 0},
+		{nameLen: 72, want: 1},
+		{nameLen: 73, want: 2},
+	} {
+		name := strings.Repeat("n", testCase.nameLen)
+		if got := helpers.SocketPathExcess(home, name); got != testCase.want {
+			t.Errorf("SocketPathExcess(%q, %d-char name) = %d, want %d",
+				home, testCase.nameLen, got, testCase.want)
+		}
 	}
 }
 

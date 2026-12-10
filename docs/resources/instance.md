@@ -57,7 +57,7 @@ Manages a Lima VM instance.
 - `os` (String) Guest OS (e.g. `macOS`, `Linux`, `Windows`).
 - `os_opts` (Attributes) OS-specific options (macOS/Windows). (see [below for nested schema](#nestedatt--os_opts))
 - `param` (Map of String) Guest-side parameters. Editable in place; the declared map replaces the live one wholesale.
-- `plain` (Boolean) Disable Lima extra features (containerd, DNS, etc.).
+- `plain` (Boolean) Disable Lima extra features (containerd, DNS, etc.). Mounts and port forwards are ignored when plain mode is enabled.
 - `port_forwards` (Attributes List) Host-guest port forwards. Editable in place; entries contributed by Lima templates are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--port_forwards))
 - `probes` (Attributes List) Guest readiness probes. (see [below for nested schema](#nestedatt--probes))
 - `propagate_proxy_env` (Boolean) Propagate proxy environment variables into the guest.
