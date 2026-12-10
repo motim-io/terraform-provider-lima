@@ -2,8 +2,26 @@
 
 Prioritized by value vs. effort: **Now** = high/medium value with low effort;
 **Next** = medium value with medium effort; **Later** = medium/low value with
-medium/high effort, or deferred by decision. Every entry states why it sits
-where it does, so the boundary is a decision rather than an omission.
+medium/high effort, or deferred by decision. **Blocked** = cannot proceed
+until an external condition is met. Every entry states why it sits where it
+does, so the boundary is a decision rather than an omission.
+
+## Blocked
+
+Cannot proceed until an external condition is met; each entry states why.
+Unblocking paths are deliberately not proposed.
+
+- **Terraform Registry publication** — the GitHub repository is not live, the
+  registry provider entry does not exist, and no release tag has been pushed;
+  completing publication requires human steps.
+- **Compatibility matrix** — validating against Terraform/OpenTofu version
+  ranges requires CI, which requires the repository on GitHub.
+- **Linux host support** — validating real Linux acceptance requires a Linux
+  host with KVM; the Apple Silicon development host cannot provide one, and
+  there are no CI runners or remote Linux hosts.
+- **Real remote E2E** — requires a real second host, which does not exist.
+- **Docker sshd transport-integration test** — requires a CI runner with
+  Docker, which requires the repository on GitHub.
 
 ## Now
 
@@ -36,40 +54,14 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 ### CI and platform
 
-- **Compatibility matrix** — validate against Terraform and OpenTofu version
-  ranges in CI. Medium-low value until version-specific reports appear,
-  medium effort.
 - **Security workflow** — govulncheck, CodeQL, dependency review; value grows
   with publication and user base. Medium effort.
 - **Docs-accuracy tests** — beyond drift detection: every attribute
   documented, mutability table matches plan modifiers, documented defaults
   match constants. Medium-low value, medium effort.
-- **Linux host support** — the current target is macOS, but Lima runs on
-  Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
-  Linux acceptance paths, binary-safety checks, and docs before claiming
-  support. (Supersedes the former README claim that "Lima itself only runs on
-  macOS".) Strategic, high effort.
-
-### Multi-host follow-ups
-
-- **Real remote E2E** — deferred until a real second host exists; today
-  coverage is fake-ssh unit tests + local acceptance. High effort (needs
-  infrastructure).
-- **Docker sshd transport-integration test** — designed, skipped: no Docker on
-  the dev host; the CI ubuntu runner has Docker. Defense-in-depth (the unit
-  fakes already cover the logic). Medium effort.
 
 ### Standing deferrals
 
-- **Terraform Registry publication** — deferred by operator. All automation
-  is in place (`terraform-plugin-docs`, `make docs`/`docs-check`,
-  `terraform-registry-manifest.json`, generated `docs/`, examples); only the
-  human steps remain — create the `motim/lima` provider on a registry
-  (registry.opentofu.org and registry.terraform.io both return 404) and push
-  a release tag. The GitHub repository URL
-  (`github.com/motim/terraform-provider-lima`) is not yet live either;
-  links to it in docs were replaced with maintainer-contact fallbacks and
-  are pending publication.
 - **Kubernetes / Docker convenience resources** — better served by existing
   providers pointed at a Lima instance.
 - **Cluster orchestration** — out of scope for a provider whose job is one VM
