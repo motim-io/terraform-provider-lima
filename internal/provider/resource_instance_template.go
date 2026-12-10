@@ -103,13 +103,13 @@ func templateToValidate(
 // references are errors; moving targets are warnings listing their pinned
 // versioned siblings.
 func validateTemplateRef(ref string, catalogue []domain.TemplateInfo, diags *diag.Diagnostics) {
-	if !strings.HasPrefix(ref, templateRefPrefix) {
+	if !strings.HasPrefix(ref, domain.TemplateRefPrefix) {
 		validateLocalTemplatePath(ref, diags)
 
 		return
 	}
 
-	name := strings.TrimPrefix(ref, templateRefPrefix)
+	name := strings.TrimPrefix(ref, domain.TemplateRefPrefix)
 
 	if strings.Contains(name, "://") || skipsCatalogue(name) {
 		return

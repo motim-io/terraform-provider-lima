@@ -17,10 +17,6 @@ var versionedNamePattern = regexp.MustCompile(`^(.+)-[\d.]+$`)
 // never count as moving-target evidence.
 const internalTemplatePrefix = "_"
 
-// templateRefPrefix marks Lima catalogue references (template:ubuntu),
-// mirroring the convention in Lima's config router resolveTemplate.
-const templateRefPrefix = "template:"
-
 // movingTargetNames returns the set of public catalogue names that are
 // moving targets: bare names with a public versioned sibling (X plus
 // X-<digits/dots>). Internal (`_`-prefixed) names are never flagged and

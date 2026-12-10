@@ -139,12 +139,6 @@ func nestedObjectAttrs(parent map[string]attr.Value, key string) (map[string]att
 	return obj.Attributes(), true
 }
 
-// nestedObject is the shared entry point for a single nested object attribute.
-// It returns (attrs, true) when the user configured an object, (nil, false) when not.
-func nestedObject(parent map[string]attr.Value, key string) (map[string]attr.Value, bool) {
-	return nestedObjectAttrs(parent, key)
-}
-
 // AdditionalDisksFromList unpacks a types.List of additional disk objects.
 func AdditionalDisksFromList(list types.List) ([]domain.AdditionalDisk, error) {
 	if list.IsNull() || list.IsUnknown() {
@@ -226,7 +220,7 @@ func mountFromElement(element attr.Value) (domain.MountShape, error) {
 		Virtiofs:   nil,
 	}
 
-	if sshfsAttrs, ok := nestedObject(attributes, attrSSHFS); ok {
+	if sshfsAttrs, ok := nestedObjectAttrs(attributes, attrSSHFS); ok {
 		mount.SSHFS = &domain.SSHFSShape{
 			Cache:          boolPtrFromAttrs(sshfsAttrs, attrCache),
 			FollowSymlinks: boolPtrFromAttrs(sshfsAttrs, attrFollowSymlinks),
@@ -234,7 +228,7 @@ func mountFromElement(element attr.Value) (domain.MountShape, error) {
 		}
 	}
 
-	if ninepAttrs, ok := nestedObject(attributes, attrNineP); ok {
+	if ninepAttrs, ok := nestedObjectAttrs(attributes, attrNineP); ok {
 		mount.NineP = &domain.NinePShape{
 			SecurityModel:   stringPtrFromAttrs(ninepAttrs, attrSecurityModel),
 			ProtocolVersion: stringPtrFromAttrs(ninepAttrs, attrProtocolVersion),
@@ -243,7 +237,7 @@ func mountFromElement(element attr.Value) (domain.MountShape, error) {
 		}
 	}
 
-	if virtiofsAttrs, ok := nestedObject(attributes, attrVirtiofs); ok {
+	if virtiofsAttrs, ok := nestedObjectAttrs(attributes, attrVirtiofs); ok {
 		mount.Virtiofs = &domain.VirtiofsShape{
 			QueueSize: intPtrFromAttrs(virtiofsAttrs, attrQueueSize),
 		}
@@ -340,7 +334,7 @@ func VideoFromObject(obj types.Object) *domain.VideoShape {
 		VNC:     nil,
 	}
 
-	if vncAttrs, ok := nestedObject(attributes, attrVNC); ok {
+	if vncAttrs, ok := nestedObjectAttrs(attributes, attrVNC); ok {
 		video.VNC = &domain.VNCShape{
 			Display: stringPtrFromAttrs(vncAttrs, attrDisplay),
 		}
@@ -394,7 +388,7 @@ func ProvisionFromList(list types.List) ([]domain.ProvisionShape, error) {
 			Format:                          stringPtrFromAttrs(attributes, attrFormat),
 		}
 
-		if fileAttrs, ok := nestedObject(attributes, attrFile); ok {
+		if fileAttrs, ok := nestedObjectAttrs(attributes, attrFile); ok {
 			provision.File = provisionFileFromAttrs(fileAttrs)
 		}
 
@@ -456,7 +450,7 @@ func ProbesFromList(list types.List) ([]domain.ProbeShape, error) {
 			Hint:        attributeString(attributes, attrHint),
 		}
 
-		if fileAttrs, ok := nestedObject(attributes, attrFile); ok {
+		if fileAttrs, ok := nestedObjectAttrs(attributes, attrFile); ok {
 			probe.File = provisionFileFromAttrs(fileAttrs)
 		}
 
@@ -651,20 +645,20 @@ func VMOptsFromObject(obj types.Object) *domain.VMOptsShape {
 
 	vmOpts := new(domain.VMOptsShape)
 
-	if qemuAttrs, ok := nestedObject(attributes, attrQEMU); ok {
+	if qemuAttrs, ok := nestedObjectAttrs(attributes, attrQEMU); ok {
 		vmOpts.QEMU = &domain.QEMUOptsShape{
 			MinimumVersion: stringPtrFromAttrs(qemuAttrs, attrMinimumVersion),
 			CPUType:        stringMapFromAttrs(qemuAttrs, attrCPUType),
 		}
 	}
 
-	if vzAttrs, ok := nestedObject(attributes, attrVZ); ok {
+	if vzAttrs, ok := nestedObjectAttrs(attributes, attrVZ); ok {
 		vzOptions := &domain.VZOptsShape{
 			DiskImageFormat: stringPtrFromAttrs(vzAttrs, attrDiskImageFormat),
 			Rosetta:         nil,
 		}
 
-		if rosettaAttrs, ok := nestedObject(vzAttrs, attrRosetta); ok {
+		if rosettaAttrs, ok := nestedObjectAttrs(vzAttrs, attrRosetta); ok {
 			vzOptions.Rosetta = &domain.RosettaShape{
 				Enabled: boolPtrFromAttrs(rosettaAttrs, attrEnabled),
 				BinFmt:  boolPtrFromAttrs(rosettaAttrs, attrBinFmt),
@@ -691,14 +685,14 @@ func OsOptsFromObject(obj types.Object) (*domain.OsOptsShape, error) {
 
 	osOpts := new(domain.OsOptsShape)
 
-	if darwinAttrs, ok := nestedObject(attributes, attrDarwin); ok {
+	if darwinAttrs, ok := nestedObjectAttrs(attributes, attrDarwin); ok {
 		osOpts.Darwin = &domain.DarwinOptsShape{
 			SuppressFirstLoginSetup:      boolPtrFromAttrs(darwinAttrs, attrSuppressFirstLogin),
 			SuppressFirstLoginSetupPlist: stringPtrFromAttrs(darwinAttrs, attrSuppressFirstLoginPlist),
 		}
 	}
 
-	if windowsAttrs, ok := nestedObject(attributes, attrWindows); ok {
+	if windowsAttrs, ok := nestedObjectAttrs(attributes, attrWindows); ok {
 		windows := new(domain.WindowsOptsShape)
 
 		if virtioWinValue, ok := windowsAttrs[attrVirtioWin]; ok {
@@ -904,23 +898,11 @@ func stringsFromAttrs(attributes map[string]attr.Value, name string) []string {
 	}
 
 	list, isList := value.(types.List)
-	if !isList || list.IsNull() || list.IsUnknown() {
+	if !isList {
 		return nil
 	}
 
-	elements := list.Elements()
-
-	out := make([]string, 0, len(elements))
-	for _, element := range elements {
-		s, isString := element.(types.String)
-		if !isString || s.IsNull() || s.IsUnknown() {
-			return nil
-		}
-
-		out = append(out, s.ValueString())
-	}
-
-	return out
+	return stringsFromList(list)
 }
 
 // stringsFromList unpacks a types.List of strings.
