@@ -40,6 +40,7 @@ type providerModel struct {
 	LimaHome        types.String               `tfsdk:"lima_home"`
 	TimeoutSeconds  types.Int64                `tfsdk:"timeout_seconds"`
 	StartTimeoutSec types.Int64                `tfsdk:"start_timeout_seconds"`
+	DefaultTimeout  types.String               `tfsdk:"default_timeout"`
 	SSHPath         types.String               `tfsdk:"ssh_path"`
 	Environment     types.Map                  `tfsdk:"environment"`
 	Hosts           map[string]hostConfigModel `tfsdk:"hosts"`
@@ -82,6 +83,12 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 			attrStartTimeoutSecs: schema.Int64Attribute{
 				Optional:    true,
 				Description: "Timeout for `limactl start` in seconds. Defaults to 300.",
+			},
+			attrDefaultTimeout: schema.StringAttribute{
+				Optional: true,
+				Description: "Overrides the timeout of every resource operation that does not set its " +
+					"own `timeouts` block, as a Go duration such as `20m` or `1h30m`. When unset, each " +
+					"operation uses its built-in default.",
 			},
 			attrSSHPath: schema.StringAttribute{
 				Optional:    true,
@@ -168,14 +175,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 	// unset (see envconfig.go).
 	limactlPath, limaHome, sshPath := resolveProviderStrings(model)
 
-	timeout, err := resolveTimeout(model.TimeoutSeconds, envTimeoutSeconds, defaultTimeout)
-	if err != nil {
-		resp.Diagnostics.AddError(summaryInvalidProviderConfig, err.Error())
-
-		return
-	}
-
-	startTimeout, err := resolveTimeout(model.StartTimeoutSec, envStartTimeoutSeconds, defaultStartTimeout)
+	timeout, startTimeout, providerDefault, err := resolveTimeouts(model)
 	if err != nil {
 		resp.Diagnostics.AddError(summaryInvalidProviderConfig, err.Error())
 
@@ -183,13 +183,14 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 	}
 
 	client, err := p.factory(FactoryInput{
-		LimactlPath:  limactlPath,
-		LimaHome:     limaHome,
-		Timeout:      timeout,
-		StartTimeout: startTimeout,
-		SSHPath:      sshPath,
-		Environment:  stringMapFromMap(model.Environment),
-		Hosts:        hosts,
+		LimactlPath:    limactlPath,
+		LimaHome:       limaHome,
+		Timeout:        timeout,
+		StartTimeout:   startTimeout,
+		DefaultTimeout: providerDefault,
+		SSHPath:        sshPath,
+		Environment:    stringMapFromMap(model.Environment),
+		Hosts:          hosts,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Configure the Lima Provider", err.Error())

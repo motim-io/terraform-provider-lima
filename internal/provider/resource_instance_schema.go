@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	booldefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -16,10 +17,13 @@ import (
 )
 
 // Schema defines the instance attributes.
-func (r *instanceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	attrs := instanceSchemaAttributes()
+	attrs[attrTimeouts] = timeouts.AttributesAll(ctx)
+
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima VM instance.",
-		Attributes:          instanceSchemaAttributes(),
+		Attributes:          attrs,
 	}
 }
 

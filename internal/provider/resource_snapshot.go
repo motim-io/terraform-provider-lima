@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -27,7 +30,7 @@ func (r *snapshotResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 // Schema defines the snapshot attributes.
-func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *snapshotResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima instance snapshot. Snapshots are created with " +
 			"`limactl snapshot create` and removed with `limactl snapshot delete`. The VM " +
@@ -64,6 +67,7 @@ func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Computed:    true,
 				Description: "Snapshot creation time (RFC3339), when reported by the VM backend.",
 			},
+			attrTimeouts: timeouts.AttributesAll(ctx),
 		},
 	}
 }
@@ -94,6 +98,9 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	cfg, err := snapshotInputFromModel(&model)
 	if err != nil {
@@ -148,7 +155,9 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	ctx, cancel, services, ok := beginHostRead(ctx, r.client, model.Host, model.Timeouts.Read, &resp.Diagnostics)
+	defer cancel()
+
 	if !ok {
 		return
 	}
@@ -204,6 +213,9 @@ func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
 		return
@@ -227,6 +239,9 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -291,15 +306,27 @@ func (r *snapshotResource) ImportState(
 		return
 	}
 
-	var model SnapshotModel
+	// Compute the imported fields through a throwaway model (ApplySnapshot
+	// qualifies the ID from the host and formats created_at), then write them
+	// attribute by attribute. A whole-model Set is avoided: the import state
+	// starts null, and a zero timeouts.Value would fail its type check.
+	var computed SnapshotModel
 
-	model.Host = types.StringValue(host)
-	model.Instance = types.StringValue(instance)
-	model.Tag = types.StringValue(tag)
-	model.ApplySnapshot(snap)
+	computed.Host = types.StringValue(host)
+	computed.ApplySnapshot(snap)
 
-	diags := resp.State.Set(ctx, &model)
-	resp.Diagnostics.Append(diags...)
+	for _, entry := range []struct {
+		path  path.Path
+		value attr.Value
+	}{
+		{path.Root(attrID), computed.ID},
+		{path.Root(attrHost), types.StringValue(host)},
+		{path.Root(attrInstance), types.StringValue(instance)},
+		{path.Root(attrTag), computed.Tag},
+		{path.Root(attrCreatedAt), computed.CreatedAt},
+	} {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, entry.path, entry.value)...)
+	}
 }
 
 // ModifyPlan warns at plan time when the target instance's VM backend cannot

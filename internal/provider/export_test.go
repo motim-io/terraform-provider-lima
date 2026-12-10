@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -42,6 +44,20 @@ func Int64OrEnv(attr types.Int64, envKey string) (int64, error) {
 
 func ServiceError(err error, summary string) (string, string) {
 	return serviceError(err, summary)
+}
+
+// ApplyTimeout exposes applyTimeout for testing.
+func ApplyTimeout(
+	ctx context.Context, diags *diag.Diagnostics,
+	resolve func(context.Context, time.Duration) (time.Duration, diag.Diagnostics),
+	fallback time.Duration,
+) (context.Context, context.CancelFunc) {
+	return applyTimeout(ctx, diags, resolve, fallback)
+}
+
+// ResolveDefaultTimeout exposes resolveDefaultTimeout for testing.
+func ResolveDefaultTimeout(value types.String) (time.Duration, error) {
+	return resolveDefaultTimeout(value)
 }
 
 // ValidateHost exposes validateHost for testing.

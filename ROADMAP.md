@@ -57,8 +57,6 @@ Medium/low value with medium/high effort, or deferred by decision.
 - **Dedicated error hints** — disk-in-use errors naming the holding instance,
   already-exists errors suggesting import, per-operation troubleshooting
   hints. Medium-low value, medium effort.
-- **Per-resource `timeouts`** — granular create/update/delete/read timeouts
-  plus a provider-level default override. Low-medium value, medium effort.
 - **`name_prefix`** — provider-level prefix on instance names (validated; not
   applied to disks), stripped on import. Low value, medium effort.
 
@@ -112,6 +110,12 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Per-resource `timeouts` blocks** — every managed resource accepts a
+  `timeouts` block (`create`, `read`, `update`, `delete`) that overrides the
+  timeout for that operation, with a provider-level `default_timeout`
+  attribute as the middle tier (precedence: resource block > provider default
+  > built-in per-operation default) (finding F31; plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
 - **Normalized status vocabulary** — `lima_instance` exposes a normalized
   `status` (`running`/`stopped`/`creating`/`broken`/`unknown`) with the raw
   Lima value preserved in `raw_status`, so a status a newer Lima introduces

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -30,10 +31,11 @@ func (r *diskResource) Metadata(_ context.Context, req resource.MetadataRequest,
 }
 
 // Schema defines the disk attributes.
-func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *diskResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	attrs := diskIdentityAttributes()
 	maps.Copy(attrs, diskCreateAttributes())
 	maps.Copy(attrs, diskComputedAttributes())
+	attrs[attrTimeouts] = timeouts.AttributesAll(ctx)
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima disk.\n\n" +
@@ -70,6 +72,9 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
 		return
@@ -104,18 +109,8 @@ func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *r
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
-	if !ok {
-		return
-	}
-
-	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Disk.ListDisk,
-		domain.ErrDiskNotFound, "Unable to Read Disk",
-		func(live domain.Disk) {
-			model.ApplyDisk(live)
-			resp.State.Set(ctx, &model)
-		},
-		&resp.Diagnostics)
+	readHostResource(ctx, r.client, resp, &model, model.Timeouts.Read, model.Host, model.Name.ValueString(),
+		diskListFrom, domain.ErrDiskNotFound, "Unable to Read Disk", applyDiskModel)
 }
 
 // Update resizes the disk when the size changed in the plan.
@@ -139,6 +134,9 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, plan.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, plan.Host, &resp.Diagnostics)
 	if !ok {
@@ -190,6 +188,9 @@ func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
 		return
@@ -234,6 +235,11 @@ func diskModelName(model *DiskModel) string { return model.Name.ValueString() }
 
 // applyDiskModel applies the live disk state to the model.
 func applyDiskModel(model *DiskModel, disk domain.Disk) { model.ApplyDisk(disk) }
+
+// diskListFrom extracts the disk list function from the host's services.
+func diskListFrom(services HostServices) func(context.Context, string) (domain.Disk, error) {
+	return services.Disk.ListDisk
+}
 
 // diskCreateInput is the validated create input for a lima_disk resource.
 type diskCreateInput struct {

@@ -47,6 +47,9 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	name, nameOK := validateInstanceName(model.Name)
 	if !nameOK {
 		resp.Diagnostics.AddError("Missing Instance Name", errMissingResourceName.Error())
@@ -79,15 +82,10 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	degraded, err := r.startIfRunning(ctx, svc, name, model.Running)
-	if err != nil {
-		r.recoverPartialCreate(ctx, svc, &model, name, err, resp)
+	r.startAfterCreate(ctx, svc, name, &model, resp)
 
+	if resp.Diagnostics.HasError() {
 		return
-	}
-
-	if degraded {
-		addDegradedStartWarning(&resp.Diagnostics, name)
 	}
 
 	r.execLifecycleOnCreate(ctx, svc, name, model.LifecycleCommand, resp)
@@ -110,7 +108,9 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	ctx, cancel, services, ok := beginHostRead(ctx, r.client, model.Host, model.Timeouts.Read, &resp.Diagnostics)
+	defer cancel()
+
 	if !ok {
 		return
 	}
@@ -146,6 +146,9 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, plan.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, plan.Host, &resp.Diagnostics)
 	if !ok {
@@ -191,6 +194,9 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {

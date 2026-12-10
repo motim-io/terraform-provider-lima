@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -98,6 +99,55 @@ func resolveHostServicesFor(
 	}
 
 	return services, true
+}
+
+// beginHostRead prepares a Read operation: it applies the resource's read
+// timeout to ctx and resolves the host's services. The returned cancel func
+// is always valid and must be deferred, even when ok is false. A failed host
+// resolution reports an Invalid Host diagnostic and returns ok=false.
+func beginHostRead(
+	ctx context.Context, client *Client, host types.String,
+	resolve func(context.Context, time.Duration) (time.Duration, diag.Diagnostics),
+	diags *diag.Diagnostics,
+) (context.Context, context.CancelFunc, HostServices, bool) {
+	ctx, cancel := applyTimeout(ctx, diags, resolve, client.OpTimeout(defaultTimeout))
+
+	services, ok := resolveHostServices(client, host, diags)
+
+	return ctx, cancel, services, ok
+}
+
+// readHostResource applies the resource's read timeout, resolves the host's
+// services, and refreshes state from the named live resource. A not-found live
+// resource removes it from state; other errors become diagnostics (see
+// listHostResource). The caller decodes state into model first, so host,
+// resolve, and name are available here.
+func readHostResource[M any, L any](
+	ctx context.Context,
+	client *Client,
+	resp *resource.ReadResponse,
+	model *M,
+	resolve func(context.Context, time.Duration) (time.Duration, diag.Diagnostics),
+	host types.String,
+	name string,
+	listOf func(HostServices) func(context.Context, string) (L, error),
+	notFound error,
+	summary string,
+	apply func(*M, L),
+) {
+	ctx, cancel, services, ok := beginHostRead(ctx, client, host, resolve, &resp.Diagnostics)
+	defer cancel()
+
+	if !ok {
+		return
+	}
+
+	listHostResource(ctx, resp.State, name, listOf(services), notFound, summary,
+		func(live L) {
+			apply(model, live)
+			resp.State.Set(ctx, model)
+		},
+		&resp.Diagnostics)
 }
 
 // unknownHostRemedy extends an unknown-host error with actionable remedies:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -28,7 +29,7 @@ func (r *networkResource) Metadata(_ context.Context, req resource.MetadataReque
 }
 
 // Schema defines the network attributes.
-func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima network.",
 		Attributes: map[string]schema.Attribute{
@@ -70,6 +71,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Computed:    true,
 				Description: "Network netmask.",
 			},
+			attrTimeouts: timeouts.AttributesAll(ctx),
 		},
 	}
 }
@@ -209,6 +211,9 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	cfg, err := networkCreateInputFromModel(&model)
 	if err != nil {
 		resp.Diagnostics.AddError(summaryInvalidNetworkConfig, err.Error())
@@ -248,18 +253,8 @@ func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
-	if !ok {
-		return
-	}
-
-	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Network.ListNetwork,
-		domain.ErrNetworkNotFound, "Unable to Read Network",
-		func(live domain.Network) {
-			model.ApplyNetwork(live)
-			resp.State.Set(ctx, &model)
-		},
-		&resp.Diagnostics)
+	readHostResource(ctx, r.client, resp, &model, model.Timeouts.Read, model.Host, model.Name.ValueString(),
+		networkListFrom, domain.ErrNetworkNotFound, "Unable to Read Network", applyNetworkModel)
 }
 
 // Update refreshes the live network state. Networks are immutable here: the
@@ -277,6 +272,9 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -301,6 +299,9 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -328,6 +329,11 @@ func networkModelName(model *NetworkModel) string { return model.Name.ValueStrin
 
 // applyNetworkModel applies the live network state to the model.
 func applyNetworkModel(model *NetworkModel, net domain.Network) { model.ApplyNetwork(net) }
+
+// networkListFrom extracts the network list function from the host's services.
+func networkListFrom(services HostServices) func(context.Context, string) (domain.Network, error) {
+	return services.Network.ListNetwork
+}
 
 // networkCreateInput is the validated create input for a lima_network resource.
 type networkCreateInput struct {

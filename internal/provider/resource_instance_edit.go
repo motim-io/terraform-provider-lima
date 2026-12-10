@@ -528,6 +528,25 @@ func (r *instanceResource) startIfRunning(
 	return startInstanceWithTolerance(ctx, svc, name)
 }
 
+// startAfterCreate starts the instance when the desired running state is true.
+// A failed start recovers the partially created instance into state (the VM
+// exists); a degraded start warns. Diagnostics are appended to resp; callers
+// must check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) startAfterCreate(
+	ctx context.Context, svc domain.InstanceService, name string, model *InstanceModel, resp *resource.CreateResponse,
+) {
+	degraded, err := r.startIfRunning(ctx, svc, name, model.Running)
+	if err != nil {
+		r.recoverPartialCreate(ctx, svc, model, name, err, resp)
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
+	}
+}
+
 // applyRunning applies the running state change when the plan differs.
 // Returns degraded when a start failed but the VM is running.
 func (r *instanceResource) applyRunning(

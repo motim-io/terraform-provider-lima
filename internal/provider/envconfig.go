@@ -77,6 +77,50 @@ func resolveTimeout(attr types.Int64, envKey string, fallback time.Duration) (ti
 	return time.Duration(secs) * time.Second, nil
 }
 
+// resolveDefaultTimeout parses the provider default_timeout attribute, a Go
+// duration string such as "20m". Empty or null yields 0, meaning "unset":
+// each operation falls back to its built-in default. Unlike timeout_seconds
+// this attribute has no env fallback — it is a pure per-config override.
+func resolveDefaultTimeout(attr types.String) (time.Duration, error) {
+	if attr.IsNull() || attr.IsUnknown() || attr.ValueString() == "" {
+		return 0, nil
+	}
+
+	duration, err := time.ParseDuration(attr.ValueString())
+	if err != nil {
+		return 0, fmt.Errorf("invalid default_timeout=%q: %w", attr.ValueString(), err)
+	}
+
+	if duration < 0 {
+		return 0, fmt.Errorf("invalid default_timeout=%q: %w", attr.ValueString(), errNegativeValue)
+	}
+
+	return duration, nil
+}
+
+// resolveTimeouts resolves the three provider timeout settings —
+// timeout_seconds, start_timeout_seconds, and default_timeout — returning
+// (timeout, startTimeout, defaultTimeout). Attributes win over environment
+// fallbacks; empty env values count as unset.
+func resolveTimeouts(model providerModel) (time.Duration, time.Duration, time.Duration, error) {
+	timeout, err := resolveTimeout(model.TimeoutSeconds, envTimeoutSeconds, defaultTimeout)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	startTimeout, err := resolveTimeout(model.StartTimeoutSec, envStartTimeoutSeconds, defaultStartTimeout)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	providerDefault, err := resolveDefaultTimeout(model.DefaultTimeout)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	return timeout, startTimeout, providerDefault, nil
+}
+
 // resolveProviderStrings applies the env fallbacks to the string provider
 // attributes, returning (limactlPath, limaHome, sshPath) in that order.
 func resolveProviderStrings(model providerModel) (string, string, string) {

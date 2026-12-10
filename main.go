@@ -123,15 +123,14 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 			Transport:    transport,
 		})
 
-		remotes[host.Name] = limaProvider.HostServices{
-			Host: svc, Instance: svc, Disk: svc, Network: svc, Snapshot: svc,
-		}
+		remotes[host.Name] = limaProvider.HostServices{Host: svc, Instance: svc, Disk: svc, Network: svc, Snapshot: svc}
 	}
 
 	return &limaProvider.Client{
 		Local: limaProvider.HostServices{
 			Host: local, Instance: local, Disk: local, Network: local, Snapshot: local,
 		},
-		Remotes: remotes,
+		Remotes:        remotes,
+		DefaultTimeout: input.DefaultTimeout,
 	}, nil
 }

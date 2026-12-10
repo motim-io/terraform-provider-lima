@@ -216,6 +216,8 @@ const (
 	attrIdentityFile     = "identity_file"
 	attrStartTimeoutSecs = "start_timeout_seconds"
 	attrTimeoutSecs      = "timeout_seconds"
+	attrDefaultTimeout   = "default_timeout"
+	attrTimeouts         = "timeouts"
 	attrEnvironment      = "environment"
 	// snapshot resource.
 	attrTag       = "tag"

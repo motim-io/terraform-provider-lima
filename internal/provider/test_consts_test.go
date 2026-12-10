@@ -132,6 +132,7 @@ const (
 
 	attrTimeoutSecs      = "timeout_seconds"
 	attrStartTimeoutSecs = "start_timeout_seconds"
+	attrDefaultTimeout   = "default_timeout"
 	attrEnvironment      = "environment"
 	hostWebTarget        = "web.example.com"
 	hostCITarget         = "ci.example.com"

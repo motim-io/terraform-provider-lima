@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -14,106 +15,110 @@ import (
 // InstanceModel holds the Terraform-visible state for a lima_instance resource.
 // Config attributes are types.* so unknown plan values are handled safely.
 type InstanceModel struct {
-	ID                    types.String `tfsdk:"id"`
-	Name                  types.String `tfsdk:"name"`
-	Host                  types.String `tfsdk:"host"`
-	Template              types.String `tfsdk:"template"`
-	Config                types.String `tfsdk:"config"`
-	Images                types.List   `tfsdk:"images"`
-	CloneFrom             types.String `tfsdk:"clone_from"`
-	CPUs                  types.Int64  `tfsdk:"cpus"`
-	Memory                types.String `tfsdk:"memory"`
-	Disk                  types.String `tfsdk:"disk"`
-	VMType                types.String `tfsdk:"vm_type"`
-	MountType             types.String `tfsdk:"mount_type"`
-	Protected             types.Bool   `tfsdk:"protected"`
-	Autostart             types.Bool   `tfsdk:"autostart"`
-	AutostartCondition    types.String `tfsdk:"autostart_condition"`
-	AutostartKeepAlive    types.Bool   `tfsdk:"autostart_keep_alive"`
-	Running               types.Bool   `tfsdk:"running"`
-	Arch                  types.String `tfsdk:"arch"`
-	Timezone              types.String `tfsdk:"timezone"`
-	MinimumLimaVersion    types.String `tfsdk:"minimum_lima_version"`
-	OS                    types.String `tfsdk:"os"`
-	MountInotify          types.Bool   `tfsdk:"mount_inotify"`
-	UpgradePackages       types.Bool   `tfsdk:"upgrade_packages"`
-	GuestInstallPrefix    types.String `tfsdk:"guest_install_prefix"`
-	PropagateProxyEnv     types.Bool   `tfsdk:"propagate_proxy_env"`
-	TPM                   types.Bool   `tfsdk:"tpm"`
-	NestedVirtualization  types.Bool   `tfsdk:"nested_virtualization"`
-	Plain                 types.Bool   `tfsdk:"plain"`
-	Message               types.String `tfsdk:"message"`
-	DNS                   types.List   `tfsdk:"dns"`
-	BlockDevices          types.List   `tfsdk:"block_devices"`
-	MountTypesUnsupported types.List   `tfsdk:"mount_types_unsupported"`
-	Env                   types.Map    `tfsdk:"env"`
-	Param                 types.Map    `tfsdk:"param"`
-	AdditionalDisks       types.List   `tfsdk:"additional_disks"`
-	Mounts                types.List   `tfsdk:"mounts"`
-	Firmware              types.Object `tfsdk:"firmware"`
-	Audio                 types.Object `tfsdk:"audio"`
-	Video                 types.Object `tfsdk:"video"`
-	Provision             types.List   `tfsdk:"provision"`
-	Containerd            types.Object `tfsdk:"containerd"`
-	Probes                types.List   `tfsdk:"probes"`
-	PortForwards          types.List   `tfsdk:"port_forwards"`
-	CopyToHost            types.List   `tfsdk:"copy_to_host"`
-	Networks              types.List   `tfsdk:"networks"`
-	HostResolver          types.Object `tfsdk:"host_resolver"`
-	NetworkOpts           types.Object `tfsdk:"network_opts"`
-	CACerts               types.Object `tfsdk:"ca_certs"`
-	User                  types.Object `tfsdk:"user"`
-	VMOpts                types.Object `tfsdk:"vm_opts"`
-	OsOpts                types.Object `tfsdk:"os_opts"`
-	SSH                   types.Object `tfsdk:"ssh"`
-	ConfigHash            types.String `tfsdk:"config_hash"`
-	Status                types.String `tfsdk:"status"`
-	RawStatus             types.String `tfsdk:"raw_status"`
-	Errors                types.List   `tfsdk:"errors"`
-	Hostname              types.String `tfsdk:"hostname"`
-	Dir                   types.String `tfsdk:"dir"`
-	SSHAddress            types.String `tfsdk:"ssh_address"`
-	SSHConfigFile         types.String `tfsdk:"ssh_config_file"`
-	SSHLocalPort          types.Int64  `tfsdk:"ssh_local_port"`
-	SSHUser               types.String `tfsdk:"ssh_user"`
-	LimaVersion           types.String `tfsdk:"lima_version"`
-	LifecycleCommand      types.Object `tfsdk:"lifecycle_command"`
+	ID                    types.String   `tfsdk:"id"`
+	Name                  types.String   `tfsdk:"name"`
+	Host                  types.String   `tfsdk:"host"`
+	Template              types.String   `tfsdk:"template"`
+	Config                types.String   `tfsdk:"config"`
+	Images                types.List     `tfsdk:"images"`
+	CloneFrom             types.String   `tfsdk:"clone_from"`
+	CPUs                  types.Int64    `tfsdk:"cpus"`
+	Memory                types.String   `tfsdk:"memory"`
+	Disk                  types.String   `tfsdk:"disk"`
+	VMType                types.String   `tfsdk:"vm_type"`
+	MountType             types.String   `tfsdk:"mount_type"`
+	Protected             types.Bool     `tfsdk:"protected"`
+	Autostart             types.Bool     `tfsdk:"autostart"`
+	AutostartCondition    types.String   `tfsdk:"autostart_condition"`
+	AutostartKeepAlive    types.Bool     `tfsdk:"autostart_keep_alive"`
+	Running               types.Bool     `tfsdk:"running"`
+	Arch                  types.String   `tfsdk:"arch"`
+	Timezone              types.String   `tfsdk:"timezone"`
+	MinimumLimaVersion    types.String   `tfsdk:"minimum_lima_version"`
+	OS                    types.String   `tfsdk:"os"`
+	MountInotify          types.Bool     `tfsdk:"mount_inotify"`
+	UpgradePackages       types.Bool     `tfsdk:"upgrade_packages"`
+	GuestInstallPrefix    types.String   `tfsdk:"guest_install_prefix"`
+	PropagateProxyEnv     types.Bool     `tfsdk:"propagate_proxy_env"`
+	TPM                   types.Bool     `tfsdk:"tpm"`
+	NestedVirtualization  types.Bool     `tfsdk:"nested_virtualization"`
+	Plain                 types.Bool     `tfsdk:"plain"`
+	Message               types.String   `tfsdk:"message"`
+	DNS                   types.List     `tfsdk:"dns"`
+	BlockDevices          types.List     `tfsdk:"block_devices"`
+	MountTypesUnsupported types.List     `tfsdk:"mount_types_unsupported"`
+	Env                   types.Map      `tfsdk:"env"`
+	Param                 types.Map      `tfsdk:"param"`
+	AdditionalDisks       types.List     `tfsdk:"additional_disks"`
+	Mounts                types.List     `tfsdk:"mounts"`
+	Firmware              types.Object   `tfsdk:"firmware"`
+	Audio                 types.Object   `tfsdk:"audio"`
+	Video                 types.Object   `tfsdk:"video"`
+	Provision             types.List     `tfsdk:"provision"`
+	Containerd            types.Object   `tfsdk:"containerd"`
+	Probes                types.List     `tfsdk:"probes"`
+	PortForwards          types.List     `tfsdk:"port_forwards"`
+	CopyToHost            types.List     `tfsdk:"copy_to_host"`
+	Networks              types.List     `tfsdk:"networks"`
+	HostResolver          types.Object   `tfsdk:"host_resolver"`
+	NetworkOpts           types.Object   `tfsdk:"network_opts"`
+	CACerts               types.Object   `tfsdk:"ca_certs"`
+	User                  types.Object   `tfsdk:"user"`
+	VMOpts                types.Object   `tfsdk:"vm_opts"`
+	OsOpts                types.Object   `tfsdk:"os_opts"`
+	SSH                   types.Object   `tfsdk:"ssh"`
+	ConfigHash            types.String   `tfsdk:"config_hash"`
+	Status                types.String   `tfsdk:"status"`
+	RawStatus             types.String   `tfsdk:"raw_status"`
+	Errors                types.List     `tfsdk:"errors"`
+	Hostname              types.String   `tfsdk:"hostname"`
+	Dir                   types.String   `tfsdk:"dir"`
+	SSHAddress            types.String   `tfsdk:"ssh_address"`
+	SSHConfigFile         types.String   `tfsdk:"ssh_config_file"`
+	SSHLocalPort          types.Int64    `tfsdk:"ssh_local_port"`
+	SSHUser               types.String   `tfsdk:"ssh_user"`
+	LimaVersion           types.String   `tfsdk:"lima_version"`
+	LifecycleCommand      types.Object   `tfsdk:"lifecycle_command"`
+	Timeouts              timeouts.Value `tfsdk:"timeouts"`
 }
 
 // DiskModel holds the Terraform-visible state for a lima_disk resource.
 type DiskModel struct {
-	ID           types.String `tfsdk:"id"`
-	Name         types.String `tfsdk:"name"`
-	Host         types.String `tfsdk:"host"`
-	Size         types.String `tfsdk:"size"`
-	Format       types.String `tfsdk:"format"`
-	Source       types.String `tfsdk:"source"`
-	ActualFormat types.String `tfsdk:"actual_format"`
-	Dir          types.String `tfsdk:"dir"`
-	Instance     types.String `tfsdk:"instance"`
-	InstanceDir  types.String `tfsdk:"instance_dir"`
-	MountPoint   types.String `tfsdk:"mount_point"`
-	FSType       types.String `tfsdk:"fs_type"`
+	ID           types.String   `tfsdk:"id"`
+	Name         types.String   `tfsdk:"name"`
+	Host         types.String   `tfsdk:"host"`
+	Size         types.String   `tfsdk:"size"`
+	Format       types.String   `tfsdk:"format"`
+	Source       types.String   `tfsdk:"source"`
+	ActualFormat types.String   `tfsdk:"actual_format"`
+	Dir          types.String   `tfsdk:"dir"`
+	Instance     types.String   `tfsdk:"instance"`
+	InstanceDir  types.String   `tfsdk:"instance_dir"`
+	MountPoint   types.String   `tfsdk:"mount_point"`
+	FSType       types.String   `tfsdk:"fs_type"`
+	Timeouts     timeouts.Value `tfsdk:"timeouts"`
 }
 
 // NetworkModel holds the Terraform-visible state for a lima_network resource.
 type NetworkModel struct {
-	ID        types.String `tfsdk:"id"`
-	Name      types.String `tfsdk:"name"`
-	Host      types.String `tfsdk:"host"`
-	Mode      types.String `tfsdk:"mode"`
-	Gateway   types.String `tfsdk:"gateway"`
-	Interface types.String `tfsdk:"interface"`
-	Netmask   types.String `tfsdk:"netmask"`
+	ID        types.String   `tfsdk:"id"`
+	Name      types.String   `tfsdk:"name"`
+	Host      types.String   `tfsdk:"host"`
+	Mode      types.String   `tfsdk:"mode"`
+	Gateway   types.String   `tfsdk:"gateway"`
+	Interface types.String   `tfsdk:"interface"`
+	Netmask   types.String   `tfsdk:"netmask"`
+	Timeouts  timeouts.Value `tfsdk:"timeouts"`
 }
 
 // SnapshotModel holds the Terraform-visible state for a lima_snapshot resource.
 type SnapshotModel struct {
-	ID        types.String `tfsdk:"id"`
-	Instance  types.String `tfsdk:"instance"`
-	Host      types.String `tfsdk:"host"`
-	Tag       types.String `tfsdk:"tag"`
-	CreatedAt types.String `tfsdk:"created_at"`
+	ID        types.String   `tfsdk:"id"`
+	Instance  types.String   `tfsdk:"instance"`
+	Host      types.String   `tfsdk:"host"`
+	Tag       types.String   `tfsdk:"tag"`
+	CreatedAt types.String   `tfsdk:"created_at"`
+	Timeouts  timeouts.Value `tfsdk:"timeouts"`
 }
 
 // ApplyInstance copies live instance state into the Terraform model.

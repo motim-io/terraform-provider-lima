@@ -102,14 +102,19 @@ touched automatically.
 | `hosts` | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only) |
 | `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
 | `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
+| `default_timeout` | `string` | Provider-wide default for resource `timeouts` blocks, as a Go duration string such as `"20m"` | none |
 
-Each scalar attribute falls back to an environment variable when unset:
+Each scalar attribute except `default_timeout` falls back to an environment variable when unset:
 `TF_LIMA_LIMACTL_PATH`, `TF_LIMA_SSH_PATH`, `TF_LIMA_TIMEOUT_SECONDS`,
 `TF_LIMA_START_TIMEOUT_SECONDS`, and Lima's own `LIMA_HOME` (for the local
 host default only). Precedence: attribute > environment > default. An empty
 environment value counts as unset; a malformed numeric value fails
 configuration with a diagnostic. The `hosts` map has no environment
 fallbacks — local environment values never leak into remote host resolution.
+
+Each resource also accepts a `timeouts` block (`create`, `read`, `update`,
+`delete`) that overrides the timeout for that operation. Precedence: resource
+`timeouts` block > provider `default_timeout` > built-in per-operation default.
 
 ## Requirements
 

@@ -65,6 +65,7 @@ Manages a Lima VM instance.
 - `running` (Boolean) Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it. A failed graceful stop is retried once with `limactl stop --force`.
 - `ssh` (Attributes) SSH configuration. Editable in place; the declared block replaces the live one wholesale. (see [below for nested schema](#nestedatt--ssh))
 - `template` (String) Lima template reference (e.g. `template:ubuntu`) or a local template file path. Mutually exclusive with `images`.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 - `timezone` (String) Timezone (e.g. `America/Sao_Paulo`).
 - `tpm` (Boolean) Enable /dev/tpm in the guest.
 - `upgrade_packages` (Boolean) Upgrade installed packages during the first boot.
@@ -434,6 +435,17 @@ Optional:
 - `load_dot_ssh_pub_keys` (Boolean) Load ~/.ssh/*.pub keys in addition to the Lima default.
 - `local_port` (Number) Local SSH port.
 - `over_vsock` (Boolean) Serve SSH over vsock.
+
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Read operations occur during any refresh or planning operation when refresh is enabled.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 
 
 <a id="nestedatt--user"></a>

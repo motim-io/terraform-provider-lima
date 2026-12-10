@@ -25,8 +25,9 @@ var errConfigureBoom = errors.New("boom")
 
 func emptyClient() *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }
 
@@ -202,6 +203,59 @@ func TestProviderConfigureTimeoutOverrides(t *testing.T) {
 	if gotInput.StartTimeout != 7*time.Second {
 		t.Errorf("factory startTimeout = %v, want %v", gotInput.StartTimeout, 7*time.Second)
 	}
+}
+
+func TestProviderConfigureDefaultTimeout(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("attribute sets factory default", func(t *testing.T) {
+		t.Parallel()
+
+		var gotInput limaProvider.FactoryInput
+
+		prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+			gotInput = input
+
+			return emptyClient(), nil
+		}, "0.1.0")
+
+		resp := &provider.ConfigureResponse{}
+		prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{
+			attrDefaultTimeout: "25m",
+		}), resp)
+
+		for _, diag := range resp.Diagnostics {
+			t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+		}
+
+		if gotInput.DefaultTimeout != 25*time.Minute {
+			t.Errorf("factory DefaultTimeout = %v, want %v", gotInput.DefaultTimeout, 25*time.Minute)
+		}
+	})
+
+	t.Run("unset yields zero", func(t *testing.T) {
+		t.Parallel()
+
+		var gotInput limaProvider.FactoryInput
+
+		prov := limaProvider.New(func(input limaProvider.FactoryInput) (*limaProvider.Client, error) {
+			gotInput = input
+
+			return emptyClient(), nil
+		}, "0.1.0")
+
+		resp := &provider.ConfigureResponse{}
+		prov.Configure(context.Background(), configureRequestFor(t, prov, map[string]any{}), resp)
+
+		for _, diag := range resp.Diagnostics {
+			t.Fatalf("Configure() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+		}
+
+		if gotInput.DefaultTimeout != 0 {
+			t.Errorf("factory DefaultTimeout = %v, want 0", gotInput.DefaultTimeout)
+		}
+	})
 }
 
 func TestProviderConfigureFactoryError(t *testing.T) {
