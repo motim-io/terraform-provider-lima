@@ -66,13 +66,15 @@ func (r *instanceResource) applyUpdateChanges(
 }
 
 // applyRename renames the instance in place when the configured name differs
-// from the state name (F20). limactl rename refuses running instances, so a
-// running VM is stopped first and restored to its prior power state after the
-// rename; the normal applyRunning delta then applies any power-state change
-// the user also configured. A failed rename best-effort restores power and
-// reports; a rename that succeeded but whose restart failed records the
-// truthful stopped state. Diagnostics are appended to resp; callers must
-// check resp.Diagnostics.HasError() before continuing.
+// from the state name (F20). newName and the state name are logical names;
+// the provider name_prefix is applied to the service calls, so the domain
+// services always see real Lima names. limactl rename refuses running
+// instances, so a running VM is stopped first and restored to its prior power
+// state after the rename; the normal applyRunning delta then applies any
+// power-state change the user also configured. A failed rename best-effort
+// restores power and reports; a rename that succeeded but whose restart failed
+// records the truthful stopped state. Diagnostics are appended to resp;
+// callers must check resp.Diagnostics.HasError() before continuing.
 func (r *instanceResource) applyRename(
 	ctx context.Context,
 	svc domain.InstanceService,
@@ -86,7 +88,10 @@ func (r *instanceResource) applyRename(
 		return
 	}
 
-	inst, err := svc.ListInstance(ctx, oldName)
+	oldActual := effectiveName(r.client.NamePrefix, oldName)
+	newActual := effectiveName(r.client.NamePrefix, newName)
+
+	inst, err := svc.ListInstance(ctx, oldActual)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Rename Instance")
 		resp.Diagnostics.AddError(sum, detail)
@@ -97,7 +102,7 @@ func (r *instanceResource) applyRename(
 	wasRunning := normalizeStatus(inst.Status) == normalizedRunning
 
 	if wasRunning {
-		err = svc.StopInstance(ctx, oldName)
+		err = svc.StopInstance(ctx, oldActual)
 		if err != nil {
 			sum, detail := serviceError(err, "Unable to Rename Instance")
 			resp.Diagnostics.AddError(sum, detail)
@@ -106,7 +111,7 @@ func (r *instanceResource) applyRename(
 		}
 	}
 
-	err = svc.RenameInstance(ctx, oldName, newName)
+	err = svc.RenameInstance(ctx, oldActual, newActual)
 	if err != nil {
 		r.reportRenameFailure(ctx, svc, inst, err, resp)
 
@@ -117,15 +122,15 @@ func (r *instanceResource) applyRename(
 		return
 	}
 
-	degraded, err := startInstanceWithTolerance(ctx, svc, newName)
+	degraded, err := startInstanceWithTolerance(ctx, svc, newActual)
 	if err != nil {
-		r.recoverAfterFailedRestore(ctx, svc, plan, newName, "renamed", err, resp)
+		r.recoverAfterFailedRestore(ctx, svc, plan, newActual, "renamed", err, resp)
 
 		return
 	}
 
 	if degraded {
-		addDegradedStartWarning(&resp.Diagnostics, newName)
+		addDegradedStartWarning(&resp.Diagnostics, newActual)
 	}
 }
 
@@ -158,6 +163,28 @@ func validateInstanceName(name types.String) (string, bool) {
 	}
 
 	return trimmed, true
+}
+
+// effectiveName returns the real Lima instance name for a logical name under
+// the provider name_prefix. The prefix is applied by the provider only, so
+// the domain services always receive real names.
+func effectiveName(prefix, logical string) string {
+	return prefix + logical
+}
+
+// logicalName reverses effectiveName for import: import IDs are real Lima
+// names, and when one starts with the configured prefix the prefix is
+// stripped so the recorded `name` matches what the user writes in
+// configuration. A name that does not start with the prefix (or would strip
+// to empty) is returned unchanged.
+func logicalName(prefix, actual string) string {
+	if prefix != "" && strings.HasPrefix(actual, prefix) {
+		if trimmed := strings.TrimPrefix(actual, prefix); trimmed != "" {
+			return trimmed
+		}
+	}
+
+	return actual
 }
 
 // createInstance creates or clones the instance based on the config. Returns
@@ -294,11 +321,14 @@ func (r *instanceResource) applyEdit(
 // refreshInstance re-reads live state and fills the model. Not fatal on failure:
 // the model already holds good config values, and the next refresh fills the rest.
 func (r *instanceResource) refreshInstance(ctx context.Context, svc domain.InstanceService, model *InstanceModel) {
-	refreshResource(ctx, model, instanceModelName, svc.ListInstance, applyInstanceModel)
+	refreshResource(ctx, model, r.instanceLookupName, svc.ListInstance, applyInstanceModel)
 }
 
-// instanceModelName extracts the instance name used for the refresh lookup.
-func instanceModelName(model *InstanceModel) string { return model.Name.ValueString() }
+// instanceLookupName returns the real Lima name for the refresh lookup: the
+// model carries the logical name, the service expects the prefixed name.
+func (r *instanceResource) instanceLookupName(model *InstanceModel) string {
+	return effectiveName(r.client.NamePrefix, model.Name.ValueString())
+}
 
 // applyInstanceModel applies the live instance state to the model.
 func applyInstanceModel(model *InstanceModel, inst domain.Instance) { model.ApplyInstance(inst) }

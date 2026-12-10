@@ -26,6 +26,7 @@ var errConfigureBoom = errors.New("boom")
 func emptyClient() *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}

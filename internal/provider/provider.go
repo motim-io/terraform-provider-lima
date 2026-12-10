@@ -41,6 +41,7 @@ type providerModel struct {
 	TimeoutSeconds  types.Int64                `tfsdk:"timeout_seconds"`
 	StartTimeoutSec types.Int64                `tfsdk:"start_timeout_seconds"`
 	DefaultTimeout  types.String               `tfsdk:"default_timeout"`
+	NamePrefix      types.String               `tfsdk:"name_prefix"`
 	SSHPath         types.String               `tfsdk:"ssh_path"`
 	Environment     types.Map                  `tfsdk:"environment"`
 	Hosts           map[string]hostConfigModel `tfsdk:"hosts"`
@@ -89,6 +90,12 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 				Description: "Overrides the timeout of every resource operation that does not set its " +
 					"own `timeouts` block, as a Go duration such as `20m` or `1h30m`. When unset, each " +
 					"operation uses its built-in default.",
+			},
+			attrNamePrefix: schema.StringAttribute{
+				Optional: true,
+				Description: "Prefix prepended to the `name` of every managed instance to form the real " +
+					"Lima instance name; disk names are not prefixed. Defaults to an empty string. " +
+					"Import IDs are always the real Lima instance name, prefix included.",
 			},
 			attrSSHPath: schema.StringAttribute{
 				Optional:    true,
@@ -182,6 +189,13 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		return
 	}
 
+	namePrefix, err := resolveNamePrefix(model)
+	if err != nil {
+		resp.Diagnostics.AddError(summaryInvalidProviderConfig, err.Error())
+
+		return
+	}
+
 	client, err := p.factory(FactoryInput{
 		LimactlPath:    limactlPath,
 		LimaHome:       limaHome,
@@ -191,6 +205,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		SSHPath:        sshPath,
 		Environment:    stringMapFromMap(model.Environment),
 		Hosts:          hosts,
+		NamePrefix:     namePrefix,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Configure the Lima Provider", err.Error())

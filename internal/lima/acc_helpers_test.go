@@ -62,6 +62,7 @@ func accService(t *testing.T) *lima.Service {
 		Timeout:      0,
 		StartTimeout: 0,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 }

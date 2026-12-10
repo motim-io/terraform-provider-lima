@@ -57,8 +57,6 @@ Medium/low value with medium/high effort, or deferred by decision.
 - **Dedicated error hints** — disk-in-use errors naming the holding instance,
   already-exists errors suggesting import, per-operation troubleshooting
   hints. Medium-low value, medium effort.
-- **`name_prefix`** — provider-level prefix on instance names (validated; not
-  applied to disks), stripped on import. Low value, medium effort.
 
 ### CI and platform
 
@@ -110,6 +108,14 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Provider-level `name_prefix`** — a validated `name_prefix` provider
+  attribute (with a `TF_LIMA_NAME_PREFIX` env fallback) prepended to the
+  `name` of every managed instance to form the real Lima instance name; disk,
+  network, and snapshot names are never prefixed. The provider applies the
+  prefix — Lima and the domain services always see real names while
+  configuration and state keep the logical name — and strips it on import so
+  the recorded `name` matches the configuration and imports round-trip
+  (finding F38; plan: `docs/superpowers/plans/2026-12-10-audit.md`).
 - **Per-resource `timeouts` blocks** — every managed resource accepts a
   `timeouts` block (`create`, `read`, `update`, `delete`) that overrides the
   timeout for that operation, with a provider-level `default_timeout`

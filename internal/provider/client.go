@@ -43,6 +43,9 @@ type FactoryInput struct {
 	SSHPath        string
 	Environment    map[string]string
 	Hosts          []HostConfig
+	// NamePrefix is prepended to instance names the provider creates. Empty
+	// means no prefix.
+	NamePrefix string
 }
 
 // ServiceFactory builds the per-host client registry from the provider
@@ -58,6 +61,11 @@ type Client struct {
 	// DefaultTimeout overrides the per-operation timeouts blocks provider-wide;
 	// zero means unset, so each operation falls back to its built-in default.
 	DefaultTimeout time.Duration
+	// NamePrefix is prepended to instance names the provider creates (the
+	// provider `name_prefix` attribute). Empty means no prefix. It is applied
+	// by the instance resource, never by the lima library, so the domain
+	// services always see real Lima names.
+	NamePrefix string
 }
 
 // OpTimeout returns the provider-wide default timeout when one was configured,

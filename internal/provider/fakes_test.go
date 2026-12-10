@@ -842,6 +842,7 @@ func (f *fakeSnapshotService) FindSnapshotByTag(_ context.Context, instance, tag
 func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
@@ -852,6 +853,7 @@ func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
 func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: localSvc, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: remoteSvc, Disk: nil, Network: nil, Snapshot: nil},
@@ -864,6 +866,7 @@ func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remot
 func newInstanceClientWithHost(instSvc *fakeInstanceService, hostSvc *fakeHostService) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: hostSvc, Instance: instSvc, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
@@ -879,6 +882,7 @@ func newSnapshotClientWithRemote(
 ) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local: limaProvider.HostServices{
 			Host: nil, Instance: localInst, Disk: nil, Network: nil, Snapshot: localSvc,
 		},
@@ -891,6 +895,7 @@ func newSnapshotClientWithRemote(
 func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
@@ -900,6 +905,7 @@ func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
 func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
@@ -910,6 +916,7 @@ func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
 func newDiskClientWithRemote(localSvc, remoteSvc *fakeDiskService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: localSvc, Network: nil, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: nil, Disk: remoteSvc, Network: nil, Snapshot: nil},
@@ -922,6 +929,7 @@ func newDiskClientWithRemote(localSvc, remoteSvc *fakeDiskService, remoteName st
 func newNetworkClientWithRemote(localSvc, remoteSvc *fakeNetworkService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: localSvc, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: nil, Disk: nil, Network: remoteSvc, Snapshot: nil},
@@ -932,6 +940,7 @@ func newNetworkClientWithRemote(localSvc, remoteSvc *fakeNetworkService, remoteN
 func newHostClient(svc *fakeHostService) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: svc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
@@ -942,6 +951,7 @@ func newHostClient(svc *fakeHostService) *limaProvider.Client {
 func newHostClientWithRemote(localSvc, remoteSvc *fakeHostService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: localSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: remoteSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
@@ -959,6 +969,7 @@ func newHostsClient(remoteNames ...string) *limaProvider.Client {
 
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        remotes,
 	}
@@ -970,6 +981,7 @@ func newHostsClient(remoteNames ...string) *limaProvider.Client {
 func newSnapshotClient(svc *fakeSnapshotService, inst *fakeInstanceService) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: inst, Disk: nil, Network: nil, Snapshot: svc},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}

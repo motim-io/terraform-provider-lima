@@ -29,6 +29,7 @@ const (
 func clientWithDefault(d time.Duration) *limaProvider.Client {
 	return &limaProvider.Client{
 		DefaultTimeout: d,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}

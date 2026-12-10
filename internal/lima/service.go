@@ -184,6 +184,11 @@ type NewDefaultServiceOptions struct {
 	// attribute). Ignored when Transport is set: a remote transport carries
 	// its own environment.
 	Environment map[string]string
+	// NamePrefix is the provider's instance name prefix. The provider applies
+	// it to instance names before calling the domain services, so the
+	// Controller receives real Lima names; it stores the prefix for reference
+	// and does not apply it itself.
+	NamePrefix string
 	// Transport, when non-nil, executes limactl through it (e.g. an
 	// SSHTransport for a remote host) instead of the default local exec.
 	// Path/Home still configure the Controller; the transport owns exec.
@@ -225,7 +230,7 @@ func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 		Path:          opts.Path,
 		Home:          opts.Home,
 		Environment:   opts.Environment,
-		NamePrefix:    "",
+		NamePrefix:    opts.NamePrefix,
 		WaitDelay:     limactlWaitDelay,
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,

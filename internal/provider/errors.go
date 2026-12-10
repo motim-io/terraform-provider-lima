@@ -49,6 +49,7 @@ var (
 	errInvalidResourceID            = errors.New("invalid resource ID")
 	errInvalidSnapshotImport        = errors.New("invalid snapshot import ID")
 	errNegativeValue                = errors.New("must not be negative")
+	errInvalidNamePrefix            = errors.New("must not contain '/', ':', or whitespace")
 )
 
 // Exported sentinels for provider configuration validation and per-host

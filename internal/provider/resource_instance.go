@@ -50,7 +50,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
 	defer cancel()
 
-	name, nameOK := validateInstanceName(model.Name)
+	logical, nameOK := validateInstanceName(model.Name)
 	if !nameOK {
 		resp.Diagnostics.AddError("Missing Instance Name", errMissingResourceName.Error())
 
@@ -71,24 +71,28 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 
 	svc := services.Instance
 
-	resolved, err := r.createInstance(ctx, svc, name, cfg)
+	// The provider applies the name_prefix: the domain services always see the
+	// real Lima name, while the state keeps the logical name the user wrote.
+	realName := effectiveName(r.client.NamePrefix, logical)
+
+	resolved, err := r.createInstance(ctx, svc, realName, cfg)
 	if resolved != nil {
 		model.ConfigHash = types.StringValue(resolved.ConfigHash)
 	}
 
 	if err != nil {
-		r.reportCreateError(ctx, svc, &model, name, err, resp)
+		r.reportCreateError(ctx, svc, &model, realName, err, resp)
 
 		return
 	}
 
-	r.startAfterCreate(ctx, svc, name, &model, resp)
+	r.startAfterCreate(ctx, svc, realName, &model, resp)
 
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	r.execLifecycleOnCreate(ctx, svc, name, model.LifecycleCommand, resp)
+	r.execLifecycleOnCreate(ctx, svc, realName, model.LifecycleCommand, resp)
 	r.refreshInstance(ctx, svc, &model)
 	resp.State.Set(ctx, &model)
 }
@@ -115,7 +119,9 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Instance.ListInstance,
+	realName := effectiveName(r.client.NamePrefix, model.Name.ValueString())
+
+	listHostResource(ctx, resp.State, realName, services.Instance.ListInstance,
 		domain.ErrInstanceNotFound, "Unable to Read Instance",
 		func(live domain.Instance) {
 			model.ApplyInstance(live)
@@ -157,20 +163,24 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 	svc := services.Instance
 
-	name := plan.Name.ValueString()
+	logical := plan.Name.ValueString()
 
 	// config_hash is computed, never configured: carry the previous state
 	// value forward so a no-edit update keeps it; a successful edit replaces
 	// it with the freshly resolved hash.
 	plan.ConfigHash = state.ConfigHash
 
-	r.applyRename(ctx, svc, name, &plan, state, resp)
+	// applyRename compares logical names and applies the prefix to the
+	// service calls itself.
+	r.applyRename(ctx, svc, logical, &plan, state, resp)
 
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	r.applyUpdateChanges(ctx, svc, name, &plan, state, resp)
+	realName := effectiveName(r.client.NamePrefix, logical)
+
+	r.applyUpdateChanges(ctx, svc, realName, &plan, state, resp)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -203,7 +213,9 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	deleteHostResource(ctx, model.Name.ValueString(), services.Instance.DeleteInstance,
+	realName := effectiveName(r.client.NamePrefix, model.Name.ValueString())
+
+	deleteHostResource(ctx, realName, services.Instance.DeleteInstance,
 		domain.ErrInstanceNotFound, "Unable to Delete Instance", &resp.Diagnostics)
 }
 
@@ -245,13 +257,19 @@ func (r *instanceResource) recordObservedInstance(
 		return
 	}
 
-	live, err := services.Instance.ListInstance(ctx, model.Name.ValueString())
+	// The import ID is the real Lima name (prefix included): look it up
+	// directly, then record the logical name with the prefix stripped so the
+	// import round-trips back to the same instance.
+	realName := model.Name.ValueString()
+
+	live, err := services.Instance.ListInstance(ctx, realName)
 	if err != nil {
 		reportInstanceReadError(err, &resp.Diagnostics)
 
 		return
 	}
 
+	model.Name = types.StringValue(logicalName(r.client.NamePrefix, realName))
 	model.ApplyInstance(live)
 	model.CPUs = types.Int64Value(int64(live.CPUs))
 	model.Memory = types.StringValue(helpers.FormatSize(live.Memory))

@@ -168,6 +168,7 @@ func TestNewDefaultServiceWith(t *testing.T) {
 		Timeout:      0,
 		StartTimeout: 0,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 
@@ -3665,6 +3666,7 @@ func TestServiceViaSSHTransport(t *testing.T) {
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    sshTransport,
 	})
 
@@ -3714,6 +3716,7 @@ func TestServiceLocalDefaultUnchanged(t *testing.T) {
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 

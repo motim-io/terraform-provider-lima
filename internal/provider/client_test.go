@@ -29,6 +29,7 @@ func TestClientForHostLocal(t *testing.T) {
 	svc := newFakeInstanceService()
 	client := &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          limaProvider.HostServices{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
@@ -52,6 +53,7 @@ func TestClientForHostRemote(t *testing.T) {
 	remote := newFakeInstanceService()
 	client := &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          emptyHostServices(),
 		Remotes: map[string]limaProvider.HostServices{
 			hostNameCI: {Host: nil, Instance: remote, Disk: nil, Network: nil, Snapshot: nil},
@@ -74,6 +76,7 @@ func TestClientForHostUnknown(t *testing.T) {
 
 	client := &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          emptyHostServices(),
 		Remotes: map[string]limaProvider.HostServices{
 			hostNameCI:  emptyHostServices(),
@@ -103,6 +106,7 @@ func TestClientNames(t *testing.T) {
 
 	client := &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          emptyHostServices(),
 		Remotes: map[string]limaProvider.HostServices{
 			hostNameWeb: emptyHostServices(),
@@ -122,6 +126,7 @@ func TestClientNames(t *testing.T) {
 
 	empty := &limaProvider.Client{
 		DefaultTimeout: 0,
+		NamePrefix:     "",
 		Local:          emptyHostServices(),
 		Remotes:        map[string]limaProvider.HostServices{},
 	}
