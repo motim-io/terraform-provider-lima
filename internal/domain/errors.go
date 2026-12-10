@@ -7,6 +7,9 @@ import "errors"
 var (
 	// ErrInstanceNotFound is returned when a Lima instance is not found.
 	ErrInstanceNotFound = errors.New("lima instance not found")
+	// ErrInstanceExists is returned when an instance with the given name
+	// already exists. The controller wraps the limactl collision error with it.
+	ErrInstanceExists = errors.New("lima instance already exists")
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = errors.New("instance is protected")
 	// ErrInstanceBroken is returned when an instance is in the broken state:
@@ -36,6 +39,9 @@ var (
 
 	// ErrNetworkNotFound is returned when a Lima network is not found.
 	ErrNetworkNotFound = errors.New("lima network not found")
+	// ErrNetworkExists is returned when a network with the given name already
+	// exists. The controller wraps the limactl collision error with it.
+	ErrNetworkExists = errors.New("lima network already exists")
 
 	// ErrSnapshotNotFound is returned when a Lima snapshot is not found.
 	ErrSnapshotNotFound = errors.New("lima snapshot not found")

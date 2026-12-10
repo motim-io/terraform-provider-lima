@@ -124,6 +124,71 @@ func TestCreateInstance_InUseSentinel(t *testing.T) {
 	}
 }
 
+// newCollisionConfig returns a resolved config that passes validateYAMLConfig
+// (non-empty with images) so the create-collision tests reach the limactl
+// invocation.
+func newCollisionConfig() *lima.ResolvedConfig {
+	return &lima.ResolvedConfig{
+		ConfigHash: "",
+		YAML: []byte("cpus: 2\nimages:\n" +
+			"  - location: https://example.com/image.qcow2\n" +
+			"    arch: x86_64\n" +
+			"    digest: sha256:abc123\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+}
+
+// TestCreateInstance_CollisionSentinel verifies CreateInstance wraps the
+// limactl name collision with ErrInstanceExists so consumers match it via
+// errors.Is, keeps the underlying CommandError matchable through the dual-%w
+// wrap, and leaves unrelated failures unwrapped.
+func TestCreateInstance_CollisionSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("collision wraps ErrInstanceExists", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance `x` already exists\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateInstance(t.Context(), "test-instance", newCollisionConfig())
+		if err == nil {
+			t.Fatal("CreateInstance() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("CreateInstance() error = %v, want ErrInstanceExists", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("CreateInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateInstance(t.Context(), "test-instance", newCollisionConfig())
+		if err == nil {
+			t.Fatal("CreateInstance() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("CreateInstance() error = %v, want no ErrInstanceExists", err)
+		}
+	})
+}
+
 // TestCreateInstance_SocketPathTooLong verifies CreateInstance fails fast with
 // an actionable ErrSocketPathTooLong when the instance name and LIMA_HOME
 // would push the SSH socket path past UNIX_PATH_MAX. The check runs before any
@@ -332,6 +397,64 @@ func TestIsInstanceProtected(t *testing.T) {
 	}
 }
 
+// ── IsInstanceExists ─────────────────────────────────────────────────────────
+
+// TestIsInstanceExists verifies the matcher covers both limactl collision
+// reasons — the plain refusal (cmd/limactl/start.go: instance `x` already
+// exists) and the create-path variant naming the instance dir (pkg/instance/
+// create.go: instance `x` already exists (`y`)) — and rejects unrelated
+// errors.
+func TestIsInstanceExists(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "ErrInstanceExists sentinel",
+			err:  lima.ErrInstanceExists,
+			want: true,
+		},
+		{
+			name: "CommandError with collision",
+			err: newCommandErrorWithReason([]string{testSubCommandCreate, "--name=x"},
+				"instance `x` already exists"),
+			want: true,
+		},
+		{
+			name: "CommandError with collision variant",
+			err: newCommandErrorWithReason([]string{testSubCommandCreate, "--name=x"},
+				"instance `x` already exists (`y`)"),
+			want: true,
+		},
+		{
+			name: "CommandError with unrelated instance reason",
+			err: newCommandErrorWithReason([]string{testSubCommandCreate, "--name=y"},
+				"instance not found"),
+			want: false,
+		},
+		{
+			name: testErrNil,
+			err:  nil,
+			want: false,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := lima.IsInstanceExistsFunc(testCase.err)
+			if got != testCase.want {
+				t.Errorf("IsInstanceExists() = %v, want %v", got, testCase.want)
+			}
+		})
+	}
+}
+
 // ── StartInstance ────────────────────────────────────────────────────────────
 
 // TestStartInstance verifies StartInstance passes the start timeout to
@@ -412,6 +535,57 @@ func TestStartInstance_InUseSentinel(t *testing.T) {
 	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
 		t.Errorf("StartInstance() error = %v, want the underlying CommandError still matchable", err)
 	}
+}
+
+// TestStartInstance_CollisionSentinel verifies StartInstance wraps the
+// limactl name collision — `limactl start` refuses when the instance already
+// exists (cmd/limactl/start.go) — with ErrInstanceExists so consumers match
+// it via errors.Is, keeps the underlying CommandError matchable through the
+// dual-%w wrap, and leaves unrelated failures unwrapped.
+func TestStartInstance_CollisionSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("collision wraps ErrInstanceExists", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance `x` already exists\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.StartInstance(t.Context(), "test-instance", 0)
+		if err == nil {
+			t.Fatal("StartInstance() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("StartInstance() error = %v, want ErrInstanceExists", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("StartInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.StartInstance(t.Context(), "test-instance", 0)
+		if err == nil {
+			t.Fatal("StartInstance() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("StartInstance() error = %v, want no ErrInstanceExists", err)
+		}
+	})
 }
 
 // ── StopInstance ─────────────────────────────────────────────────────────────

@@ -149,6 +149,14 @@ func IsInstanceProtectedFunc(err error) bool {
 	return isInstanceProtected(err)
 }
 
+func IsInstanceExistsFunc(err error) bool {
+	return isInstanceExists(err)
+}
+
+func IsNetworkExistsFunc(err error) bool {
+	return isNetworkExists(err)
+}
+
 func LockHomeInstanceFunc(km *KeyedLock, home, instance string) {
 	km.lockHomeInstance(home, instance)
 }
