@@ -60,7 +60,9 @@ func validateNetworksExclusivity(model *InstanceModel, diags *diag.Diagnostics) 
 }
 
 // checkNetworkEntryExclusivity validates one networks entry: exactly one of
-// name/socket must carry a known, non-blank value.
+// name/socket must carry a known, non-blank value. An entry whose name or
+// socket is unknown (e.g. derived from another resource) cannot be evaluated
+// and is skipped.
 func checkNetworkEntryExclusivity(element attr.Value, entryPath path.Path, diags *diag.Diagnostics) {
 	obj, ok := element.(types.Object)
 	if !ok || obj.IsNull() || obj.IsUnknown() {
@@ -68,8 +70,15 @@ func checkNetworkEntryExclusivity(element attr.Value, entryPath path.Path, diags
 	}
 
 	attributes := obj.Attributes()
-	name := knownNonEmptyString(attributes[attrName])
-	socket := knownNonEmptyString(attributes[attrSocket])
+	nameValue := attributes[attrName]
+	socketValue := attributes[attrSocket]
+
+	if isUnknownString(nameValue) || isUnknownString(socketValue) {
+		return
+	}
+
+	name := knownNonEmptyString(nameValue)
+	socket := knownNonEmptyString(socketValue)
 
 	switch {
 	case name && socket:
@@ -80,6 +89,15 @@ func checkNetworkEntryExclusivity(element attr.Value, entryPath path.Path, diags
 		diags.AddAttributeError(entryPath.AtName(attrName), summaryInvalidInstanceConfig,
 			"networks entries require exactly one of `name` or `socket`")
 	}
+}
+
+// isUnknownString reports whether an attribute value is an unknown string.
+// A missing attribute (nil) fails the type assertion and reads as not
+// unknown: absence is "not set", which the exclusivity check rejects.
+func isUnknownString(value attr.Value) bool {
+	s, ok := value.(types.String)
+
+	return ok && s.IsUnknown()
 }
 
 // knownNonEmptyString reports whether an attribute value carries a known,

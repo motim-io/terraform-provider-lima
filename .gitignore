@@ -41,6 +41,10 @@ CLAUDE.md
 !templates/
 !templates/**/
 
+!scripts/
+!scripts/**/
+!scripts/compat-versions.txt
+
 !terraform-registry-manifest.json
 
 !.superpowers/
