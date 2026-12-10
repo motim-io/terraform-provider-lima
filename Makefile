@@ -19,6 +19,12 @@ lint:
 	fi
 	golangci-lint run ./...
 
+# Vulnerability scanning is a separate concern from lint (style/quality
+# gating), so it gets its own target instead of being folded into lint.
+.PHONY: vulncheck
+vulncheck: ## Scan for known vulnerabilities (govulncheck)
+	@govulncheck ./...
+
 .PHONY: fix
 fix:
 	go mod tidy
