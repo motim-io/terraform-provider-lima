@@ -52,8 +52,18 @@ const (
 	// DefaultServiceTimeout is the default timeout for service operations.
 	defaultServiceTimeout = 20 * time.Minute
 
-	// DefaultStartInstanceTimeout is the default timeout for StartInstance operations.
-	defaultStartInstanceTimeout = 5 * time.Minute
+	// DefaultStartInstanceTimeout is the default timeout for StartInstance
+	// operations. Aligned with Lima's own start timeout
+	// (instance.DefaultWatchHostAgentEventsTimeout, 10 minutes), which
+	// limactl receives via --timeout and handles gracefully.
+	defaultStartInstanceTimeout = 10 * time.Minute
+
+	// startTimeoutGraceDivisor extends the hard context deadline of
+	// StartInstance beyond the --timeout handed to limactl by 10%
+	// (StartTimeout + StartTimeout/startTimeoutGraceDivisor): limactl's own
+	// graceful timeout handling fires first (its watch starts seconds after
+	// launch), and the context remains a safety net for a hung limactl.
+	startTimeoutGraceDivisor = 10
 
 	// DefaultPollTimeout is the default polling timeout.
 	defaultPollTimeout = 2 * time.Minute
@@ -78,6 +88,12 @@ const (
 
 	// StatusPresent indicates a resource exists.
 	statusPresent = "present"
+)
+
+// Lima instance status values.
+const (
+	// statusRunning is the instance status Lima reports while the VM is up.
+	statusRunning = "Running"
 )
 
 // YAML rendering defaults.

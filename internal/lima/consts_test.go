@@ -163,6 +163,12 @@ const (
 	testProtectOutput = "protected"
 	testVersionOutput = "Limactl version 2.3.0"
 
+	// Start-timeout test fixtures: the stderr limactl writes when its
+	// --timeout expires, and `list --json` lines for the re-inspection.
+	testDeadlineStderr      = "context deadline exceeded"
+	testInstanceRunningJSON = `{"name":"test","status":"Running"}`
+	testInstanceStoppedJSON = `{"name":"test","status":"Stopped"}`
+
 	// Fake limactl command keys and outputs used across transport tests.
 	testListCommand = "list"
 	testListOutput  = "list-output"

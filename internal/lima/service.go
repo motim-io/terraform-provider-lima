@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -35,7 +36,7 @@ type (
 	}
 	// CLIInstanceStarter is the start/stop slice of the concrete Controller.
 	CLIInstanceStarter interface {
-		StartInstance(ctx context.Context, name string) error
+		StartInstance(ctx context.Context, name string, timeout time.Duration) error
 		StopInstance(ctx context.Context, name string) error
 		ForceStopInstance(ctx context.Context, name string) error
 	}
@@ -350,12 +351,34 @@ func (s *Service) ListAllInstances(ctx context.Context) ([]Instance, error) {
 	return instances, s.wrap(err, "list all instances")
 }
 
-// StartInstance starts a Lima instance with timeout.
+// StartInstance starts a Lima instance with timeout. The start timeout is
+// passed to limactl via --timeout so Lima waits for the instance to run and
+// exits gracefully when it expires; the context deadline is a hard safety net
+// beyond it. On timeout the real instance state is re-inspected before
+// recording failure: the hostagent is decoupled from limactl, so the VM keeps
+// booting after limactl exits, and a timed-out start must not record failure
+// while the VM is actually running (state divergence).
 func (s *Service) StartInstance(ctx context.Context, name string) error {
 	ctx, cancel := s.withStartTimeout(ctx)
 	defer cancel()
 
-	return s.wrap(s.Controller.StartInstance(ctx, name), "start instance")
+	err := s.wrap(s.Controller.StartInstance(ctx, name, s.StartTimeout), "start instance")
+	if err == nil {
+		return nil
+	}
+
+	if !isStartTimeoutError(err) {
+		return err
+	}
+
+	if s.instanceRunningAfterStartTimeout(ctx, name) {
+		log.Printf("lima: start of instance %q timed out but the instance is running; "+
+			"treating as success", name)
+
+		return nil
+	}
+
+	return err
 }
 
 // StopInstance stops a Lima instance with timeout. A failed graceful stop is
@@ -743,11 +766,39 @@ func (s *Service) withTimeout(parent context.Context) (context.Context, context.
 	return ctx, cancel
 }
 
-// withStartTimeout creates a context with the configured start timeout.
+// withStartTimeout creates the StartInstance context: the hard safety net
+// beyond the --timeout handed to limactl (see startTimeoutGraceDivisor), so
+// Lima's graceful timeout handling fires first.
 func (s *Service) withStartTimeout(parent context.Context) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithTimeout(parent, s.StartTimeout)
+	ctx, cancel := context.WithTimeout(parent, s.StartTimeout+s.StartTimeout/startTimeoutGraceDivisor)
 
 	return ctx, cancel
+}
+
+// isStartTimeoutError reports whether err represents a start timeout: either
+// the provider's hard context deadline fired, or limactl's own --timeout
+// expired (Lima surfaces it as "context deadline exceeded" on stderr).
+func isStartTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+
+	return hasCommandErrorReason(err, "context deadline exceeded")
+}
+
+// instanceRunningAfterStartTimeout re-inspects the real instance state after
+// a timed-out start. The parent context may already be expired, so the
+// re-inspection runs on a fresh context bounded by the service timeout.
+func (s *Service) instanceRunningAfterStartTimeout(parent context.Context, name string) bool {
+	ctx, cancel := s.withTimeout(context.WithoutCancel(parent))
+	defer cancel()
+
+	inst, err := s.Controller.ListInstance(ctx, name)
+	if err != nil {
+		return false
+	}
+
+	return strings.EqualFold(inst.Status, statusRunning)
 }
 
 // withLock runs fn under the home-wide shared-setup lock when a KeyedLock is

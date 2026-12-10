@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
 
@@ -67,10 +68,18 @@ func isInstanceProtected(err error) bool {
 	return isErrorReason(err, ErrInstanceProtected, "protected")
 }
 
-// StartInstance runs `Limactl start`.
-// The timeout is applied by the Service via withStartTimeout.
-func (l Controller) StartInstance(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "start", name)
+// StartInstance runs `Limactl start` with the given start timeout passed via
+// --timeout: Lima waits for the instance to reach Running and exits
+// gracefully when the timeout expires (its default is 10 minutes). A
+// non-positive timeout omits the flag and keeps Lima's own default.
+func (l Controller) StartInstance(ctx context.Context, name string, timeout time.Duration) error {
+	cmdArgs := []string{"start", name}
+
+	if timeout > 0 {
+		cmdArgs = append(cmdArgs, "--timeout="+timeout.String())
+	}
+
+	_, err := l.Run(ctx, cmdArgs...)
 
 	return err
 }

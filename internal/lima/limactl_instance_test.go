@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -183,20 +184,55 @@ func TestIsInstanceProtected(t *testing.T) {
 
 // ── StartInstance ────────────────────────────────────────────────────────────
 
+// TestStartInstance verifies StartInstance passes the start timeout to
+// limactl via --timeout; a non-positive timeout omits the flag and keeps
+// Lima's own default.
 func TestStartInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
-	tmpDir := t.TempDir()
-	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"start": "instance started",
-	})
+	tests := []struct {
+		name     string
+		timeout  time.Duration
+		wantFlag string
+	}{
+		{name: "with timeout", timeout: 10 * time.Minute, wantFlag: "--timeout=10m0s"},
+		{name: "zero timeout keeps Lima default", timeout: 0, wantFlag: ""},
+	}
 
-	client := newTestController(t, fakeLimactl)
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-	err := client.StartInstance(t.Context(), "test-instance")
-	if err != nil {
-		t.Fatalf("StartInstance() error = %v", err)
+			tmpDir := t.TempDir()
+			argsFile := filepath.Join(tmpDir, "argv.log")
+			fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+				"printf '%s\\n' \"$*\" >> "+argsFile+"\necho instance started\n")
+
+			client := newTestController(t, fakeLimactl)
+
+			err := client.StartInstance(t.Context(), "test-instance", testCase.timeout)
+			if err != nil {
+				t.Fatalf("StartInstance() error = %v", err)
+			}
+
+			got, readErr := os.ReadFile(filepath.Clean(argsFile))
+			if readErr != nil {
+				t.Fatalf("read argv file: %v", readErr)
+			}
+
+			if testCase.wantFlag == "" {
+				if strings.Contains(string(got), "--timeout") {
+					t.Errorf("recorded argv = %q, want no --timeout flag", string(got))
+				}
+
+				return
+			}
+
+			if !strings.Contains(string(got), testCase.wantFlag) {
+				t.Errorf("recorded argv = %q, want containing %q", string(got), testCase.wantFlag)
+			}
+		})
 	}
 }
 

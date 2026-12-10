@@ -263,6 +263,252 @@ func TestServiceStartInstance(t *testing.T) {
 	}
 }
 
+// startTimeoutFake describes the fake limactl behavior for the start-timeout
+// tests: `start` exits with startExit (optionally writing startStderr to
+// stderr, or hanging via `exec sleep 5` when hangStart is set), and
+// `list --json` answers with listJSON (or fails when listExit != 0). Every
+// invocation appends its "$*" to the args file for argv assertions.
+type startTimeoutFake struct {
+	startExit   int
+	startStderr string
+	hangStart   bool
+	listJSON    string
+	listExit    int
+}
+
+// script renders the fake limactl shell script, recording argv into argsFile.
+func (f startTimeoutFake) script(argsFile string) string {
+	var builder strings.Builder
+
+	fmt.Fprintf(&builder, "printf '%%s\\n' \"$*\" >> %s\n", argsFile)
+
+	builder.WriteString("if [ \"$1\" = \"start\" ]; then\n")
+
+	if f.hangStart {
+		// exec keeps sleep as the process itself, so context cancellation
+		// kills it directly and cmd.Wait returns promptly.
+		builder.WriteString("\texec sleep 5\n")
+	} else {
+		if f.startStderr != "" {
+			fmt.Fprintf(&builder, "\techo \"%s\" >&2\n", f.startStderr)
+		}
+
+		fmt.Fprintf(&builder, "\texit %d\n", f.startExit)
+	}
+
+	builder.WriteString("fi\n")
+	builder.WriteString("if [ \"$1\" = \"list\" ] && [ \"$2\" = \"--json\" ]; then\n")
+
+	if f.listExit != 0 {
+		fmt.Fprintf(&builder, "\techo \"list failed\" >&2\n\texit %d\n", f.listExit)
+	} else {
+		fmt.Fprintf(&builder, "\techo '%s'\n\texit 0\n", f.listJSON)
+	}
+
+	builder.WriteString("fi\n\texit 0\n")
+
+	return builder.String()
+}
+
+// startTimeoutCase describes one TestStartTimeoutAlignsWithLima scenario.
+type startTimeoutCase struct {
+	name           string
+	fake           startTimeoutFake
+	serviceTimeout time.Duration
+	startTimeout   time.Duration
+	wantErr        bool
+	wantArgv       string
+}
+
+// TestStartTimeoutAlignsWithLima verifies the A4-2 remediation: StartInstance
+// passes --timeout to limactl (the default aligns with Lima's 10-minute start
+// timeout) and, when the start times out, re-inspects the real instance state
+// before recording failure. The hostagent is decoupled from limactl, so the
+// VM keeps booting after limactl exits; a timed-out start must not record
+// failure while the VM is actually running (state divergence).
+func TestStartTimeoutAlignsWithLima(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	if lima.DefaultStartInstanceTimeout != 10*time.Minute {
+		t.Errorf("DefaultStartInstanceTimeout = %v, want 10m (Lima's start timeout)",
+			lima.DefaultStartInstanceTimeout)
+	}
+
+	runStartTimeoutCases(t, startTimeoutSuccessTests())
+	runStartTimeoutCases(t, startTimeoutFailureTests())
+}
+
+// runStartTimeoutCases runs the given start-timeout scenarios as subtests.
+func runStartTimeoutCases(t *testing.T, cases []startTimeoutCase) {
+	t.Helper()
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			runStartTimeoutCase(t, testCase)
+		})
+	}
+}
+
+// runStartTimeoutCase builds a fake limactl and Service for one scenario,
+// runs StartInstance, and asserts the outcome.
+func runStartTimeoutCase(t *testing.T, testCase startTimeoutCase) {
+	t.Helper()
+
+	tmpDir := t.TempDir()
+	argsFile := filepath.Join(tmpDir, "argv.log")
+
+	fakePath := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testCase.fake.script(argsFile))
+
+	ctrl := &lima.Controller{
+		Path:          fakePath,
+		Home:          testLimaHome,
+		Environment:   nil,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
+
+	svc := lima.NewService(ctrl, nil, nil, nil,
+		testCase.serviceTimeout, testCase.startTimeout, testServiceOptions())
+
+	err := svc.StartInstance(t.Context(), testVMName)
+
+	if testCase.wantErr {
+		if err == nil {
+			t.Fatal("StartInstance() expected error, got nil")
+		}
+
+		if !strings.Contains(err.Error(), "start instance") {
+			t.Errorf("StartInstance() error = %v, want 'start instance' context", err)
+		}
+
+		return
+	}
+
+	if err != nil {
+		t.Fatalf("StartInstance() error = %v", err)
+	}
+
+	if testCase.wantArgv == "" {
+		return
+	}
+
+	content, readErr := os.ReadFile(filepath.Clean(argsFile))
+	if readErr != nil {
+		t.Fatalf("read argv file: %v", readErr)
+	}
+
+	if !strings.Contains(string(content), testCase.wantArgv) {
+		t.Errorf("recorded argv = %q, want containing %q", string(content), testCase.wantArgv)
+	}
+}
+
+// startTimeoutSuccessTests returns the scenarios where the start succeeds:
+// --timeout is passed through, or the start times out but the VM is actually
+// running (the failure must not be recorded).
+func startTimeoutSuccessTests() []startTimeoutCase {
+	return []startTimeoutCase{
+		{
+			name: "passes --timeout to limactl",
+			fake: startTimeoutFake{
+				startExit:   0,
+				startStderr: "",
+				hangStart:   false,
+				listJSON:    "",
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   2 * time.Minute,
+			wantErr:        false,
+			wantArgv:       "start test --timeout=2m0s",
+		},
+		{
+			name: "limactl timeout with VM running succeeds",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: testDeadlineStderr,
+				hangStart:   false,
+				listJSON:    testInstanceRunningJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        false,
+			wantArgv:       "",
+		},
+		{
+			name: "hard deadline with VM running succeeds",
+			fake: startTimeoutFake{
+				startExit:   0,
+				startStderr: "",
+				hangStart:   true,
+				listJSON:    testInstanceRunningJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   100 * time.Millisecond,
+			wantErr:        false,
+			wantArgv:       "",
+		},
+	}
+}
+
+// startTimeoutFailureTests returns the scenarios where the failure must be
+// recorded: the VM is not running after the timeout, the failure is not a
+// timeout, or the re-inspection itself fails.
+func startTimeoutFailureTests() []startTimeoutCase {
+	return []startTimeoutCase{
+		{
+			name: "limactl timeout with VM stopped fails",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: testDeadlineStderr,
+				hangStart:   false,
+				listJSON:    testInstanceStoppedJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        true,
+			wantArgv:       "",
+		},
+		{
+			name: "non-timeout failure stands",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: "boot failed",
+				hangStart:   false,
+				listJSON:    testInstanceRunningJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        true,
+			wantArgv:       "",
+		},
+		{
+			name: "timeout with failing re-inspection fails",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: testDeadlineStderr,
+				hangStart:   false,
+				listJSON:    "",
+				listExit:    1,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        true,
+			wantArgv:       "",
+		},
+	}
+}
+
 // TestServiceStopInstance verifies StopInstance with fake limactl.
 func TestServiceStopInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
