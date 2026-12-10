@@ -24,8 +24,8 @@ const socketPathNameOverLimit = 72
 const socketPathNameAtLimit = 71
 
 // socketPathExcessTests returns the SocketPathExcess cases: they mirror the
-// apply-time validation cases in internal/lima, plus the >= boundary from
-// both sides.
+// apply-time validation cases in internal/lima, plus the >= boundary itself
+// (total exactly at UnixPathMax, the first rejected value) and one over it.
 func socketPathExcessTests() []struct {
 	name string
 	home string
