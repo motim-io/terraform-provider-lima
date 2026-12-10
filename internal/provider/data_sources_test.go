@@ -321,6 +321,36 @@ func TestInstancesDataSourceReadNilPort(t *testing.T) {
 	}
 }
 
+// TestInstancesDataSourceReadErrors verifies the A4-3 remediation on the
+// lima_instances data source: guest errors reported by Lima are exposed per
+// instance.
+func TestInstancesDataSourceReadErrors(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	inst := baseInstance()
+	inst.Name = instanceOther
+	inst.Errors = []string{guestAgentFailed}
+
+	svc := newFakeInstanceService()
+	svc.instances[instanceOther] = inst
+	prov := limaProvider.New(nil, "0.1.0")
+	dataSource := prov.DataSources(context.Background())[1]()
+	configureDataSource(t, dataSource, newInstanceClient(svc))
+
+	model := readInstances(t, dataSource, nil)
+
+	if len(model.Instances) != 1 {
+		t.Fatalf("instances length = %d, want 1", len(model.Instances))
+	}
+
+	want := []string{guestAgentFailed}
+
+	if !slices.Equal(model.Instances[0].Errors, want) {
+		t.Errorf("instances[0].errors = %q, want %q", model.Instances[0].Errors, want)
+	}
+}
+
 func TestInstancesDataSourceReadError(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
@@ -577,22 +607,23 @@ type hostOutputModelForTest struct {
 }
 
 type instanceEntry struct {
-	Name          string `tfsdk:"name"`
-	Status        string `tfsdk:"status"`
-	Hostname      string `tfsdk:"hostname"`
-	Dir           string `tfsdk:"dir"`
-	Arch          string `tfsdk:"arch"`
-	VMType        string `tfsdk:"vm_type"`
-	CPUs          int    `tfsdk:"cpus"`
-	Memory        int64  `tfsdk:"memory"`
-	Disk          int64  `tfsdk:"disk"`
-	SSHAddress    string `tfsdk:"ssh_address"`
-	SSHConfigFile string `tfsdk:"ssh_config_file"`
-	SSHLocalPort  int    `tfsdk:"ssh_local_port"`
-	SSHUser       string `tfsdk:"ssh_user"`
-	LimaVersion   string `tfsdk:"lima_version"`
-	Protected     bool   `tfsdk:"protected"`
-	Message       string `tfsdk:"message"`
+	Name          string   `tfsdk:"name"`
+	Status        string   `tfsdk:"status"`
+	Hostname      string   `tfsdk:"hostname"`
+	Dir           string   `tfsdk:"dir"`
+	Arch          string   `tfsdk:"arch"`
+	VMType        string   `tfsdk:"vm_type"`
+	CPUs          int      `tfsdk:"cpus"`
+	Memory        int64    `tfsdk:"memory"`
+	Disk          int64    `tfsdk:"disk"`
+	SSHAddress    string   `tfsdk:"ssh_address"`
+	SSHConfigFile string   `tfsdk:"ssh_config_file"`
+	SSHLocalPort  int      `tfsdk:"ssh_local_port"`
+	SSHUser       string   `tfsdk:"ssh_user"`
+	LimaVersion   string   `tfsdk:"lima_version"`
+	Protected     bool     `tfsdk:"protected"`
+	Message       string   `tfsdk:"message"`
+	Errors        []string `tfsdk:"errors"`
 }
 
 type instancesOutputModelForTest struct {

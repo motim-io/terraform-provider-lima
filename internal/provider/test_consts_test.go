@@ -44,6 +44,7 @@ const (
 	instanceStatus          = "Running"
 	instanceStatusStopped   = "Stopped"
 	instanceTemplate        = "template:ubuntu"
+	guestAgentFailed        = "guest agent failed"
 	templateMissingRef      = "template:nonexistent"
 	imageDigest             = "sha256:abc123"
 	imageURL                = "https://example.com/image.qcow2"

@@ -12,22 +12,23 @@ import (
 
 // instanceOutputModel holds one instance in the lima_instances data source.
 type instanceOutputModel struct {
-	Name          string `tfsdk:"name"`
-	Status        string `tfsdk:"status"`
-	Hostname      string `tfsdk:"hostname"`
-	Dir           string `tfsdk:"dir"`
-	Arch          string `tfsdk:"arch"`
-	VMType        string `tfsdk:"vm_type"`
-	CPUs          int    `tfsdk:"cpus"`
-	Memory        int64  `tfsdk:"memory"`
-	Disk          int64  `tfsdk:"disk"`
-	SSHAddress    string `tfsdk:"ssh_address"`
-	SSHConfigFile string `tfsdk:"ssh_config_file"`
-	SSHLocalPort  int    `tfsdk:"ssh_local_port"`
-	SSHUser       string `tfsdk:"ssh_user"`
-	LimaVersion   string `tfsdk:"lima_version"`
-	Protected     bool   `tfsdk:"protected"`
-	Message       string `tfsdk:"message"`
+	Name          string   `tfsdk:"name"`
+	Status        string   `tfsdk:"status"`
+	Errors        []string `tfsdk:"errors"`
+	Hostname      string   `tfsdk:"hostname"`
+	Dir           string   `tfsdk:"dir"`
+	Arch          string   `tfsdk:"arch"`
+	VMType        string   `tfsdk:"vm_type"`
+	CPUs          int      `tfsdk:"cpus"`
+	Memory        int64    `tfsdk:"memory"`
+	Disk          int64    `tfsdk:"disk"`
+	SSHAddress    string   `tfsdk:"ssh_address"`
+	SSHConfigFile string   `tfsdk:"ssh_config_file"`
+	SSHLocalPort  int      `tfsdk:"ssh_local_port"`
+	SSHUser       string   `tfsdk:"ssh_user"`
+	LimaVersion   string   `tfsdk:"lima_version"`
+	Protected     bool     `tfsdk:"protected"`
+	Message       string   `tfsdk:"message"`
 }
 
 // instancesModel holds the state of the lima_instances data source.
@@ -83,8 +84,13 @@ func (d *instancesDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 
 func instancesSchemaAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrName:          schema.StringAttribute{Computed: true, Description: "Instance name."},
-		attrStatus:        schema.StringAttribute{Computed: true, Description: "Current status."},
+		attrName:   schema.StringAttribute{Computed: true, Description: "Instance name."},
+		attrStatus: schema.StringAttribute{Computed: true, Description: "Current status."},
+		attrErrors: schema.ListAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "Guest errors reported by Lima.",
+		},
 		attrHostname:      schema.StringAttribute{Computed: true, Description: "Instance hostname."},
 		attrDir:           schema.StringAttribute{Computed: true, Description: "Instance directory."},
 		attrArch:          schema.StringAttribute{Computed: true, Description: "Architecture."},
@@ -168,6 +174,7 @@ func instanceOutputFromInstance(inst domain.Instance) instanceOutputModel {
 	entry := instanceOutputModel{
 		Name:          inst.Name,
 		Status:        inst.Status,
+		Errors:        inst.Errors,
 		Hostname:      inst.Hostname,
 		Dir:           inst.Dir,
 		Arch:          string(inst.Arch),

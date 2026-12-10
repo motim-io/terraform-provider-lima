@@ -76,6 +76,7 @@ Manages a Lima VM instance.
 ### Read-Only
 
 - `dir` (String) Lima instance directory.
+- `errors` (List of String) Guest errors reported by Lima for this instance.
 - `hostname` (String) Instance hostname.
 - `id` (String) Host-qualified instance identifier <host>/<name>. This is the resource identifier.
 - `lima_version` (String) Lima version that created the instance.

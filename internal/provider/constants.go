@@ -142,6 +142,7 @@ const (
 	attrNestedVirtualization  = "nested_virtualization"
 	attrPlain                 = "plain"
 	attrMessage               = "message"
+	attrErrors                = "errors"
 	attrProtected             = "protected"
 	attrAutostart             = "autostart"
 	attrAutostartCondition    = "autostart_condition"

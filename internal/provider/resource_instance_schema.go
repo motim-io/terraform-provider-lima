@@ -334,6 +334,11 @@ func instanceComputedAttributes() map[string]schema.Attribute {
 			Computed:    true,
 			Description: "Current Lima instance status (e.g. `Running`, `Stopped`).",
 		},
+		attrErrors: schema.ListAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "Guest errors reported by Lima for this instance.",
+		},
 		attrHostname: schema.StringAttribute{
 			Computed:    true,
 			Description: "Instance hostname.",

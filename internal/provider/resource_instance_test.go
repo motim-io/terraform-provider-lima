@@ -890,6 +890,72 @@ func TestInstanceReadSSHAndMessage(t *testing.T) {
 	}
 }
 
+// TestInstanceExposesErrors verifies the A4-3 remediation: guest errors
+// reported by Lima (`list --json` "errors") are exposed as a computed
+// attribute on the resource, so users can see why an instance is broken.
+func TestInstanceExposesErrors(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		errors []string
+		want   []string
+	}{
+		{
+			name:   "errors exposed",
+			errors: []string{guestAgentFailed, "provisioning timed out"},
+			want:   []string{guestAgentFailed, "provisioning timed out"},
+		},
+		{
+			name:   "no errors is an empty list",
+			errors: nil,
+			want:   []string{},
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			svc := newFakeInstanceService()
+			inst := baseInstance()
+			inst.Errors = testCase.errors
+			svc.instances[instanceName] = inst
+			res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+			configureResource(t, res, newInstanceClient(svc))
+
+			attrs := instanceAttrs(nil)
+
+			resp := readResponse(t, res, attrs)
+			res.Read(context.Background(), readRequest(t, res, attrs), resp)
+
+			for _, diag := range resp.Diagnostics {
+				t.Fatalf("Read() diagnostic: %s - %s", diag.Summary(), diag.Detail())
+			}
+
+			var model limaProvider.InstanceModel
+			if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+				t.Fatalf("state Get diagnostics: %v", diags)
+			}
+
+			if len(model.Errors.Elements()) != len(testCase.want) {
+				t.Fatalf("state errors length = %d, want %d",
+					len(model.Errors.Elements()), len(testCase.want))
+			}
+
+			var got []string
+			if diags := model.Errors.ElementsAs(context.Background(), &got, false); diags.HasError() {
+				t.Fatalf("errors ElementsAs diagnostics: %v", diags)
+			}
+
+			if !slices.Equal(got, testCase.want) {
+				t.Errorf("state errors = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
 func TestInstanceReadRunningStopped(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

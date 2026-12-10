@@ -33,6 +33,7 @@ Read-Only:
 - `cpus` (Number) Number of CPUs.
 - `dir` (String) Instance directory.
 - `disk` (Number) Disk size in bytes.
+- `errors` (List of String) Guest errors reported by Lima.
 - `hostname` (String) Instance hostname.
 - `lima_version` (String) Lima version that created the instance.
 - `memory` (Number) Memory in bytes.

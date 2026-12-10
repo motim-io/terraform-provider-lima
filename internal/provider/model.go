@@ -67,6 +67,7 @@ type InstanceModel struct {
 	OsOpts                types.Object `tfsdk:"os_opts"`
 	SSH                   types.Object `tfsdk:"ssh"`
 	Status                types.String `tfsdk:"status"`
+	Errors                types.List   `tfsdk:"errors"`
 	Hostname              types.String `tfsdk:"hostname"`
 	Dir                   types.String `tfsdk:"dir"`
 	SSHAddress            types.String `tfsdk:"ssh_address"`
@@ -116,6 +117,7 @@ type SnapshotModel struct {
 // ApplyInstance copies live instance state into the Terraform model.
 func (model *InstanceModel) ApplyInstance(inst domain.Instance) {
 	model.Status = types.StringValue(inst.Status)
+	model.Errors = types.ListValueMust(types.StringType, stringListValues(inst.Errors))
 	model.Running = types.BoolValue(strings.EqualFold(inst.Status, statusRunning))
 	model.Hostname = types.StringValue(inst.Hostname)
 	model.Dir = types.StringValue(inst.Dir)
