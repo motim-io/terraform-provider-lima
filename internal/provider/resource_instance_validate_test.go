@@ -206,6 +206,35 @@ func TestNetworksExclusivity(t *testing.T) {
 	}
 }
 
+// TestNetworksExclusivityUnknownSkips pins the skip rule of the networks
+// exclusivity check: an entry whose name or socket is unknown — a
+// cross-resource reference like name = lima_network.network_1.name, the
+// canonical pattern the schema documents — cannot be evaluated and must
+// produce no diagnostic. Known values keep validating as pinned by
+// TestNetworksExclusivity.
+func TestNetworksExclusivityUnknownSkips(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	firstEntry := tftypes.NewAttributePath().WithAttributeName(attrNetworks).WithElementKeyInt(0)
+
+	attrs := map[string]any{
+		attrNetworks: []any{map[string]any{}},
+	}
+
+	// Unknown name: the canonical cross-resource reference pattern.
+	assertValidateConfigSkips(t, res, attrs, firstEntry.WithAttributeName(attrName))
+
+	// Unknown socket.
+	assertValidateConfigSkips(t, res, attrs, firstEntry.WithAttributeName(attrSocket))
+
+	// Both unknown: nothing evaluable remains.
+	assertValidateConfigSkips(t, res, attrs,
+		firstEntry.WithAttributeName(attrName), firstEntry.WithAttributeName(attrSocket))
+}
+
 // runInt64Validator runs a wired int64 validator against the given value and
 // reports whether it errored. Attribute validators run inside the
 // providerserver's plan phase, so they are exercised directly here (the same
@@ -288,17 +317,19 @@ func TestInstanceIntRanges(t *testing.T) {
 	}, false, path.Path{})
 }
 
-// assertValidateConfigSkips transforms the value at targetPath to unknown
+// assertValidateConfigSkips transforms the values at targetPaths to unknown
 // and asserts ValidateConfig reports no diagnostics: unknown values (e.g.
 // derived from other resources) cannot be validated and must pass through.
 func assertValidateConfigSkips(
-	t *testing.T, res resource.Resource, attrs map[string]any, targetPath *tftypes.AttributePath,
+	t *testing.T, res resource.Resource, attrs map[string]any, targetPaths ...*tftypes.AttributePath,
 ) {
 	t.Helper()
 
 	raw, err := tftypes.Transform(planValue(t, res, attrs),
 		func(p *tftypes.AttributePath, value tftypes.Value) (tftypes.Value, error) {
-			if p.Equal(targetPath) {
+			if slices.ContainsFunc(targetPaths, func(candidate *tftypes.AttributePath) bool {
+				return p.Equal(candidate)
+			}) {
 				return tftypes.NewValue(value.Type(), tftypes.UnknownValue), nil
 			}
 
