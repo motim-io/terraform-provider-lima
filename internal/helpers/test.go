@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -309,10 +310,19 @@ func TestHostInfoJSON(version, limaHome string, vmTypes []string,
 		strconv.Quote(hostArch),
 	)
 
-	for name, img := range images {
+	// Sort the keys so the emitted template is deterministic: map iteration
+	// order is random, and only the first entry is emitted below.
+	names := make([]string, 0, len(images))
+	for name := range images {
+		names = append(names, name)
+	}
+
+	slices.Sort(names)
+
+	for _, name := range names {
 		fmt.Fprintf(&builder, `{"name":%s,"location":%s}`,
 			strconv.Quote(name),
-			strconv.Quote(img),
+			strconv.Quote(images[name]),
 		)
 
 		break
