@@ -762,6 +762,30 @@ func TestDiskUpdateResizeError(t *testing.T) {
 	}
 }
 
+func TestDiskUpdateResizeDiskInUse(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	svc.resizeErr = fmt.Errorf("resize of %s: %w", diskName, domain.ErrDiskInUse)
+	svc.disks[diskName] = baseDisk()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	planAttrs := diskAttrs(map[string]any{attrSize: testSizeLarge})
+	stateAttrs := diskAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError && d.Summary() == "Disk In Use" &&
+			strings.Contains(d.Detail(), "stop the holding instance")
+	}) {
+		t.Errorf("diagnostics = %v, want a %q error", resp.Diagnostics, "Disk In Use")
+	}
+}
+
 func TestDiskDelete(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
