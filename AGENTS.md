@@ -54,7 +54,7 @@ make clean           # Full clean: bin + Lima resources + coverage + cache + mis
 make clean_bin       # Removes bin/
 make clean_lima      # Tears down all tf-lima-* resources (VMs, disks, networks)
 make clean_coverage  # Removes coverage files (*.out, coverage_*)
-make clean_misc      # Removes *.test binaries and .superpowers/
+make clean_misc      # Removes *.test binaries
 make clean_cache     # go clean -testcache
 make automation-worktree-add    # Adds a worktree under .worktrees/<name> on a dedicated branch (AUTOMATION_WORKTREE=name, AUTOMATION_BRANCH required) based on dev
 make automation-worktree-clean  # Force-removes the automation worktree and its branch (ignores missing)
@@ -108,7 +108,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
 - `limactl edit` refuses running instances and `limactl stop` refuses stopped ones — the resource orchestrates stop → edit → restore power state during in-place updates.
-- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with explicit exceptions: `CLAUDE.md` is ignored even though `*.md` is whitelisted, and `.worktrees/` (automation worktrees) is deliberately kept ignored.
+- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with explicit exceptions: `CLAUDE.md` is ignored even though `*.md` is whitelisted. `.superpowers/` (SDD workspace) and `.worktrees/` (automation worktrees) are tracked placeholder dirs — whitelisted at the root, each holding a nested `.gitignore` (`*` + `!.gitignore`) that ignores everything inside except the placeholder itself.
 - `golangci-lint` v2 with 112 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
