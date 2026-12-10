@@ -73,6 +73,34 @@ docs-check: ## Fail if docs/ is not what templates/ and the schema produce
 	echo "docs/ is up to date"; \
 	rm -f /tmp/docs-drift.diff
 
+# Local Terraform/OpenTofu compatibility matrix: validates examples/*/ against
+# every CLI version pinned in scripts/compat-versions.txt using dev_overrides
+# (no init, ever). compat-update is informational only: it prints the latest
+# stable releases next to the pinned versions and never edits the versions file.
+.PHONY: compat
+compat: ## Validate examples against pinned Terraform/OpenTofu versions
+	@bash scripts/compat.sh
+
+.PHONY: compat-update
+compat-update: ## Show latest stable Terraform/OpenTofu vs the pinned versions
+	@set -e; \
+	versions_file=scripts/compat-versions.txt; \
+	[ -f "$$versions_file" ] || { echo "compat-update: missing versions file: $$versions_file" >&2; exit 1; }; \
+	tofu_latest=$$(curl -s https://api.github.com/repos/opentofu/opentofu/releases/latest | grep '"tag_name"' | head -1 | sed 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/' | sed 's/^v//'); \
+	tf_latest=$$(curl -s https://api.github.com/repos/hashicorp/terraform/releases/latest | grep '"tag_name"' | head -1 | sed 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/' | sed 's/^v//'); \
+	tofu_pinned=$$(grep '^tofu ' "$$versions_file" | sed 's/^tofu //' | paste -sd ' ' -); \
+	tf_pinned=$$(grep '^terraform ' "$$versions_file" | sed 's/^terraform //' | paste -sd ' ' -); \
+	echo "compat-update: latest stable releases vs pinned versions"; \
+	echo "  informational only - edit $$versions_file to change the pins"; \
+	echo; \
+	echo "opentofu/opentofu:"; \
+	echo "  latest: $${tofu_latest:-<unavailable>}"; \
+	echo "  pinned: $${tofu_pinned:-<none>}"; \
+	echo; \
+	echo "hashicorp/terraform:"; \
+	echo "  latest: $${tf_latest:-<unavailable>}"; \
+	echo "  pinned: $${tf_pinned:-<none>}"
+
 .PHONY: update-go
 update-go:
 	go get -u ./...
