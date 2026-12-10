@@ -228,17 +228,22 @@ clean_cache:
 .PHONY: clean
 clean: clean_bin clean_lima clean_coverage clean_cache clean_misc
 
+# --- Inspect: list tf-lima-* resources via limactl JSON output (jq) ---
+# Uses the same JSON forms the provider decodes (list / disk list / network
+# list --json, one JSON object per line); never parses the human-oriented
+# table. Requires jq (see Brewfile).
+
 .PHONY: inspect_instance
 inspect_instance:
-	limactl list | grep -E 'tf-lima-|NAME' || true
+	limactl list --json | jq -r 'select(.name | startswith("tf-lima-")) | .name'
 
 .PHONY: inspect_disk
 inspect_disk:
-	limactl disk list | grep -E 'tf-lima-|NAME'|| true
+	limactl disk list --json | jq -r 'select(.name | startswith("tf-lima-")) | .name'
 
 .PHONY: inspect_network
 inspect_network:
-	limactl network list | grep -E 'tf-lima-|NAME' || true
+	limactl network list --json | jq -r 'select(.name | startswith("tf-lima-")) | .name'
 
 .PHONY: inspect
 inspect: inspect_instance inspect_disk inspect_network
