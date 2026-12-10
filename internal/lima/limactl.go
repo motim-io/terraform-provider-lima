@@ -601,7 +601,10 @@ func validateSocketPath(name, home string) error {
 	// measured: excess = total - UnixPathMax + 1.
 	total := helpers.UnixPathMax + excess - 1
 
+	// Report the resolved home so the displayed path matches the measured
+	// length: for a symlinked or relative home the literal string would not
+	// add up to the reported total.
 	return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
 		"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
-		ErrSocketPathTooLong, name, home, total, helpers.UnixPathMax, excess)
+		ErrSocketPathTooLong, name, helpers.ResolveHome(home), total, helpers.UnixPathMax, excess)
 }

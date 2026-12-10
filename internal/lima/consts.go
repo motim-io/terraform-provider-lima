@@ -32,9 +32,18 @@ const (
 )
 
 // defaultLimaHome is Lima's default home directory, resolved from ~/.lima.
-// Evaluated lazily so it reflects the HOME environment at call time.
+// Evaluated lazily so it reflects the HOME environment at call time. It
+// resolves via os.UserHomeDir — the same source helpers.ResolveHome uses —
+// so both degrade identically when HOME is unset: UserHomeDir fails and
+// this returns "", which the service leaves unset and Lima surfaces as its
+// own home-directory error.
 func defaultLimaHome() string {
-	return filepath.Join(os.Getenv("HOME"), ".lima")
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	return filepath.Join(homeDir, ".lima")
 }
 
 // Lima subprocess defaults.

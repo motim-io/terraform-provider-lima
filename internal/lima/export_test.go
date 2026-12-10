@@ -45,6 +45,10 @@ func DeepCopyFunc(input any) any {
 	return helpers.DeepCopy(input)
 }
 
+func DefaultLimaHomeFunc() string {
+	return defaultLimaHome()
+}
+
 func DocImagesFunc(doc map[string]any) []any {
 	return docImages(doc)
 }

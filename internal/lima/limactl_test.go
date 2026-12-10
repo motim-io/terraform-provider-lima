@@ -1983,8 +1983,14 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 	}
 
 	// "~user" is treated as a literal path — Lima does not expand it. The
-	// error message must show the unexpanded home, proving no expansion
-	// happened.
+	// error message reports the resolved home, so the unexpanded literal
+	// appears absolutized (filepath.Join cleans the trailing slash), proving
+	// no expansion happened.
+	workDir, wdErr := os.Getwd()
+	if wdErr != nil {
+		t.Fatalf("Getwd() error = %v", wdErr)
+	}
+
 	longUserHome := "~user/" + strings.Repeat("segment/", 12)
 
 	err = lima.ValidateSocketPathFunc(longName, longUserHome)
@@ -1992,8 +1998,10 @@ func TestValidateSocketPath_HomeExpansion(t *testing.T) {
 		t.Fatal("ValidateSocketPath(~user with long name) expected error, got nil")
 	}
 
-	if !strings.Contains(err.Error(), longUserHome) {
-		t.Errorf("ValidateSocketPath(~user) error = %v, want it to contain literal %q", err, longUserHome)
+	resolvedUserHome := filepath.Join(workDir, longUserHome)
+	if !strings.Contains(err.Error(), resolvedUserHome) {
+		t.Errorf("ValidateSocketPath(~user) error = %v, want it to contain the resolved literal %q",
+			err, resolvedUserHome)
 	}
 }
 
@@ -2029,6 +2037,87 @@ func TestValidateSocketPath_EqualToLimit(t *testing.T) {
 		}
 	} else {
 		t.Skipf("Test path total = %d, not >= %d; test not covering the branch", total, lima.DefaultUnixPathMax)
+	}
+}
+
+// TestValidateSocketPath_ResolvedHomeInError pins that the error reports the
+// resolved home, so the displayed path matches the measured total: for a
+// symlinked home the literal link path would not add up to the reported
+// character count.
+func TestValidateSocketPath_ResolvedHomeInError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	// Build a symlinked home (link → real-home-dir) so the test does not
+	// depend on platform layout; Lima resolves the symlink before measuring.
+	root := t.TempDir()
+	realDir := filepath.Join(root, "real-home-dir")
+	link := filepath.Join(root, "link")
+
+	err := os.MkdirAll(realDir, 0o750)
+	if err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", realDir, err)
+	}
+
+	err = os.Symlink(realDir, link)
+	if err != nil {
+		t.Fatalf("Symlink(%q, %q) error = %v", link, realDir, err)
+	}
+
+	resolved, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(%q) error = %v", link, err)
+	}
+
+	// A 60-char name pushes the resolved path over the limit on any
+	// platform (temp dirs are at least ~20 chars).
+	longName := strings.Repeat("n", 60)
+
+	err = lima.ValidateSocketPathFunc(longName, link)
+	if err == nil {
+		t.Fatal("ValidateSocketPath(symlinked home, long name) expected error, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrSocketPathTooLong) {
+		t.Errorf("ValidateSocketPath() error = %v, want ErrSocketPathTooLong", err)
+	}
+
+	if !strings.Contains(err.Error(), resolved) {
+		t.Errorf("ValidateSocketPath() error = %v, want it to show the resolved home %q", err, resolved)
+	}
+
+	if strings.Contains(err.Error(), link) {
+		t.Errorf("ValidateSocketPath() error = %v, want it not to show the unresolved link %q", err, link)
+	}
+
+	// The reported total matches the resolved measurement.
+	sock := lima.DefaultSSHSockSuffix + strings.Repeat("0", lima.DefaultSSHSockRandomLen)
+	total := len(filepath.Join(filepath.Join(resolved, longName), sock))
+
+	want := fmt.Sprintf("socket path is %d characters", total)
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("ValidateSocketPath() error = %v, want it to contain %q", err, want)
+	}
+}
+
+// TestDefaultLimaHome pins the default home resolution: ~/.lima from
+// os.UserHomeDir, and "" when HOME is unset — the service leaves it unset
+// and Lima surfaces its own home-directory error.
+//
+// Not parallel: uses t.Setenv.
+func TestDefaultLimaHome(t *testing.T) {
+	helpers.SkipTestUnit(t)
+
+	t.Setenv("HOME", "/lima-home")
+
+	if got := lima.DefaultLimaHomeFunc(); got != "/lima-home/.lima" {
+		t.Errorf("defaultLimaHome() with HOME=/lima-home = %q, want %q", got, "/lima-home/.lima")
+	}
+
+	t.Setenv("HOME", "")
+
+	if got := lima.DefaultLimaHomeFunc(); got != "" {
+		t.Errorf("defaultLimaHome() with HOME unset = %q, want %q", got, "")
 	}
 }
 
