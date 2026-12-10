@@ -210,6 +210,9 @@ var (
 // GrowOnlySize exposes the grow-only size plan modifier for testing.
 type GrowOnlySize = growOnlySize
 
+// DiskFormatValidator exposes the plan-time disk format validator for testing.
+type DiskFormatValidator = diskFormatValidator
+
 // ReplaceOnRealChange* expose the replace-on-real-change plan modifiers (one
 // per attribute type) for testing. See plan_modifiers.go (A5-CRIT).
 type ReplaceOnRealChangeString = replaceOnRealChangeString

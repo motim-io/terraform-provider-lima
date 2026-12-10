@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -337,6 +338,43 @@ func validateDiskSourceExclusivity(model *DiskModel, diags *diag.Diagnostics) {
 	}
 }
 
+// diskFormatValidator restricts the disk format at plan time to the values
+// Lima accepts: `limactl disk create --format` validates the same set and
+// would reject anything else only at apply time.
+type diskFormatValidator struct{}
+
+var _ validator.String = diskFormatValidator{}
+
+// Description implements the validator describer.
+func (diskFormatValidator) Description(context.Context) string {
+	return "format must be `qcow2` or `raw`"
+}
+
+// MarkdownDescription implements the validator describer.
+func (diskFormatValidator) MarkdownDescription(context.Context) string {
+	return "format must be `qcow2` or `raw`"
+}
+
+// ValidateString rejects formats outside the set Lima accepts. Null and
+// unknown values pass through: format is optional and defaults to qcow2.
+func (diskFormatValidator) ValidateString(
+	_ context.Context, req validator.StringRequest, resp *validator.StringResponse,
+) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	value := req.ConfigValue.ValueString()
+	if value != string(domain.DiskFormatQcow2) && value != string(domain.DiskFormatRaw) {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Disk Format",
+			fmt.Sprintf("Invalid disk format %q: format must be %q or %q.",
+				value, domain.DiskFormatQcow2, domain.DiskFormatRaw),
+		)
+	}
+}
+
 // diskIdentityAttributes returns the identity attributes of a lima_disk.
 func diskIdentityAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
@@ -378,6 +416,7 @@ func diskCreateAttributes() map[string]schema.Attribute {
 		attrFormat: schema.StringAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
+			Validators:    []validator.String{diskFormatValidator{}},
 			Description: "Disk format (`qcow2` or `raw`). Defaults to `qcow2`. " +
 				"Lima may store a different format than requested (the vz driver requires " +
 				"raw images); see `actual_format` for what Lima reports. " +
