@@ -24,15 +24,6 @@ _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
   `docs/superpowers/plans/2026-12-10-audit.md` (spec:
   `docs/superpowers/specs/2026-12-10-audit-design.md`).
 
-- **Audit remediation 2026-12-09** — 42 validated findings (3 critical, 16
-  medium, 23 low) from the daily repository audit: lossless disk size
-  parsing/formatting (`ParseSize`/`FormatSize`), non-destructive replace on
-  null transitions (import adoption / attribute removal), in-place-edit parity
-  with `limactl edit`, docs/examples correctness, and DRY cleanups. This plan
-  is the first activity agents implement daily:
-  `docs/superpowers/plans/2026-12-09-audit.md` (spec:
-  `docs/superpowers/specs/2026-12-09-audit-design.md`).
-
 ## Next
 
 Medium value, medium effort — substantive work.
@@ -54,7 +45,8 @@ Medium value, medium effort — substantive work.
   id/host/name only and imported instances are largely inert. Medium value,
   medium effort.
 - **Singular data sources** — `lima_instance` and `lima_disk` (lookup by
-  name); today only list data sources exist. Medium value, medium effort.
+  name); today no singular lookup for instances/disks exists (`lima_host` is
+  singular). Medium value, medium effort.
 
 ## Later
 
@@ -62,9 +54,6 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 ### Service parity — developer experience
 
-- **`actual_format`** — distinguish requested from actual disk format (vz
-  converts qcow2→raw; reading the stored format back would fight the config).
-  Low value.
 - **Normalized status vocabulary** — `status` (running/stopped/creating/
   broken/unknown) plus `raw_status`; the broken state should abort polling
   waits with an error. Low-medium value, medium effort.
@@ -110,7 +99,10 @@ Medium/low value with medium/high effort, or deferred by decision.
   `terraform-registry-manifest.json`, generated `docs/`, examples); only the
   human steps remain — create the `motim/lima` provider on a registry
   (registry.opentofu.org and registry.terraform.io both return 404) and push
-  a release tag.
+  a release tag. The GitHub repository URL
+  (`github.com/motim/terraform-provider-lima`) is not yet live either;
+  links to it in docs were replaced with maintainer-contact fallbacks and
+  are pending publication.
 - **Kubernetes / Docker convenience resources** — better served by existing
   providers pointed at a Lima instance.
 - **Cluster orchestration** — out of scope for a provider whose job is one VM
@@ -125,6 +117,11 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Audit remediation 2026-12-09** — 42 validated findings fixed across the
+  provider and Lima library: lossless disk size parsing/formatting
+  (`ParseSize`/`FormatSize`), non-destructive replace on null transitions,
+  in-place-edit parity with `limactl edit`, docs/examples correctness, and
+  DRY cleanups (plan: `docs/superpowers/plans/2026-12-09-audit.md`).
 - **Audit remediation 2026-12-08** — 42 validated findings from the daily
   repository audit fixed across the provider and Lima library: explicit
   provider `environment` wins over inherited env in `LocalTransport.Run`,

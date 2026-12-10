@@ -83,9 +83,8 @@ resource "lima_instance" "ci_runner" {
 ```
 
 SSH connections delegate entirely to your SSH configuration (the provider
-passes `-o BatchMode=yes` and never prompts). See
-[`examples/multi-host`](https://github.com/motim/terraform-provider-lima/tree/master/examples/multi-host)
-for a complete example.
+passes `-o BatchMode=yes` and never prompts). See `examples/multi-host` in
+the repository for a complete example.
 
 Removing a host from the `hosts` map does not destroy its resources: plan and
 apply fail with an actionable error until you re-add the host or remove the
