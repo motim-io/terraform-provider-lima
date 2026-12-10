@@ -118,19 +118,33 @@ version-sync-submodules:
 .PHONY: version-sync
 version-sync: version-sync-go version-sync-lima version-sync-submodules
 
-# --- Automation: daily "Update & test provider" job ---
-# All automation-* targets run from the main repo checkout; the project
-# operations inside the worktree are invoked as make -C $(AUTOMATION_WORKTREE) <target>.
-AUTOMATION_WORKTREE := automation-tf-lima-update
-AUTOMATION_COMMIT_MSG := chore: auto-update deps, maxTestedLimactlVersion e submodule tags
+# --- Automation: worktree-based jobs ---
+# All automation-* targets run from the main repo checkout, which must stay on
+# the dev branch. master is protected: it never receives direct edits or local
+# merges (only remote PRs). Each job works in a dedicated worktree on a
+# dedicated branch based on dev, merges back into dev, then cleans up.
+# Per-job overrides: AUTOMATION_WORKTREE, AUTOMATION_BRANCH (required by
+# automation-worktree-add), AUTOMATION_COMMIT_MSG, AUTOMATION_BASE.
+# Project operations inside the worktree are invoked as
+# make -C $(AUTOMATION_WORKTREE) <target>.
+AUTOMATION_WORKTREE ?= automation-tf-lima-update
+AUTOMATION_BASE ?= dev
+AUTOMATION_COMMIT_MSG ?= chore(repo): automation update
 
 .PHONY: automation-worktree-clean
 automation-worktree-clean:
-	git worktree remove --force $(AUTOMATION_WORKTREE) 2>/dev/null || true
+	@B=$$(git -C $(AUTOMATION_WORKTREE) branch --show-current 2>/dev/null); \
+	git worktree remove --force $(AUTOMATION_WORKTREE) 2>/dev/null || true; \
+	if [ -n "$$B" ]; then git branch -D $$B 2>/dev/null || true; fi
 
 .PHONY: automation-worktree-add
 automation-worktree-add:
-	git worktree add $(AUTOMATION_WORKTREE) HEAD
+	@if [ -z "$(AUTOMATION_BRANCH)" ]; then \
+		echo "automation-worktree-add: AUTOMATION_BRANCH is required"; exit 1; \
+	fi; \
+	git rev-parse --verify $(AUTOMATION_BASE) >/dev/null 2>&1 || { \
+		echo "automation-worktree-add: base branch $(AUTOMATION_BASE) not found"; exit 1; }; \
+	git worktree add -b $(AUTOMATION_BRANCH) $(AUTOMATION_WORKTREE) $(AUTOMATION_BASE)
 
 .PHONY: automation-commit
 automation-commit:
@@ -143,11 +157,12 @@ automation-commit:
 
 .PHONY: automation-merge
 automation-merge:
-	@H=$$(git -C $(AUTOMATION_WORKTREE) rev-parse HEAD 2>/dev/null); \
-	if [ -z "$$H" ]; then \
+	@B=$$(git -C $(AUTOMATION_WORKTREE) branch --show-current 2>/dev/null); \
+	if [ -z "$$B" ]; then \
 		echo "automation-merge: worktree $(AUTOMATION_WORKTREE) not found"; exit 1; \
 	fi; \
-	git merge $$H --no-edit
+	git checkout $(AUTOMATION_BASE); \
+	git merge --no-edit $$B
 
 .PHONY: automation-sync-main
 automation-sync-main:
@@ -155,7 +170,9 @@ automation-sync-main:
 
 .PHONY: automation-worktree-remove
 automation-worktree-remove:
-	git worktree remove --force $(AUTOMATION_WORKTREE)
+	@B=$$(git -C $(AUTOMATION_WORKTREE) branch --show-current 2>/dev/null); \
+	git worktree remove --force $(AUTOMATION_WORKTREE); \
+	if [ -n "$$B" ]; then git branch -D $$B; fi
 
 .PHONY: test_unit
 test_unit: clean_coverage

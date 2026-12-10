@@ -56,12 +56,12 @@ make clean_lima      # Tears down all tf-lima-* resources (VMs, disks, networks)
 make clean_coverage  # Removes coverage files (*.out, coverage_*)
 make clean_misc      # Removes *.test binaries and .superpowers/
 make clean_cache     # go clean -testcache
-make automation-worktree-add    # Adds the automation worktree at HEAD
-make automation-worktree-clean  # Force-removes the automation worktree (ignores missing)
+make automation-worktree-add    # Adds a worktree on a dedicated branch (AUTOMATION_BRANCH, required) based on dev
+make automation-worktree-clean  # Force-removes the automation worktree and its branch (ignores missing)
 make automation-commit          # Commits changes inside the automation worktree
-make automation-merge           # Merges the automation worktree HEAD into the current branch
+make automation-merge           # Checks out the base branch (dev) and merges the automation worktree branch into it
 make automation-sync-main       # git submodule update --init --recursive
-make automation-worktree-remove # Removes the automation worktree
+make automation-worktree-remove # Removes the automation worktree and deletes its branch
 ```
 
 ## Test conventions
@@ -93,6 +93,13 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - **KeyedLock** serializes concurrent creates/edits per resource. `AwaitSharedSetup` holds the home lock for the whole operation, serializing every mutation that passes through it (no early unlock).
 - **CommandError** wraps `limactl` failures with redacted args and sanitized stderr (logrus parsing, progress bar filtering).
 
+## Branch & worktree workflow
+
+- **master is protected**: it never receives direct commits or local merges — it only receives changes via PRs on the remote (when a remote exists, enable branch protection on master there). The main checkout must stay on `dev`.
+- **Every implementation activity** (features, fixes, audit artifacts, dependency updates) runs in a dedicated git worktree on a dedicated branch based on `dev`, created with `make automation-worktree-add AUTOMATION_WORKTREE=<dir> AUTOMATION_BRANCH=automation/<job>-<timestamp>` (each session does this per activity).
+- **Finish of each activity**: commit inside the worktree → `make automation-merge` (merges the branch into `dev`) → `make automation-worktree-remove` (removes the worktree and deletes the branch). Cleanup is mandatory after every activity; use `make automation-worktree-clean` to force-remove a stuck worktree and its branch.
+- **Promotion dev → master**: only via a PR on the remote. Never commit or merge to master locally.
+
 ## Gotchas
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
@@ -101,4 +108,5 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - `golangci-lint` v2 with 112 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
+- The main checkout must stay on `dev` — `automation-merge` checks out the base branch (`dev` by default) and merges there; `master` is never modified locally.
 - `helpers.CreateFakeCommand` matches commands by positional args: `"disk list --json"` → shell `[ $1 = "disk" ] && [ $2 = "list" ] && [ $3 = "--json" ]`.
