@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // instanceResource implements the lima_instance resource.
@@ -194,9 +195,57 @@ func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteReques
 		domain.ErrInstanceNotFound, "Unable to Delete Instance", &resp.Diagnostics)
 }
 
-// ImportState sets the ID, host, and name attributes from the import ID.
+// ImportState sets the ID, host, and name attributes from the import ID and
+// records everything Lima reports about the live instance (F19).
 func (r *instanceResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
 	importHostQualifiedName(ctx, req, resp)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	r.recordObservedInstance(ctx, resp)
+}
+
+// recordObservedInstance reads the live instance named in the import state and
+// records everything Lima reports (F19), so a configuration matching reality
+// plans clean. Desired attributes stay null: the next apply adopts the
+// instance instead of replacing it.
+func (r *instanceResource) recordObservedInstance(
+	ctx context.Context, resp *resource.ImportStateResponse,
+) {
+	var model InstanceModel
+
+	diags := resp.State.Get(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		// coverage: the framework always builds the import state from the
+		// resource schema, so decoding it into the model cannot fail; this
+		// guard is defensive, as in Read.
+		return
+	}
+
+	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	live, err := services.Instance.ListInstance(ctx, model.Name.ValueString())
+	if err != nil {
+		reportInstanceReadError(err, &resp.Diagnostics)
+
+		return
+	}
+
+	model.ApplyInstance(live)
+	model.CPUs = types.Int64Value(int64(live.CPUs))
+	model.Memory = types.StringValue(helpers.FormatSize(live.Memory))
+	model.Disk = types.StringValue(helpers.FormatSize(live.Disk))
+	model.VMType = types.StringValue(string(live.Type))
+	model.Arch = types.StringValue(string(live.Arch))
+
+	resp.State.Set(ctx, &model)
 }

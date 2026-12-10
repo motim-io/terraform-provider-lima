@@ -12,6 +12,7 @@ const (
 	attrSSHUser                 = "ssh_user"
 	attrLimaVersion             = "lima_version"
 	attrConfigHash              = "config_hash"
+	attrMessage                 = "message"
 
 	// Singular data source (lima_instance / lima_disk) attribute names not
 	// already covered above.

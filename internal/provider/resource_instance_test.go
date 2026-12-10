@@ -1206,6 +1206,9 @@ func TestInstanceImportState(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeInstanceService()
+	inst := baseInstance()
+	inst.Name = instanceImport
+	svc.instances[instanceImport] = inst
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
 	configureResource(t, res, newInstanceClient(svc))
 
@@ -2860,8 +2863,12 @@ func TestInstanceImportRemote(t *testing.T) {
 	t.Parallel()
 
 	svc := newFakeInstanceService()
+	remoteSvc := newFakeInstanceService()
+	remoteInst := baseInstance()
+	remoteInst.Name = instanceImport
+	remoteSvc.instances[instanceImport] = remoteInst
 	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
-	configureResource(t, res, newInstanceClientWithRemote(svc, newFakeInstanceService(), hostNameCI))
+	configureResource(t, res, newInstanceClientWithRemote(svc, remoteSvc, hostNameCI))
 
 	importID := hostNameCI + "/" + instanceImport
 
