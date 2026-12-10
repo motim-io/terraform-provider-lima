@@ -32,6 +32,7 @@ make test            # Full: unit + acceptance (real Lima, spins up VMs)
 make test_acc        # Acceptance only
 make coverage_view   # Opens .coverage.out in a browser (go tool cover -html)
 make lint            # gofmt -l (fails on unformatted) + golangci-lint run
+make vulncheck       # Scan for known vulnerabilities (govulncheck)
 make fix             # go mod tidy + gofmt -w + golangci-lint --fix
 make build           # Builds terraform-provider-lima binary
 make install         # Builds and copies the binary into the local OpenTofu plugin dir
