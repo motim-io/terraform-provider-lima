@@ -3,7 +3,8 @@
 Prioritized by value vs. effort: **Now** = high/medium value with low effort;
 **Next** = medium value with medium effort; **Later** = medium/low value with
 medium/high effort, or deferred by decision. **Blocked** = cannot proceed
-until an external condition is met. Every entry states why it sits where it
+until an external condition is met. **Out of scope** = not part of the
+provider's scope at the moment. Every entry states why it sits where it
 does, so the boundary is a decision rather than an omission.
 
 ## Blocked
@@ -77,18 +78,6 @@ Medium/low value with medium/high effort, or deferred by decision.
 - **Docs-accuracy tests** — beyond drift detection: every attribute
   documented, mutability table matches plan modifiers, documented defaults
   match constants. Medium-low value, medium effort.
-
-### Standing deferrals
-
-- **Kubernetes / Docker convenience resources** — better served by existing
-  providers pointed at a Lima instance.
-- **Cluster orchestration** — out of scope for a provider whose job is one VM
-  at a time.
-- **Curated template marketplace (catalog as a product)** — provider-maintained
-  name→source mapping with version pinning (e.g. `data "lima_template"`
-  resolving a logical name + version to a pinned source). Deferred: the
-  curation/product complexity is not embraced now; discovery and pinning
-  guidance (Next) cover the user value.
 
 ## Done
 
@@ -304,6 +293,21 @@ Newest first.
 - **`provision` support** — Lima provisioning scripts with mode, script,
   and rerun_token.
 - **`protect` writeable** — toggle deletion protection at resource level.
+
+## Out of scope
+
+Not part of the provider's scope at the moment; may be revisited and brought
+into scope later.
+
+- **Kubernetes / Docker convenience resources** — better served by existing
+  providers pointed at a Lima instance.
+- **Cluster orchestration** — out of scope for a provider whose job is one VM
+  at a time.
+- **Curated template marketplace (catalog as a product)** — provider-maintained
+  name→source mapping with version pinning (e.g. `data "lima_template"`
+  resolving a logical name + version to a pinned source). Deferred: the
+  curation/product complexity is not embraced now; discovery and pinning
+  guidance (Next) cover the user value.
 
 ## Explicitly never
 
