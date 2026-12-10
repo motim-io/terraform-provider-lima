@@ -19,6 +19,16 @@ import (
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
 
+// socketPathTestPrefix is the name_prefix the socket-path budget tests attach
+// to the client: the prefix consumes part of the socket-path budget.
+const socketPathTestPrefix = "tf-lima-"
+
+// socketPathTestName is a logical name that fits the socket-path budget under
+// the "/tmp/lima" test home on its own (63 + 36 = 99 < 104), but not once
+// socketPathTestPrefix is prepended (71 + 36 = 107 >= 104): the pair pins
+// that the check measures the real name, prefix included.
+const socketPathTestName = "instance-name-without-a-prefix-fits-under-the-socket-path-limit"
+
 // validateInstanceConfigWith runs the instance resource's ValidateConfig with
 // the given config value and returns the response.
 func validateInstanceConfigWith(
@@ -1043,5 +1053,45 @@ func TestInstancePlanValidateEmptyHostArchSkips(t *testing.T) {
 
 	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
 		t.Errorf("ModifyPlan() with an unreported host arch expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+// ── Plan-time socket-path budget ─────────────────────────────────────────────
+
+// TestInstanceModifyPlanSocketPathTooLong pins the plan-time socket-path
+// budget check: the real name (prefix + logical) plus the host's LIMA_HOME
+// pushes Lima's SSH socket path past UNIX_PATH_MAX, so ModifyPlan surfaces an
+// error diagnostic instead of letting Lima fail mid-apply.
+func TestInstanceModifyPlanSocketPathTooLong(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	client := planValidateClient(newFakeInstanceService())
+	client.NamePrefix = socketPathTestPrefix
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, client)
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrName: socketPathTestName}), nil)
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityError, "Socket Path Too Long")
+	assertDiagDetail(t, resp.Diagnostics, socketPathTestPrefix+socketPathTestName)
+	assertDiagDetail(t, resp.Diagnostics, limaHomeDir)
+}
+
+// TestInstanceModifyPlanSocketPathFits verifies the budget check stays silent
+// when the socket path fits: the same name without the prefix stays under
+// UNIX_PATH_MAX, so no error diagnostic appears.
+func TestInstanceModifyPlanSocketPathFits(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(newFakeInstanceService()))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrName: socketPathTestName}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() with a fitting socket path expected no errors, got %v", resp.Diagnostics)
 	}
 }
