@@ -96,6 +96,51 @@ func TestCreateDisk_NoFormat(t *testing.T) {
 	}
 }
 
+// TestCreateDisk_CollisionSentinel verifies CreateDisk wraps the limactl
+// name collision with ErrDiskExists so consumers match it via errors.Is, and
+// leaves unrelated failures unwrapped.
+func TestCreateDisk_CollisionSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("collision wraps ErrDiskExists", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"disk already exists\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateDisk(t.Context(), "mydisk", 1073741824, lima.DiskFormatQcow2)
+		if err == nil {
+			t.Fatal("CreateDisk() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrDiskExists) {
+			t.Errorf("CreateDisk() error = %v, want ErrDiskExists", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateDisk(t.Context(), "mydisk", 1073741824, lima.DiskFormatQcow2)
+		if err == nil {
+			t.Fatal("CreateDisk() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrDiskExists) {
+			t.Errorf("CreateDisk() error = %v, want no ErrDiskExists", err)
+		}
+	})
+}
+
 // ── ResizeDisk ───────────────────────────────────────────────────────────────
 
 func TestResizeDisk(t *testing.T) {
@@ -113,6 +158,51 @@ func TestResizeDisk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResizeDisk() error = %v", err)
 	}
+}
+
+// TestResizeDisk_ShrinkSentinel verifies ResizeDisk wraps the limactl shrink
+// refusal with ErrDiskShrink so consumers match it via errors.Is, and leaves
+// unrelated failures unwrapped.
+func TestResizeDisk_ShrinkSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("shrink refusal wraps ErrDiskShrink", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"Disk shrinking is currently unavailable\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.ResizeDisk(t.Context(), "mydisk", 536870912)
+		if err == nil {
+			t.Fatal("ResizeDisk() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrDiskShrink) {
+			t.Errorf("ResizeDisk() error = %v, want ErrDiskShrink", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.ResizeDisk(t.Context(), "mydisk", 536870912)
+		if err == nil {
+			t.Fatal("ResizeDisk() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrDiskShrink) {
+			t.Errorf("ResizeDisk() error = %v, want no ErrDiskShrink", err)
+		}
+	})
 }
 
 // ── DeleteDisk ───────────────────────────────────────────────────────────────
@@ -294,15 +384,6 @@ func TestIsDiskExists(t *testing.T) {
 	t.Parallel()
 
 	testIsFunc(t, lima.IsDiskExistsFunc, lima.ErrDiskExists, "disk already exists")
-}
-
-// ── IsDiskInUse ──────────────────────────────────────────────────────────────
-
-func TestIsDiskInUse(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	testIsFunc(t, lima.IsDiskInUseFunc, lima.ErrDiskInUse, "disk is in use")
 }
 
 // ── IsDiskShrink ─────────────────────────────────────────────────────────────

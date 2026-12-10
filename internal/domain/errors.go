@@ -17,17 +17,15 @@ var (
 
 	// ErrDiskNotFound is returned when a disk is not found.
 	ErrDiskNotFound = errors.New("lima disk not found")
-	// ErrDiskExists is returned when a disk with the given name already exists.
+	// ErrDiskExists is returned when a disk with the given name already
+	// exists. The controller wraps the limactl collision error with it.
 	ErrDiskExists = errors.New("lima disk already exists")
-	// ErrDiskShrink is returned when trying to shrink a disk.
+	// ErrDiskShrink is returned when trying to shrink a disk. The controller
+	// wraps the limactl shrink refusal with it.
 	ErrDiskShrink = errors.New("lima disk shrinking is not supported")
-	// ErrDiskInUse is returned when trying to delete a disk that is currently in use.
-	ErrDiskInUse = errors.New("disk is in use")
 
 	// ErrNetworkNotFound is returned when a Lima network is not found.
 	ErrNetworkNotFound = errors.New("lima network not found")
-	// ErrNetworkReserved is returned when a network name conflicts with a Lima default network.
-	ErrNetworkReserved = errors.New("network name conflicts with a Lima default network")
 
 	// ErrSnapshotNotFound is returned when a Lima snapshot is not found.
 	ErrSnapshotNotFound = errors.New("lima snapshot not found")

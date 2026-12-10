@@ -9,7 +9,7 @@ import (
 )
 
 // CreateDisk runs `Limactl disk create`. An empty format is omitted, leaving
-// the CLI default (qcow2).
+// the CLI default (qcow2). A name collision is wrapped with ErrDiskExists.
 func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64, format DiskFormat) error {
 	args := []string{
 		"disk", defaultSubCommandCreate, defaultTtyFalseFlag,
@@ -21,14 +21,21 @@ func (l Controller) CreateDisk(ctx context.Context, name string, sizeBytes int64
 	}
 
 	_, err := l.Run(ctx, args...)
+	if err != nil && isDiskExists(err) {
+		return fmt.Errorf("%w: %w", ErrDiskExists, err)
+	}
 
 	return err
 }
 
 // ResizeDisk runs `Limactl disk resize`. The CLI refuses to shrink a disk and
-// to resize a disk attached to a running instance.
+// to resize a disk attached to a running instance. A shrink refusal is wrapped
+// with ErrDiskShrink.
 func (l Controller) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
 	_, err := l.Run(ctx, "disk", "resize", defaultTtyFalseFlag, name, "--size="+strconv.FormatInt(sizeBytes, 10))
+	if err != nil && isDiskShrink(err) {
+		return fmt.Errorf("%w: %w", ErrDiskShrink, err)
+	}
 
 	return err
 }
@@ -88,11 +95,6 @@ func (l Controller) ListDisk(ctx context.Context, name string) (Disk, error) {
 // isDiskExists reports whether err indicates a disk name collision.
 func isDiskExists(err error) bool {
 	return isErrorReason(err, ErrDiskExists, "already exists")
-}
-
-// isDiskInUse reports whether err indicates a disk held by a running instance.
-func isDiskInUse(err error) bool {
-	return isErrorReason(err, ErrDiskInUse, "in use")
 }
 
 // isDiskShrink reports whether err is Lima refusing to shrink a disk.

@@ -223,58 +223,6 @@ func TestListNetwork_NotFound(t *testing.T) {
 	}
 }
 
-// ── IsNetworkReserved ────────────────────────────────────────────────────────
-
-func TestIsNetworkReserved(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{
-			name: "ErrNetworkReserved sentinel",
-			err:  lima.ErrNetworkReserved,
-			want: true,
-		},
-		{
-			name: "CommandError with conflicts",
-			err: &lima.CommandError{
-				Binary:   testLimactlBinary,
-				Stdout:   "",
-				Args:     []string{testNetSubcommand, testSubCommandCreate},
-				ExitCode: 1,
-				Stderr:   `time="2026-07-27T07:54:14+02:00" level=fatal msg="network conflicts with a Lima default network"`,
-				Cause:    errTestNetExit,
-			},
-			want: true,
-		},
-		{
-			name: "unrelated error",
-			err:  errTestNetSomething,
-			want: false,
-		},
-		{
-			name: "nil error",
-			err:  nil,
-			want: false,
-		},
-	}
-
-	for _, testCase := range tests {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := lima.IsNetworkReservedFunc(testCase.err)
-			if got != testCase.want {
-				t.Errorf("IsNetworkReserved() = %v, want %v", got, testCase.want)
-			}
-		})
-	}
-}
-
 // ── ListAllNetworks Error ────────────────────────────────────────────────────
 
 func TestListAllNetworks_Error(t *testing.T) {

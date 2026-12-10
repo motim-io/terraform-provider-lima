@@ -74,8 +74,3 @@ func (l Controller) ListNetwork(ctx context.Context, name string) (Network, erro
 
 	return Network{}, ErrNetworkNotFound
 }
-
-// isNetworkReserved reports whether err indicates a reserved network name.
-func isNetworkReserved(err error) bool {
-	return isErrorReason(err, ErrNetworkReserved, "conflicts with a lima default network")
-}

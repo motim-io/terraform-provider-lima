@@ -10,9 +10,10 @@ import (
 )
 
 // growOnlySize blocks shrinking of size attributes at plan time: Lima cannot
-// shrink disks (qemu-img refuses; the service-layer ErrDiskShrink refusal is
-// the backstop). Growth, equality, and null/unknown transitions pass through
-// untouched; malformed sizes are left to the apply-time parsers.
+// shrink disks (`limactl disk resize` refuses; the controller wraps that
+// refusal with ErrDiskShrink as the apply-time backstop). Growth, equality,
+// and null/unknown transitions pass through untouched; malformed sizes are
+// left to the apply-time parsers.
 type growOnlySize struct{}
 
 var _ planmodifier.String = growOnlySize{}

@@ -178,16 +178,14 @@ var (
 	ErrPostCreateFailure = domain.ErrPostCreateFailure
 	// ErrDiskNotFound is returned when a disk is not found.
 	ErrDiskNotFound = domain.ErrDiskNotFound
-	// ErrDiskExists is returned when a disk with the given name already exists.
+	// ErrDiskExists is returned when a disk with the given name already
+	// exists. The controller wraps the limactl collision error with it.
 	ErrDiskExists = domain.ErrDiskExists
-	// ErrDiskShrink is returned when trying to shrink a disk.
+	// ErrDiskShrink is returned when trying to shrink a disk. The controller
+	// wraps the limactl shrink refusal with it.
 	ErrDiskShrink = domain.ErrDiskShrink
-	// ErrDiskInUse is returned when trying to delete a disk that is currently in use.
-	ErrDiskInUse = domain.ErrDiskInUse
 	// ErrNetworkNotFound is returned when a network is not found.
 	ErrNetworkNotFound = domain.ErrNetworkNotFound
-	// ErrNetworkReserved is returned when a network name conflicts with a Lima default network.
-	ErrNetworkReserved = domain.ErrNetworkReserved
 	// ErrSnapshotNotFound is returned when a snapshot is not found.
 	ErrSnapshotNotFound = domain.ErrSnapshotNotFound
 	// ErrSnapshotTagAmbiguous is returned when a snapshot tag matches

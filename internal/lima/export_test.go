@@ -125,20 +125,12 @@ func IsDiskExistsFunc(err error) bool {
 	return isDiskExists(err)
 }
 
-func IsDiskInUseFunc(err error) bool {
-	return isDiskInUse(err)
-}
-
 func IsDiskShrinkFunc(err error) bool {
 	return isDiskShrink(err)
 }
 
 func IsInstanceProtectedFunc(err error) bool {
 	return isInstanceProtected(err)
-}
-
-func IsNetworkReservedFunc(err error) bool {
-	return isNetworkReserved(err)
 }
 
 func LockHomeInstanceFunc(km *KeyedLock, home, instance string) {

@@ -1158,8 +1158,9 @@ func TestAccServiceAutostart(t *testing.T) {
 
 // ── Acceptance Test: Disk sentinel errors ────────────────────────────────────
 
-// TestAccDiskSentinelErrors verifies IsDiskExists and IsDiskShrink via
-// disk operations.
+// TestAccDiskSentinelErrors verifies ErrDiskExists and ErrDiskShrink are
+// produced against real limactl: the controller wraps the CLI refusals, so
+// consumers match them via errors.Is.
 func TestAccDiskSentinelErrors(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
@@ -1176,45 +1177,24 @@ func TestAccDiskSentinelErrors(t *testing.T) {
 	// Register cleanup immediately — a failure mid-test still deletes.
 	registerDiskCleanup(t, svc, &diskName)
 
-	// Duplicate create (triggers IsDiskExists)
+	// Duplicate create (produces ErrDiskExists)
 	err = svc.CreateDisk(t.Context(), diskName, 1024, lima.DiskFormatRaw)
 	if err == nil {
 		t.Fatal("CreateDisk(duplicate) expected error, got nil")
 	}
 
-	if !lima.IsDiskExistsFunc(err) && !containsSubstring(err.Error(), "already exists") {
-		t.Logf("CreateDisk(duplicate) error = %v (expected IsDiskExists)", err)
+	if !errors.Is(err, lima.ErrDiskExists) {
+		t.Errorf("CreateDisk(duplicate) error = %v, want ErrDiskExists", err)
 	}
 
-	// Shrink (triggers IsDiskShrink)
+	// Shrink (produces ErrDiskShrink)
 	err = svc.ResizeDisk(t.Context(), diskName, 512)
 	if err == nil {
 		t.Fatal("ResizeDisk(shrink) expected error, got nil")
 	}
 
-	if !lima.IsDiskShrinkFunc(err) && !containsSubstring(err.Error(), "shrinking") {
-		t.Logf("ResizeDisk(shrink) error = %v (expected IsDiskShrink)", err)
-	}
-}
-
-// ── Acceptance Test: Network sentinel error ──────────────────────────────────
-
-// TestAccNetworkSentinelError verifies IsNetworkReserved.
-func TestAccNetworkSentinelError(t *testing.T) {
-	helpers.SkipTestAcc(t)
-	t.Parallel()
-
-	svc := accService(t)
-
-	reservedName := "lima"
-
-	err := svc.CreateNetwork(t.Context(), reservedName, lima.NetworkModeCreateUserV2, "192.168.300.0/24", "")
-	if err == nil {
-		t.Fatal("CreateNetwork(reserved) expected error, got nil")
-	}
-
-	if !lima.IsNetworkReservedFunc(err) && !containsSubstring(err.Error(), "conflicts with a lima default network") {
-		t.Logf("CreateNetwork(reserved) error = %v (expected IsNetworkReserved)", err)
+	if !errors.Is(err, lima.ErrDiskShrink) {
+		t.Errorf("ResizeDisk(shrink) error = %v, want ErrDiskShrink", err)
 	}
 }
 
