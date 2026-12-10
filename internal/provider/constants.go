@@ -1,6 +1,10 @@
 package provider
 
-import "time"
+import (
+	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
+)
 
 // Schema attribute names shared across resources and data sources.
 const (
@@ -216,12 +220,13 @@ const (
 	attrCreatedAt = "created_at"
 )
 
-// statusRunning is the Lima instance status value reported while the VM is up.
-const statusRunning = "Running"
+// statusRunning is the Lima instance status value reported while the VM is up,
+// owned by domain (single source of truth for the wire vocabulary).
+const statusRunning = domain.StatusRunning
 
 // statusStopped is the Lima instance status value reported while the VM is
-// down. Both settled statuses allow list reconciliation.
-const statusStopped = "Stopped"
+// down. Both settled statuses allow list reconciliation. Owned by domain.
+const statusStopped = domain.StatusStopped
 
 // templateExprMarker marks Go template expressions in declared string fields
 // (e.g. mount locations). Lima executes them at load, so comparing the

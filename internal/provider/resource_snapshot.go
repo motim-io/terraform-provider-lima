@@ -82,9 +82,7 @@ func (r *snapshotResource) Configure(
 
 // Create saves a new snapshot of the instance and records its Lima ID.
 func (r *snapshotResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -133,9 +131,7 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 // Read refreshes the Terraform state from the live snapshots. A snapshot
 // Lima no longer knows about (or an instance that is gone) is removed.
 func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -191,9 +187,7 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 // Update refreshes the live snapshot state. Snapshots are immutable here:
 // the whole resource is replaced on attribute change (see PlanModifiers).
 func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -217,9 +211,7 @@ func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateReques
 
 // Delete removes the snapshot from Lima.
 func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -271,9 +263,7 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 func (r *snapshotResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 

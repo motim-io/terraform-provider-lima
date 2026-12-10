@@ -11,6 +11,19 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+// requireConfiguredClient guards every CRUD and data-source entry point: a nil
+// client means the provider was not configured. It reports the error
+// diagnostic and returns false so callers can return early.
+func requireConfiguredClient(client *Client, diags *diag.Diagnostics) bool {
+	if client == nil {
+		diags.AddError("Provider Not Configured", "The Lima provider was not configured.")
+
+		return false
+	}
+
+	return true
+}
+
 // importHostQualifiedName splits a host-qualified import ID <host>/<name>,
 // passes the ID through to state, and sets the host and name attributes. An
 // invalid import ID becomes an error diagnostic.

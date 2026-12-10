@@ -32,9 +32,7 @@ func (r *instanceResource) Configure(
 
 // Create creates the instance via the lima library.
 func (r *instanceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -93,9 +91,7 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 
 // Read refreshes the Terraform state from the live instance.
 func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -125,9 +121,7 @@ func (r *instanceResource) Read(ctx context.Context, _ resource.ReadRequest, res
 
 // Update applies in-place changes supported by limactl.
 func (r *instanceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -168,9 +162,7 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 
 // Delete removes the instance from Lima.
 func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 

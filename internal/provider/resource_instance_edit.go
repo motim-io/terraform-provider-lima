@@ -11,6 +11,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -103,13 +104,7 @@ func (r *instanceResource) execLifecycleOnCreate(
 		return
 	}
 
-	err := svc.ExecInInstance(ctx, name, lc.OnCreate)
-	if err != nil {
-		resp.Diagnostics.AddWarning(
-			"Lifecycle Command Failed",
-			"Instance created but on_create command failed: "+err.Error(),
-		)
-	}
+	execLifecycleCommand(ctx, svc, name, lc.OnCreate, "created but on_create command failed", &resp.Diagnostics)
 }
 
 // execLifecycleOnUpdate executes the on_update lifecycle command if set.
@@ -121,12 +116,19 @@ func (r *instanceResource) execLifecycleOnUpdate(
 		return
 	}
 
-	err := svc.ExecInInstance(ctx, name, lc.OnUpdate)
+	execLifecycleCommand(ctx, svc, name, lc.OnUpdate, "updated but on_update command failed", &resp.Diagnostics)
+}
+
+// execLifecycleCommand runs a lifecycle command in the guest and warns on
+// failure — a failed command never fails the apply. verb carries the call-site
+// wording ("created but on_create command failed") so each diagnostic keeps
+// its distinct message.
+func execLifecycleCommand(
+	ctx context.Context, svc domain.InstanceService, name, command, verb string, diags *diag.Diagnostics,
+) {
+	err := svc.ExecInInstance(ctx, name, command)
 	if err != nil {
-		resp.Diagnostics.AddWarning(
-			"Lifecycle Command Failed",
-			"Instance updated but on_update command failed: "+err.Error(),
-		)
+		diags.AddWarning("Lifecycle Command Failed", fmt.Sprintf("Instance %s: %s", verb, err))
 	}
 }
 
@@ -235,10 +237,7 @@ func (r *instanceResource) recoverPartialCreate(
 	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
 	cause error, resp *resource.CreateResponse,
 ) {
-	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
-	model.Running = types.BoolValue(false)
-	r.refreshInstance(ctx, svc, model)
-	resp.State.Set(ctx, model)
+	r.recordStoppedInstance(ctx, svc, model, name, &resp.State)
 
 	resp.Diagnostics.AddError(
 		"Instance Created but Post-Create Step Failed",
@@ -246,6 +245,19 @@ func (r *instanceResource) recoverPartialCreate(
 			"The instance is recorded in state so 'tofu destroy' removes it; "+
 			"the next apply retries the failed step.", name, cause),
 	)
+}
+
+// recordStoppedInstance records the truthful stopped state after a partial
+// failure: the model gets its qualified ID and running=false, a best-effort
+// refresh fills live values (they win when readable), and the model is written
+// to state. The framework persists state set alongside an error diagnostic.
+func (r *instanceResource) recordStoppedInstance(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string, state *tfsdk.State,
+) {
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
+	model.Running = types.BoolValue(false)
+	r.refreshInstance(ctx, svc, model)
+	state.Set(ctx, model)
 }
 
 // reportEditFailure turns an EditInstance failure into a diagnostic: when the
@@ -297,10 +309,7 @@ func (r *instanceResource) recoverAfterFailedRestore(
 	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
 	cause error, resp *resource.UpdateResponse,
 ) {
-	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
-	model.Running = types.BoolValue(false)
-	r.refreshInstance(ctx, svc, model)
-	resp.State.Set(ctx, model)
+	r.recordStoppedInstance(ctx, svc, model, name, &resp.State)
 
 	resp.Diagnostics.AddError(
 		"Instance Updated but Restart Failed",

@@ -57,9 +57,7 @@ func (r *diskResource) Configure(_ context.Context, req resource.ConfigureReques
 // Create creates the disk via the lima library, or imports it from the
 // create-only `source` attribute when one is set.
 func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -93,9 +91,7 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 // Read refreshes the Terraform state from the live disk.
 func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -124,9 +120,7 @@ func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *r
 
 // Update resizes the disk when the size changed in the plan.
 func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -183,9 +177,7 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 // Delete removes the disk from Lima.
 func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 

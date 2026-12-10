@@ -64,6 +64,15 @@ const (
 	NetworkModeCreateBridged NetworkCreateMode = "bridged"
 )
 
+// Lima instance status values as reported by `limactl list --json` — wire
+// vocabulary shared by the lima and provider packages.
+const (
+	// StatusRunning is the instance status Lima reports while the VM is up.
+	StatusRunning = "Running"
+	// StatusStopped is the instance status Lima reports while the VM is down.
+	StatusStopped = "Stopped"
+)
+
 // Instance mirrors one line of `limactl list --json` output. Fields that
 // are only present while the instance is running are pointers. The network
 // key is singular in the CLI output, and the PIDs use uppercase "PID".

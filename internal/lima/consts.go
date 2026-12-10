@@ -93,10 +93,11 @@ const (
 	statusPresent = "present"
 )
 
-// Lima instance status values.
+// Lima instance status values, owned by domain (single source of truth for
+// the wire vocabulary).
 const (
 	// statusRunning is the instance status Lima reports while the VM is up.
-	statusRunning = "Running"
+	statusRunning = domain.StatusRunning
 )
 
 // YAML rendering defaults.

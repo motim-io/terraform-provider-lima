@@ -149,9 +149,7 @@ func (r *networkResource) Configure(
 
 // Create creates the network via the lima library.
 func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -190,9 +188,7 @@ func (r *networkResource) Create(ctx context.Context, req resource.CreateRequest
 
 // Read refreshes the Terraform state from the live network.
 func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -222,9 +218,7 @@ func (r *networkResource) Read(ctx context.Context, _ resource.ReadRequest, resp
 // Update refreshes the live network state. Networks are immutable here: the
 // whole resource is replaced on attribute change (see PlanModifiers).
 func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -248,9 +242,7 @@ func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest
 
 // Delete removes the network from Lima.
 func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
