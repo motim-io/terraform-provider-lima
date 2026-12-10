@@ -94,9 +94,28 @@ func socketPathExcessTests() []struct {
 	}
 }
 
+// socketPathWantExcess computes the expected SocketPathExcess for (home,
+// inst) by mirroring Lima's own measurement: Lima checks
+// len(filepath.Join(instDir, LongestSock)) where instDir =
+// filepath.Join(limaDir, name) and LongestSock is "ssh.sock." + 16 random
+// characters, against UnixPathMax. filepath.Join cleans the path, so the
+// oracle builds the cleaned join rather than raw arithmetic (which
+// over-measures non-canonical homes: trailing slashes, repeated slashes,
+// "." segments).
+func socketPathWantExcess(home, inst string) int {
+	sock := helpers.SSHSockSuffix + strings.Repeat("0", helpers.SSHSockRandomLen)
+	total := len(filepath.Join(filepath.Join(home, inst), sock))
+
+	if total >= helpers.UnixPathMax {
+		return total - helpers.UnixPathMax + 1
+	}
+
+	return 0
+}
+
 // TestSocketPathExcess pins the shared socket-path budget contract: how many
-// characters Lima's SSH socket path (<home>/<name>/ssh.sock.<random>) exceeds
-// UNIX_PATH_MAX by, or zero when it fits. The lima library's apply-time guard
+// characters Lima's SSH socket path must be shortened by to fit inside
+// UNIX_PATH_MAX, or zero when it fits. The lima library's apply-time guard
 // and the provider's plan-time check share this one implementation, so the
 // cases mirror the apply-time validation tests.
 func TestSocketPathExcess(t *testing.T) {
@@ -107,15 +126,54 @@ func TestSocketPathExcess(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			total := len(testCase.home) + 1 + len(testCase.inst) +
-				1 + len(helpers.SSHSockSuffix) + helpers.SSHSockRandomLen
-
-			want := 0
-			if total >= helpers.UnixPathMax {
-				want = total - helpers.UnixPathMax + 1
-			}
-
+			want := socketPathWantExcess(testCase.home, testCase.inst)
 			got := helpers.SocketPathExcess(testCase.home, testCase.inst)
+
+			if got != want {
+				t.Errorf("SocketPathExcess(%q, %q) = %d, want %d", testCase.home, testCase.inst, got, want)
+			}
+		})
+	}
+}
+
+// TestSocketPathExcessNonCanonicalHomes pins that filepath.Join cleans the
+// home exactly as Lima does: a trailing slash, a repeated slash, or a "."
+// segment must not change the measured budget. Each name below totals 104
+// under raw arithmetic (the first rejected value) but fits under Lima's
+// cleaned measurement.
+func TestSocketPathExcessNonCanonicalHomes(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		home string
+		inst string
+	}{
+		{
+			name: "home with trailing slash",
+			home: "/lima/",
+			inst: strings.Repeat("n", 71),
+		},
+		{
+			name: "home with repeated slash",
+			home: "/li//ma",
+			inst: strings.Repeat("n", 70),
+		},
+		{
+			name: "home with dot segment",
+			home: "/li/ma/.",
+			inst: strings.Repeat("n", 69),
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			want := socketPathWantExcess(testCase.home, testCase.inst)
+			got := helpers.SocketPathExcess(testCase.home, testCase.inst)
+
 			if got != want {
 				t.Errorf("SocketPathExcess(%q, %q) = %d, want %d", testCase.home, testCase.inst, got, want)
 			}

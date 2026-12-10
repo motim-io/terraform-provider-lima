@@ -13,8 +13,8 @@ import (
 const (
 	// SSHSockSuffix is the fixed prefix of Lima's SSH socket filename; Lima
 	// appends SSHSockRandomLen random characters to it. The path separators
-	// are added by the formula below, so the constant carries no leading
-	// slash — matching Lima's own LongestSock ("ssh.sock." + random).
+	// come from the join below, so the constant carries no leading slash —
+	// matching Lima's own LongestSock ("ssh.sock." + random).
 	SSHSockSuffix = "ssh.sock."
 
 	// SSHSockRandomLen is the length of the random suffix appended to
@@ -26,10 +26,11 @@ const (
 )
 
 // SocketPathExcess returns how many characters Lima's SSH socket path
-// (<home>/<name>/ssh.sock.<random>) exceeds UnixPathMax by, or a non-positive
-// value when it fits. A leading "~" or "~/..." in home expands to the real
-// home directory; "~user" and any other form stays literal — Lima does not
-// expand them.
+// (<home>/<name>/ssh.sock.<random>) must be shortened by to fit inside
+// UnixPathMax, or a non-positive value when it already fits. A path exactly
+// at the limit must be shortened by 1. A leading "~" or "~/..." in home
+// expands to the real home directory; "~user" and any other form stays
+// literal — Lima does not expand them.
 func SocketPathExcess(home, name string) int {
 	// Expand "~" and "~/..." to the real home directory. "~user" and any
 	// other form is treated as a literal path — Lima does not expand them.
@@ -40,10 +41,18 @@ func SocketPathExcess(home, name string) int {
 		}
 	}
 
-	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
-	// Counting characters: home + "/" + name + "/" + SSHSockSuffix (no
-	// leading slash) + random(16) — exactly Lima's own path length.
-	total := len(home) + 1 + len(name) + 1 + len(SSHSockSuffix) + SSHSockRandomLen
+	// Mirror Lima's own measurement: Lima checks
+	// len(filepath.Join(instDir, filenames.LongestSock)) where
+	// instDir = filepath.Join(limaDir, name) and LongestSock is "ssh.sock."
+	// + 16 random characters. filepath.Join cleans the path — dropping empty
+	// elements, collapsing repeated slashes, removing trailing slashes and
+	// "." segments — so a home like "/lima/" or "/li//ma" measures the same
+	// as its cleaned form, exactly as Lima sees it. Raw concatenation (what
+	// this replaced) counted those separators literally.
+	sock := SSHSockSuffix + strings.Repeat("0", SSHSockRandomLen)
+	instDir := filepath.Join(home, name)
+	total := len(filepath.Join(instDir, sock))
+
 	if total >= UnixPathMax {
 		return total - UnixPathMax + 1
 	}
