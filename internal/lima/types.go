@@ -175,6 +175,9 @@ var (
 	ErrInstanceNotFound = domain.ErrInstanceNotFound
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = domain.ErrInstanceProtected
+	// ErrInstanceBroken is returned when an instance is in the broken state:
+	// Lima registered it but the VM failed to come up, so it is unusable.
+	ErrInstanceBroken = domain.ErrInstanceBroken
 	// ErrPostCreateFailure is returned when an instance was created but a
 	// post-create step failed.
 	ErrPostCreateFailure = domain.ErrPostCreateFailure

@@ -336,48 +336,26 @@ func instanceNestedAttributes() map[string]schema.Attribute {
 
 func instanceComputedAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrConfigHash: schema.StringAttribute{
-			Computed: true,
-			Description: "SHA-256 hash of the resolved deterministic Lima configuration; " +
-				"changes when the effective config drifts.",
-		},
-		attrStatus: schema.StringAttribute{
-			Computed:    true,
-			Description: "Current Lima instance status (e.g. `Running`, `Stopped`).",
-		},
+		attrConfigHash: computedString("SHA-256 hash of the resolved deterministic Lima configuration; " +
+			"changes when the effective config drifts."),
+		attrStatus: computedString("Normalized instance status: `running`, `stopped`, `creating`, " +
+			"`broken`, or `unknown`."),
+		attrRawStatus: computedString("Raw Lima instance status before normalization (e.g. `Running`, `Broken`)."),
 		attrErrors: schema.ListAttribute{
 			Computed:    true,
 			ElementType: types.StringType,
 			Description: "Guest errors reported by Lima for this instance.",
 		},
-		attrHostname: schema.StringAttribute{
-			Computed:    true,
-			Description: "Instance hostname.",
-		},
-		attrDir: schema.StringAttribute{
-			Computed:    true,
-			Description: "Lima instance directory.",
-		},
-		attrSSHAddress: schema.StringAttribute{
-			Computed:    true,
-			Description: "SSH address for the instance.",
-		},
-		attrSSHConfigFile: schema.StringAttribute{
-			Computed:    true,
-			Description: "SSH config file for the instance.",
-		},
+		attrHostname:      computedString("Instance hostname."),
+		attrDir:           computedString("Lima instance directory."),
+		attrSSHAddress:    computedString("SSH address for the instance."),
+		attrSSHConfigFile: computedString("SSH config file for the instance."),
 		attrSSHLocalPort: schema.Int64Attribute{
 			Computed:    true,
 			Description: "Local port for the SSH connection.",
 		},
-		attrSSHUser: schema.StringAttribute{
-			Computed:    true,
-			Description: "Guest SSH user reported by Lima (config `user.name`).",
-		},
-		attrLimaVersion: schema.StringAttribute{
-			Computed:    true,
-			Description: "Lima version that created the instance.",
-		},
+		attrSSHUser:     computedString("Guest SSH user reported by Lima (config `user.name`)."),
+		attrLimaVersion: computedString("Lima version that created the instance."),
 		attrLifecycleCommand: schema.SingleNestedAttribute{
 			Optional:    true,
 			Description: "Commands to run inside the guest VM after create or update.",
@@ -418,6 +396,14 @@ func optionalSensitiveString(desc string) schema.StringAttribute {
 func requiredString(desc string) schema.StringAttribute {
 	return schema.StringAttribute{
 		Required:    true,
+		Description: desc,
+	}
+}
+
+// computedString builds a plain Computed string attribute.
+func computedString(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Computed:    true,
 		Description: desc,
 	}
 }

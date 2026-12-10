@@ -146,8 +146,8 @@ func TestInstanceCreate(t *testing.T) {
 		t.Errorf("state name = %q, want %q", model.Name.ValueString(), instanceName)
 	}
 
-	if model.Status.ValueString() != instanceStatus {
-		t.Errorf("state status = %q, want %q (refresh should fill it)", model.Status.ValueString(), instanceStatus)
+	if model.Status.ValueString() != normalizedStatusRunning {
+		t.Errorf("state status = %q, want %q (refresh should fill it)", model.Status.ValueString(), normalizedStatusRunning)
 	}
 }
 
@@ -743,9 +743,9 @@ func TestInstanceCreatePostCreateFailureRefreshSucceeds(t *testing.T) {
 
 	// The best-effort refresh succeeded (the fake registered the instance),
 	// so live values win over the plan values.
-	if model.Status.ValueString() != instanceStatusStopped {
+	if model.Status.ValueString() != normalizedStatusStopped {
 		t.Errorf("state status = %q, want %q from the live instance",
-			model.Status.ValueString(), instanceStatusStopped)
+			model.Status.ValueString(), normalizedStatusStopped)
 	}
 
 	if want := "/tmp/lima/data/" + instanceName; model.Dir.ValueString() != want {
@@ -878,8 +878,8 @@ func TestInstanceRead(t *testing.T) {
 		t.Fatalf("state Get diagnostics: %v", diags)
 	}
 
-	if model.Status.ValueString() != instanceStatus {
-		t.Errorf("state status = %q, want %q", model.Status.ValueString(), instanceStatus)
+	if model.Status.ValueString() != normalizedStatusRunning {
+		t.Errorf("state status = %q, want %q", model.Status.ValueString(), normalizedStatusRunning)
 	}
 
 	if model.Hostname.ValueString() != instanceHostname {

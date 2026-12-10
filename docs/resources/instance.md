@@ -81,11 +81,12 @@ Manages a Lima VM instance.
 - `hostname` (String) Instance hostname.
 - `id` (String) Host-qualified instance identifier <host>/<name>. This is the resource identifier.
 - `lima_version` (String) Lima version that created the instance.
+- `raw_status` (String) Raw Lima instance status before normalization (e.g. `Running`, `Broken`).
 - `ssh_address` (String) SSH address for the instance.
 - `ssh_config_file` (String) SSH config file for the instance.
 - `ssh_local_port` (Number) Local port for the SSH connection.
 - `ssh_user` (String) Guest SSH user reported by Lima (config `user.name`).
-- `status` (String) Current Lima instance status (e.g. `Running`, `Stopped`).
+- `status` (String) Normalized instance status: `running`, `stopped`, `creating`, `broken`, or `unknown`.
 
 <a id="nestedatt--additional_disks"></a>
 ### Nested Schema for `additional_disks`

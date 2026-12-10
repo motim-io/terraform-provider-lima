@@ -935,13 +935,16 @@ func wrapWaitFor(err error) error {
 // waitForResource polls until the named resource reaches the desired existence
 // state: present waits for it to appear, absent for it to disappear. listFn
 // reports notFound when the resource is gone; kind names the resource in list
-// errors.
+// errors. abortFn, when non-nil, inspects each listed resource and aborts the
+// poll with its error (used to fail fast on a broken instance instead of
+// spinning until the timeout).
 func waitForResource[L any](
 	ctx context.Context, svc *Service, name, kind string, present bool,
 	notFound error, listFn func(context.Context, string) (L, error),
+	abortFn func(L) error,
 ) error {
 	return wrapWaitFor(svc.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
-		_, listErr := listFn(ctx, name)
+		res, listErr := listFn(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, notFound) {
 				return !present, statusAbsent, nil
@@ -950,28 +953,48 @@ func waitForResource[L any](
 			return false, "", fmt.Errorf("list %s %q: %w", kind, name, listErr)
 		}
 
+		if abortFn != nil {
+			abortErr := abortFn(res)
+			if abortErr != nil {
+				return false, "", abortErr
+			}
+		}
+
 		return present, statusPresent, nil
 	}))
 }
 
+// abortInstanceBroken aborts polling when the listed instance is in the broken
+// state: Lima registered it but the VM failed to come up, so waiting for it to
+// settle would spin until the timeout.
+func abortInstanceBroken(inst domain.Instance) error {
+	if strings.EqualFold(inst.Status, domain.StatusBroken) {
+		return fmt.Errorf("%w (instance %q)", ErrInstanceBroken, inst.Name)
+	}
+
+	return nil
+}
+
 // waitForAbsence polls until the instance no longer exists.
 func (s *Service) waitForAbsence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "instance", false, ErrInstanceNotFound, s.Controller.ListInstance)
+	return waitForResource(ctx, s, name, "instance", false, ErrInstanceNotFound,
+		s.Controller.ListInstance, abortInstanceBroken)
 }
 
 // waitForDiskAbsence polls until the disk no longer exists.
 func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "disk", false, ErrDiskNotFound, s.Controller.ListDisk)
+	return waitForResource(ctx, s, name, "disk", false, ErrDiskNotFound, s.Controller.ListDisk, nil)
 }
 
 // waitForDiskPresence polls until the disk exists.
 func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "disk", true, ErrDiskNotFound, s.Controller.ListDisk)
+	return waitForResource(ctx, s, name, "disk", true, ErrDiskNotFound, s.Controller.ListDisk, nil)
 }
 
 // waitForNetworkAbsence polls until the network no longer exists.
 func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "network", false, ErrNetworkNotFound, s.Controller.ListNetwork)
+	return waitForResource(ctx, s, name, "network", false, ErrNetworkNotFound,
+		s.Controller.ListNetwork, nil)
 }
 
 // wrap wraps an error with an operation label for consistent error context.

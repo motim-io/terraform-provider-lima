@@ -54,9 +54,6 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 ### Service parity — developer experience
 
-- **Normalized status vocabulary** — `status` (running/stopped/creating/
-  broken/unknown) plus `raw_status`; the broken state should abort polling
-  waits with an error. Low-medium value, medium effort.
 - **Dedicated error hints** — disk-in-use errors naming the holding instance,
   already-exists errors suggesting import, per-operation troubleshooting
   hints. Medium-low value, medium effort.
@@ -115,6 +112,13 @@ Medium/low value with medium/high effort, or deferred by decision.
 
 Newest first.
 
+- **Normalized status vocabulary** — `lima_instance` exposes a normalized
+  `status` (`running`/`stopped`/`creating`/`broken`/`unknown`) with the raw
+  Lima value preserved in `raw_status`, so a status a newer Lima introduces
+  degrades gracefully instead of breaking a refresh; existence polling on a
+  broken instance aborts with a dedicated diagnostic instead of spinning to
+  the timeout (finding F30; plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
 - **`config_hash` computed attribute** — `lima_instance` exposes the SHA-256
   hash of the resolved deterministic Lima configuration, making config drift
   visible: recorded on create (including partial-create recovery) and on

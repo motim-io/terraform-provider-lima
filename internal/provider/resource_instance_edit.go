@@ -94,7 +94,7 @@ func (r *instanceResource) applyRename(
 		return
 	}
 
-	wasRunning := strings.EqualFold(inst.Status, statusRunning)
+	wasRunning := normalizeStatus(inst.Status) == normalizedRunning
 
 	if wasRunning {
 		err = svc.StopInstance(ctx, oldName)
@@ -379,7 +379,7 @@ func (r *instanceResource) reportEditFailure(
 func (r *instanceResource) restorePowerAfterFailure(
 	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name, detail string,
 ) (string, bool) {
-	if !strings.EqualFold(inst.Status, statusRunning) {
+	if normalizeStatus(inst.Status) != normalizedRunning {
 		return detail, false
 	}
 
@@ -496,7 +496,7 @@ func startInstanceWithTolerance(
 	}
 
 	inst, listErr := svc.ListInstance(ctx, name)
-	if listErr == nil && strings.EqualFold(inst.Status, statusRunning) {
+	if listErr == nil && normalizeStatus(inst.Status) == normalizedRunning {
 		return true, nil
 	}
 
@@ -555,7 +555,7 @@ func (r *instanceResource) applyRunning(
 func (r *instanceResource) stopForEdit(
 	ctx context.Context, svc domain.InstanceService, inst domain.Instance,
 ) error {
-	if !strings.EqualFold(inst.Status, statusRunning) {
+	if normalizeStatus(inst.Status) != normalizedRunning {
 		return nil
 	}
 

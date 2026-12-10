@@ -2941,6 +2941,34 @@ func TestServiceDeleteInstanceKeepPolling(t *testing.T) {
 	}
 }
 
+// TestBrokenAbortsPolling pins F30: polling an instance that reports the
+// broken status aborts with a dedicated error instead of spinning until the
+// poll timeout. The scripted delete exits 0 without removing the instance —
+// how Lima behaves when the VM failed to come up but the command returns —
+// so the instance stays registered as Broken.
+func TestBrokenAbortsPolling(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake delete succeeds but the instance stays registered as Broken.
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDeleteTest: testOutputDeleted,
+		testListJSONTest:  `{"name":"test","status":"Broken"}`,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() on a broken instance succeeded, want an error")
+	}
+
+	if !errors.Is(err, lima.ErrInstanceBroken) {
+		t.Errorf("error = %v, want it to wrap ErrInstanceBroken (fast abort, not a timeout)", err)
+	}
+}
+
 // TestServiceCreateDiskPollingSuccess verifies CreateDisk succeeds when
 // the disk becomes visible after creation (waitForDiskPresence path).
 func TestServiceCreateDiskPollingSuccess(t *testing.T) {

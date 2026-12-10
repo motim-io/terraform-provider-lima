@@ -108,7 +108,7 @@ func TestImportRecordsObservedState(t *testing.T) {
 		got  any
 		want any
 	}{
-		{attrStatus, model.Status, types.StringValue(instanceStatus)},
+		{attrStatus, model.Status, types.StringValue(normalizedStatusRunning)},
 		{attrCPUs, model.CPUs, types.Int64Value(int64(inst.CPUs))},
 		{attrMemory, model.Memory, types.StringValue(instanceMemoryFlag)},
 		{attrDisk, model.Disk, types.StringValue(testSizeLarge)},

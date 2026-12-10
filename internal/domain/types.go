@@ -71,6 +71,9 @@ const (
 	StatusRunning = "Running"
 	// StatusStopped is the instance status Lima reports while the VM is down.
 	StatusStopped = "Stopped"
+	// StatusBroken is the instance status Lima reports when the VM failed to
+	// come up: the instance is registered but unusable.
+	StatusBroken = "Broken"
 )
 
 // Instance mirrors one line of `limactl list --json` output. Fields that

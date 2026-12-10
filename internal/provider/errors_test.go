@@ -52,6 +52,25 @@ func TestServiceErrorRemoteLimactlNotFound(t *testing.T) {
 	}
 }
 
+func TestServiceErrorInstanceBroken(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	summary, detail := limaProvider.ServiceError(
+		fmt.Errorf("wait: %w (instance %q)", domain.ErrInstanceBroken, "tf-lima-x"),
+		"Unable to Delete Instance")
+
+	if summary != "Instance Broken" {
+		t.Errorf("summary = %q, want %q", summary, "Instance Broken")
+	}
+
+	for _, fragment := range []string{"failed to come up", "limactl list", "limactl logs"} {
+		if !strings.Contains(detail, fragment) {
+			t.Errorf("detail = %q, want it to contain %q", detail, fragment)
+		}
+	}
+}
+
 func TestServiceErrorGenericPassthrough(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

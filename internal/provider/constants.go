@@ -153,6 +153,7 @@ const (
 	attrAutostartKeepAlive    = "autostart_keep_alive"
 	attrRunning               = "running"
 	attrStatus                = "status"
+	attrRawStatus             = "raw_status"
 	attrConfigHash            = "config_hash"
 	attrHostname              = "hostname"
 	attrDir                   = "dir"
@@ -224,10 +225,6 @@ const (
 // statusRunning is the Lima instance status value reported while the VM is up,
 // owned by domain (single source of truth for the wire vocabulary).
 const statusRunning = domain.StatusRunning
-
-// statusStopped is the Lima instance status value reported while the VM is
-// down. Both settled statuses allow list reconciliation. Owned by domain.
-const statusStopped = domain.StatusStopped
 
 // templateExprMarker marks Go template expressions in declared string fields
 // (e.g. mount locations). Lima executes them at load, so comparing the

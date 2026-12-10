@@ -173,6 +173,11 @@ func ReconcilableStatus(status string) bool {
 	return reconcilableStatus(status)
 }
 
+// NormalizeStatus exposes normalizeStatus for testing.
+func NormalizeStatus(raw string) string {
+	return normalizeStatus(raw)
+}
+
 // ── Encode-side attr types (model_encode.go) exported for testing ──────────
 
 func AttrTypesFromSchemaAttributes(attrs map[string]schema.Attribute) (map[string]attr.Type, bool) {

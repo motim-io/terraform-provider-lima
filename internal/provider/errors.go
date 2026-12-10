@@ -60,8 +60,9 @@ var (
 )
 
 // serviceError renders a service error for a diagnostic: SSH transport
-// failures and missing remote limactl get dedicated summaries with actionable
-// remedies; everything else keeps the caller's summary and the raw error text.
+// failures, missing remote limactl, and broken instances get dedicated
+// summaries with actionable remedies; everything else keeps the caller's
+// summary and the raw error text.
 func serviceError(err error, summary string) (string, string) {
 	switch {
 	case errors.Is(err, domain.ErrSSHTransport):
@@ -73,6 +74,11 @@ func serviceError(err error, summary string) (string, string) {
 		return "Remote limactl Not Found", err.Error() +
 			". Install limactl on the remote host (>= " + domain.MinLimactlVersion +
 			") or set limactl_path for the host"
+	case errors.Is(err, domain.ErrInstanceBroken):
+		return "Instance Broken", err.Error() +
+			". The Lima VM failed to come up, so the instance is registered but unusable; " +
+			"polling was aborted instead of waiting for it to settle. Inspect it with " +
+			"'limactl list' and 'limactl logs', or destroy and recreate it"
 	default:
 		return summary, err.Error()
 	}
