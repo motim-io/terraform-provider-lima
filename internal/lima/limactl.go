@@ -18,6 +18,7 @@ import (
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // unsupportedLimactlVersionError returns a version mismatch error.
@@ -587,27 +588,20 @@ func redactArgs(args []string) []string {
 // inside UNIX_PATH_MAX for the given LIMA_HOME.
 //
 // Lima only discovers this at create time and fails mid-apply; checking it up
-// front turns a confusing failure into an actionable create-time error.
+// front turns a confusing failure into an actionable create-time error. The
+// budget math lives in helpers.SocketPathExcess — the provider's plan-time
+// check shares it.
 func validateSocketPath(name, home string) error {
-	// Expand "~" and "~/..." to the real home directory. "~user" and any
-	// other form is treated as a literal path — Lima does not expand them.
-	if home == "~" || strings.HasPrefix(home, "~/") {
-		expanded, err := os.UserHomeDir()
-		if err == nil {
-			home = filepath.Join(expanded, strings.TrimPrefix(home, "~"))
-		}
+	excess := helpers.SocketPathExcess(home, name)
+	if excess <= 0 {
+		return nil
 	}
 
-	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
-	// Counting characters: home + "/" + name + "/" + defaultSSHSockSuffix + random(16)
-	total := len(home) + 1 + len(name) + 1 + len(defaultSSHSockSuffix) + defaultSSHSockRandomLen
-	if total >= defaultUnixPathMax {
-		excess := total - defaultUnixPathMax + 1
+	// The helper measured the expanded path; recover the total length it
+	// measured: excess = total - UnixPathMax + 1.
+	total := helpers.UnixPathMax + excess - 1
 
-		return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
-			"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
-			ErrSocketPathTooLong, name, home, total, defaultUnixPathMax, excess)
-	}
-
-	return nil
+	return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
+		"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
+		ErrSocketPathTooLong, name, home, total, helpers.UnixPathMax, excess)
 }

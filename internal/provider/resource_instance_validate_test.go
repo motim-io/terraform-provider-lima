@@ -3,6 +3,7 @@ package provider_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -17,6 +18,17 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	limaProvider "github.com/motim/terraform-provider-lima/internal/provider"
 )
+
+// socketPathTestPrefix is the name_prefix the socket-path budget tests attach
+// to the client: the prefix consumes part of the socket-path budget.
+const socketPathTestPrefix = "tf-lima-"
+
+// socketPathTestName is a logical name that fits the socket-path budget under
+// the "/tmp/lima" test home on its own (9 + 1 + 63 + 1 + 10 + 16 = 100 <
+// 104), but not once socketPathTestPrefix is prepended (9 + 1 + 71 + 1 + 10
+// + 16 = 108 >= 104): the pair pins that the check measures the real name,
+// prefix included.
+const socketPathTestName = "instance-name-without-a-prefix-fits-under-the-socket-path-limit"
 
 // validateInstanceConfigWith runs the instance resource's ValidateConfig with
 // the given config value and returns the response.
@@ -352,6 +364,381 @@ func TestInstanceValidateConfigMalformed(t *testing.T) {
 	if !resp.Diagnostics.HasError() {
 		t.Error("ValidateConfig() expected diagnostics for malformed config, got none")
 	}
+}
+
+// nameShapeCase describes one instance name shape scenario. wantErr false
+// means the name is accepted; otherwise an error diagnostic on the name path
+// is required.
+type nameShapeCase struct {
+	name    string
+	value   string
+	wantErr bool
+}
+
+// TestInstanceValidateConfigNameShape pins Lima's instance naming rules at
+// plan time: a name is alphanumeric segments joined by single ., _ or -
+// separators, at most 76 characters long, and never ends in .yml or .yaml.
+// Unknown and null names cannot be validated and must pass through.
+func TestInstanceValidateConfigNameShape(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	testCases := []nameShapeCase{
+		{name: "simple name", value: "ubuntu", wantErr: false},
+		{name: "dashed name", value: "ubuntu-24.04", wantErr: false},
+		{name: "single character", value: "a", wantErr: false},
+		{name: "mixed separators", value: "my_instance.name-1", wantErr: false},
+		// Lima accepts names of at most 76 characters: 76 is valid, 77 is not.
+		{name: "at length limit", value: strings.Repeat("a", 76), wantErr: false},
+		{name: "empty name", value: "", wantErr: true},
+		{name: "space", value: "UPPER ok", wantErr: true},
+		{name: "adjacent separators", value: "foo--bar", wantErr: true},
+		{name: "leading separator", value: "-lead", wantErr: true},
+		{name: "trailing separator", value: "trail-", wantErr: true},
+		{name: "slash", value: "foo/bar", wantErr: true},
+		{name: "yaml suffix", value: "name.yml", wantErr: true},
+		{name: "YAML suffix", value: "NAME.YAML", wantErr: true},
+		{name: "over length limit", value: strings.Repeat("a", 77), wantErr: true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantErrPath := path.Path{}
+			if testCase.wantErr {
+				wantErrPath = path.Root(attrName)
+			}
+
+			assertInstanceValidateConfig(t, res, map[string]any{attrName: testCase.value},
+				testCase.wantErr, wantErrPath)
+		})
+	}
+
+	// Unknown and null names cannot be validated and must pass through.
+	assertValidateConfigSkips(t, res, map[string]any{attrName: instanceName},
+		tftypes.NewAttributePath().WithAttributeName(attrName))
+	assertInstanceValidateConfig(t, res, map[string]any{attrName: nil}, false, path.Path{})
+}
+
+// duplicateMountCase describes one duplicate-mounts scenario. wantErr false
+// means the mounts list is accepted; otherwise an error diagnostic on the
+// mounts list path is required.
+type duplicateMountCase struct {
+	name    string
+	mounts  []any
+	wantErr bool
+}
+
+// duplicateMountCases covers every duplicate-mounts rule.
+func duplicateMountCases() []duplicateMountCase {
+	return []duplicateMountCase{
+		{
+			name: "identical locations rejected",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountSrc},
+			},
+			wantErr: true,
+		},
+		{
+			name: "normalized locations rejected",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountSrc + "/"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "tilde locations rejected",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listTildeMount},
+				map[string]any{imageAttrLocation: listTildeMount + "/"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "distinct locations accepted",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountForeign},
+			},
+			wantErr: false,
+		},
+		{
+			name:    "empty list accepted",
+			mounts:  []any{},
+			wantErr: false,
+		},
+		{
+			name: "malformed entry skips check",
+			mounts: []any{
+				map[string]any{imageAttrLocation: listMountSrc},
+				map[string]any{imageAttrLocation: listMountSrc},
+				nil,
+			},
+			wantErr: false,
+		},
+	}
+}
+
+// TestInstanceValidateConfigDuplicateMounts pins the duplicate-mount rule: two
+// mounts entries whose locations normalize to the same path (Lima's mount
+// identity) must fail at plan time instead of duplicating the host path.
+// Distinct locations pass; empty, null and unknown lists skip the check, and
+// a malformed entry defers to the config-decode path.
+func TestInstanceValidateConfigDuplicateMounts(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	for _, testCase := range duplicateMountCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantErrPath := path.Path{}
+			if testCase.wantErr {
+				wantErrPath = path.Root(attrMounts)
+			}
+
+			assertInstanceValidateConfig(t, res, map[string]any{attrMounts: testCase.mounts},
+				testCase.wantErr, wantErrPath)
+		})
+	}
+
+	// Null and unknown lists cannot be validated and must pass through.
+	assertInstanceValidateConfig(t, res, map[string]any{attrMounts: nil}, false, path.Path{})
+	assertValidateConfigSkips(t, res, map[string]any{
+		attrMounts: []any{map[string]any{imageAttrLocation: listMountSrc}},
+	}, tftypes.NewAttributePath().WithAttributeName(attrMounts))
+}
+
+// duplicateForwardCase describes one duplicate-port-forwards scenario.
+// wantErr false means the port_forwards list is accepted; otherwise an error
+// diagnostic on the port_forwards list path is required.
+type duplicateForwardCase struct {
+	name     string
+	forwards []any
+	wantErr  bool
+}
+
+// duplicateForwardCases covers every duplicate-port-forwards rule: the
+// rejected duplicates first, then the accepted and skipped configurations.
+func duplicateForwardCases() []duplicateForwardCase {
+	return slices.Concat(duplicateForwardRejectCases(), duplicateForwardAcceptCases())
+}
+
+// duplicateForwardRejectCases covers the duplicate configurations that must
+// fail at plan time: a shared guest socket, guest port, or guest port range,
+// and guest-less entries sharing the empty identity.
+func duplicateForwardRejectCases() []duplicateForwardCase {
+	return []duplicateForwardCase{
+		{
+			name: "duplicate guest port rejected",
+			forwards: []any{
+				map[string]any{attrGuestPort: 8080},
+				map[string]any{attrGuestPort: 8080},
+			},
+			wantErr: true,
+		},
+		{
+			name: "duplicate guest socket rejected",
+			forwards: []any{
+				map[string]any{attrGuestSocket: listGuestSocket},
+				map[string]any{attrGuestSocket: listGuestSocket},
+			},
+			wantErr: true,
+		},
+		{
+			name: "duplicate guest port range rejected",
+			forwards: []any{
+				map[string]any{attrGuestPortRange: []any{8000, 8001}},
+				map[string]any{attrGuestPortRange: []any{8000, 8001}},
+			},
+			wantErr: true,
+		},
+		{
+			name:     "duplicate guest-less entries rejected",
+			forwards: []any{map[string]any{}, map[string]any{}},
+			wantErr:  true,
+		},
+	}
+}
+
+// duplicateForwardAcceptCases covers the configurations that must pass:
+// distinct guest-side identities, an empty list, and a malformed entry that
+// defers to the config-decode path.
+func duplicateForwardAcceptCases() []duplicateForwardCase {
+	return []duplicateForwardCase{
+		{
+			name: "distinct guest ports accepted",
+			forwards: []any{
+				map[string]any{attrGuestPort: 8080},
+				map[string]any{attrGuestPort: 9090},
+			},
+			wantErr: false,
+		},
+		{
+			name: "socket and port entries distinct",
+			forwards: []any{
+				map[string]any{attrGuestSocket: listGuestSocket},
+				map[string]any{attrGuestPort: 8080},
+			},
+			wantErr: false,
+		},
+		{
+			name:     "empty list accepted",
+			forwards: []any{},
+			wantErr:  false,
+		},
+		{
+			name: "malformed entry skips check",
+			forwards: []any{
+				map[string]any{attrGuestPort: 8080},
+				map[string]any{attrGuestPort: 8080},
+				nil,
+			},
+			wantErr: false,
+		},
+	}
+}
+
+// TestInstanceValidateConfigDuplicatePortForwards pins the duplicate-port-
+// forward rule: two port_forwards entries sharing a guest-side identity
+// (socket, then port, then first range port — the key the edit path matches
+// entries by; guest-less entries share the empty identity) must fail at plan
+// time instead of shadowing one entry. Distinct identities pass; empty, null
+// and unknown lists skip the check, and a malformed entry defers to the
+// config-decode path.
+func TestInstanceValidateConfigDuplicatePortForwards(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	for _, testCase := range duplicateForwardCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantErrPath := path.Path{}
+			if testCase.wantErr {
+				wantErrPath = path.Root(attrPortForwards)
+			}
+
+			assertInstanceValidateConfig(t, res, map[string]any{attrPortForwards: testCase.forwards},
+				testCase.wantErr, wantErrPath)
+		})
+	}
+
+	// Null and unknown lists cannot be validated and must pass through.
+	assertInstanceValidateConfig(t, res, map[string]any{attrPortForwards: nil}, false, path.Path{})
+	assertValidateConfigSkips(t, res, map[string]any{
+		attrPortForwards: []any{map[string]any{attrGuestPort: 8080}},
+	}, tftypes.NewAttributePath().WithAttributeName(attrPortForwards))
+}
+
+// plainModeCase describes one plain-mode warning scenario. wantWarns lists the
+// warning summaries expected; an empty list means no warning is expected.
+type plainModeCase struct {
+	name      string
+	attrs     map[string]any
+	wantWarns []string
+}
+
+// plainModeCases covers every plain-mode warning scenario.
+func plainModeCases() []plainModeCase {
+	mounts := []any{map[string]any{imageAttrLocation: listMountSrc}}
+	forwards := []any{map[string]any{attrGuestPort: 8080}}
+
+	return []plainModeCase{
+		{
+			name:      "plain with mounts warns",
+			attrs:     map[string]any{attrPlain: true, attrMounts: mounts},
+			wantWarns: []string{"Plain Mode Ignores Mounts"},
+		},
+		{
+			name:      "plain with port_forwards warns",
+			attrs:     map[string]any{attrPlain: true, attrPortForwards: forwards},
+			wantWarns: []string{"Plain Mode Ignores Port Forwards"},
+		},
+		{
+			name: "plain with both warns twice",
+			attrs: map[string]any{
+				attrPlain:        true,
+				attrMounts:       mounts,
+				attrPortForwards: forwards,
+			},
+			wantWarns: []string{"Plain Mode Ignores Mounts", "Plain Mode Ignores Port Forwards"},
+		},
+		{
+			name:      "plain with empty lists does not warn",
+			attrs:     map[string]any{attrPlain: true, attrMounts: []any{}, attrPortForwards: []any{}},
+			wantWarns: nil,
+		},
+		{
+			name:      "plain with absent lists does not warn",
+			attrs:     map[string]any{attrPlain: true},
+			wantWarns: nil,
+		},
+		{
+			name: "plain false does not warn",
+			attrs: map[string]any{
+				attrPlain:        false,
+				attrMounts:       mounts,
+				attrPortForwards: forwards,
+			},
+			wantWarns: nil,
+		},
+		{
+			name: "plain null does not warn",
+			attrs: map[string]any{
+				attrPlain:        nil,
+				attrMounts:       mounts,
+				attrPortForwards: forwards,
+			},
+			wantWarns: nil,
+		},
+	}
+}
+
+// TestInstanceValidateConfigPlainMode pins the plain-mode warning: Lima's plain
+// mode ignores mounts and port_forwards, so configuring them under plain = true
+// warns without failing the plan. A false, null, or unknown plain value skips
+// the check entirely.
+func TestInstanceValidateConfigPlainMode(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+
+	for _, testCase := range plainModeCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := validateInstanceConfig(t, res, testCase.attrs)
+
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("ValidateConfig() unexpected errors: %v", resp.Diagnostics)
+			}
+
+			for _, summary := range testCase.wantWarns {
+				assertDiagSummary(t, resp.Diagnostics, diag.SeverityWarning, summary)
+			}
+
+			if len(testCase.wantWarns) == 0 && hasWarning(resp.Diagnostics) {
+				t.Errorf("ValidateConfig() unexpected warnings: %v", resp.Diagnostics)
+			}
+		})
+	}
+
+	// Unknown plain cannot be evaluated and must pass through.
+	assertValidateConfigSkips(t, res, map[string]any{
+		attrPlain:  true,
+		attrMounts: []any{map[string]any{imageAttrLocation: listMountSrc}},
+	}, tftypes.NewAttributePath().WithAttributeName(attrPlain))
 }
 
 // TestInstanceIntRangeDescriptions pins the describers of the wired int64
@@ -697,5 +1084,45 @@ func TestInstancePlanValidateEmptyHostArchSkips(t *testing.T) {
 
 	if resp.Diagnostics.HasError() || hasWarning(resp.Diagnostics) {
 		t.Errorf("ModifyPlan() with an unreported host arch expected no diagnostics, got %v", resp.Diagnostics)
+	}
+}
+
+// ── Plan-time socket-path budget ─────────────────────────────────────────────
+
+// TestInstanceModifyPlanSocketPathTooLong pins the plan-time socket-path
+// budget check: the real name (prefix + logical) plus the host's LIMA_HOME
+// pushes Lima's SSH socket path past UNIX_PATH_MAX, so ModifyPlan surfaces an
+// error diagnostic instead of letting Lima fail mid-apply.
+func TestInstanceModifyPlanSocketPathTooLong(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	client := planValidateClient(newFakeInstanceService())
+	client.NamePrefix = socketPathTestPrefix
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, client)
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrName: socketPathTestName}), nil)
+
+	assertDiagSummary(t, resp.Diagnostics, diag.SeverityError, "Socket Path Too Long")
+	assertDiagDetail(t, resp.Diagnostics, socketPathTestPrefix+socketPathTestName)
+	assertDiagDetail(t, resp.Diagnostics, limaHomeDir)
+}
+
+// TestInstanceModifyPlanSocketPathFits verifies the budget check stays silent
+// when the socket path fits: the same name without the prefix stays under
+// UNIX_PATH_MAX, so no error diagnostic appears.
+func TestInstanceModifyPlanSocketPathFits(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[0]()
+	configureResource(t, res, planValidateClient(newFakeInstanceService()))
+
+	resp := modifyPlan(t, res, instanceAttrs(map[string]any{attrName: socketPathTestName}), nil)
+
+	if resp.Diagnostics.HasError() {
+		t.Errorf("ModifyPlan() with a fitting socket path expected no errors, got %v", resp.Diagnostics)
 	}
 }

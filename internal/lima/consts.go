@@ -41,13 +41,6 @@ func defaultLimaHome() string {
 const (
 	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
 	limactlWaitDelay = 30 * time.Second
-
-	// DefaultSSHSockSuffix is the fixed prefix of Lima's SSH socket path.
-	defaultSSHSockSuffix = "/ssh.sock."
-
-	// DefaultSSHSockRandomLen is the length of the random suffix appended to
-	// Lima's SSH socket path (e.g. ssh.sock.1a2b3c4d5e6f7g8h).
-	defaultSSHSockRandomLen = 16
 )
 
 // Service behavior defaults.
@@ -139,12 +132,6 @@ const (
 
 	// validateTempFilePerm is the config file mode (owner read/write only).
 	validateTempFilePerm = 0o600
-)
-
-// System limits.
-const (
-	// DefaultUnixPathMax is the macOS limit for Unix socket paths.
-	defaultUnixPathMax = 104
 )
 
 // Argument parsing constants.

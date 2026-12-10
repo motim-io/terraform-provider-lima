@@ -18,11 +18,12 @@ import (
 // ModifyPlan validates the planned instance at plan time: the template against
 // the host catalogue (a missing template is an error, a moving target a warning
 // listing its pinned versioned siblings), the resolved config through Lima's
-// authoritative `limactl validate`, and best-effort host-capability warnings
-// (vm_type / arch / provision mode). Best-effort like the snapshot check:
-// unreadable inputs skip validation — and when the host cannot be resolved or
-// its info cannot be read, the skip is surfaced as a warning instead of passing
-// silently.
+// authoritative `limactl validate`, the SSH socket path against the host's
+// LIMA_HOME budget (Lima only discovers an oversized path at create time), and
+// best-effort host-capability warnings (vm_type / arch / provision mode).
+// Best-effort like the snapshot check: unreadable inputs skip validation — and
+// when the host cannot be resolved or its info cannot be read, the skip is
+// surfaced as a warning instead of passing silently.
 func (r *instanceResource) ModifyPlan(
 	ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
@@ -83,6 +84,7 @@ func (r *instanceResource) ModifyPlan(
 
 	validatePlannedTemplate(ctx, req, &plan, info, &resp.Diagnostics)
 	validatePlannedInstanceConfig(ctx, services.Instance, &plan, info, &resp.Diagnostics)
+	validatePlannedSocketPath(&plan, info, r.client.NamePrefix, &resp.Diagnostics)
 }
 
 // validatePlannedTemplate runs the template catalogue/path validation when the
@@ -209,4 +211,36 @@ func validateLocalTemplatePath(templatePath string, diags *diag.Diagnostics) {
 		diags.AddError("Template File Not Found", fmt.Sprintf(
 			"template file %q does not exist on the host", templatePath))
 	}
+}
+
+// validatePlannedSocketPath checks that the planned instance's SSH socket path
+// fits inside UNIX_PATH_MAX for the host's LIMA_HOME: Lima places the socket
+// at <LIMA_HOME>/<name>/ssh.sock.<random> and only discovers an oversized path
+// at create time, failing mid-apply. The plan-time check turns that confusing
+// failure into an actionable error. The budget math is the shared
+// helpers.SocketPathExcess — the same one the apply-time guard uses. Unknown
+// or null names skip the check.
+func validatePlannedSocketPath(
+	plan *InstanceModel, info domain.HostInfo, prefix string, diags *diag.Diagnostics,
+) {
+	name, nameOK := validateInstanceName(plan.Name)
+	if !nameOK {
+		return
+	}
+
+	realName := effectiveName(prefix, name)
+
+	excess := helpers.SocketPathExcess(info.LimaHome, realName)
+	if excess <= 0 {
+		return
+	}
+
+	// The helper measured the expanded path; recover the total length it
+	// measured: excess = total - UnixPathMax + 1.
+	total := helpers.UnixPathMax + excess - 1
+
+	diags.AddError("Socket Path Too Long", fmt.Sprintf(
+		"instance name %q for LIMA_HOME %q: socket path is %d characters "+
+			"(limit %d); shorten by %d or use shorter LIMA_HOME",
+		realName, info.LimaHome, total, helpers.UnixPathMax, excess))
 }

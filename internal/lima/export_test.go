@@ -211,12 +211,12 @@ func UnsupportedLimactlVersionErr(installed, minimum string) error {
 // ── Constants exported for testing ──────────────────────────────────────────
 
 const (
-	DefaultSSHSockSuffix        = defaultSSHSockSuffix
-	DefaultSSHSockRandomLen     = defaultSSHSockRandomLen
+	DefaultSSHSockSuffix        = helpers.SSHSockSuffix
+	DefaultSSHSockRandomLen     = helpers.SSHSockRandomLen
 	DefaultTtyFalseFlag         = defaultTtyFalseFlag
 	DefaultSubCommandCreate     = defaultSubCommandCreate
 	DefaultSubCommandClone      = defaultSubCommandClone
-	DefaultUnixPathMax          = defaultUnixPathMax
+	DefaultUnixPathMax          = helpers.UnixPathMax
 	DefaultYAMLIndent           = defaultYAMLIndent
 	DefaultLimactlBinary        = defaultLimactlBinary
 	DefaultSSHBinary            = defaultSSHBinary
