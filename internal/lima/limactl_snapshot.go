@@ -1,11 +1,6 @@
 package lima
 
-import (
-	"context"
-	"fmt"
-
-	"github.com/motim/terraform-provider-lima/internal/helpers"
-)
+import "context"
 
 // CreateSnapshot runs `limactl snapshot create`, saving a snapshot of the
 // instance under the given tag.
@@ -27,19 +22,5 @@ func (l Controller) DeleteSnapshot(ctx context.Context, name, id string) error {
 // ListSnapshots returns every snapshot of the instance, decoding the
 // one-object-per-line JSON output of `limactl snapshot list --json`.
 func (l Controller) ListSnapshots(ctx context.Context, name string) ([]Snapshot, error) {
-	out, err := l.Run(ctx, "snapshot", "list", defaultTtyFalseFlag, name, "--json")
-	if err != nil {
-		return nil, err
-	}
-
-	snapshots, err := helpers.ParseJSONLines[Snapshot](out)
-	if err != nil {
-		return nil, fmt.Errorf("parse Limactl snapshot list output: %w", err)
-	}
-
-	if snapshots == nil {
-		return []Snapshot{}, nil
-	}
-
-	return snapshots, nil
+	return l.listJSONLines[Snapshot](ctx, "snapshot list", "snapshot", "list", defaultTtyFalseFlag, name, "--json")
 }

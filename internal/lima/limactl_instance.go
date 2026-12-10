@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
-
-	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // validateYAMLConfig checks that the YAML config is valid.
@@ -221,21 +219,7 @@ func (l Controller) ListInstance(ctx context.Context, name string) (Instance, er
 
 // ListAllInstances returns all Lima instances via `limactl list --json`.
 func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
-	out, err := l.Run(ctx, "list", "--json")
-	if err != nil {
-		return nil, err
-	}
-
-	instances, err := helpers.ParseJSONLines[Instance](out)
-	if err != nil {
-		return nil, fmt.Errorf("parse Limactl list output: %w", err)
-	}
-
-	if instances == nil {
-		return []Instance{}, nil
-	}
-
-	return instances, nil
+	return l.listJSONLines[Instance](ctx, "list", "list", "--json")
 }
 
 // ResolveTemplate expands a template reference into its effective YAML configuration.
