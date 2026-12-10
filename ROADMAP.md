@@ -12,6 +12,18 @@ High/medium value, low effort — quick wins.
 _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 `additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
+- **Audit remediation 2026-12-10** — 38 validated findings (0 critical, 14
+  medium, 24 low) from the daily repository audit: docs accuracy (stale
+  ROADMAP entries, dead links, outdated AGENTS.md/README claims), plan
+  modifiers preserving `protected`/`running`, DRY refactors (23× provider
+  guards, ListAll*/FromList duplication), plan-time validation (networks
+  exclusivity, mode/size/range validators), error-handling hardening, and
+  ROADMAP feature work (config_hash, singular data sources, richer import,
+  plan-time `limactl validate`, rename wiring). This plan is the first
+  activity agents implement daily:
+  `docs/superpowers/plans/2026-12-10-audit.md` (spec:
+  `docs/superpowers/specs/2026-12-10-audit-design.md`).
+
 - **Audit remediation 2026-12-09** — 42 validated findings (3 critical, 16
   medium, 23 low) from the daily repository audit: lossless disk size
   parsing/formatting (`ParseSize`/`FormatSize`), non-destructive replace on
