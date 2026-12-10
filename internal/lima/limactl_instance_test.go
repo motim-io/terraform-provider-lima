@@ -669,6 +669,63 @@ func TestDeleteInstance(t *testing.T) {
 	}
 }
 
+// TestDeleteInstance_ProtectedSentinel verifies DeleteInstance wraps Lima's
+// protected-instance refusal — `limactl delete` refuses to delete a protected
+// instance (pkg/instance/delete.go) — with ErrInstanceProtected so consumers
+// match it via errors.Is, keeps the underlying CommandError matchable through
+// the dual-%w wrap, and leaves unrelated failures unwrapped.
+func TestDeleteInstance_ProtectedSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("protected refusal wraps ErrInstanceProtected", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance is protected "+
+				"to prohibit accidental removal (Hint: use `limactl unprotect`)\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.DeleteInstance(t.Context(), "test-instance")
+		if err == nil {
+			t.Fatal("DeleteInstance() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrInstanceProtected) {
+			t.Errorf("DeleteInstance() error = %v, want ErrInstanceProtected", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("DeleteInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance not found\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.DeleteInstance(t.Context(), "test-instance")
+		if err == nil {
+			t.Fatal("DeleteInstance() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrInstanceProtected) {
+			t.Errorf("DeleteInstance() error = %v, want no ErrInstanceProtected", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("DeleteInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+}
+
 // ── EnableAutostart ──────────────────────────────────────────────────────────
 
 func TestEnableAutostart(t *testing.T) {

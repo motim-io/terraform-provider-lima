@@ -177,9 +177,13 @@ func (l Controller) EditInstance(ctx context.Context, name string, resolved *Res
 	return err
 }
 
-// DeleteInstance runs `Limactl delete`.
+// DeleteInstance runs `Limactl delete`. The CLI refuses to delete a protected
+// instance; that refusal is wrapped with ErrInstanceProtected.
 func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "delete", "--force", defaultTtyFalseFlag, name)
+	if err != nil && isInstanceProtected(err) {
+		return fmt.Errorf("%w: %w", ErrInstanceProtected, err)
+	}
 
 	return err
 }
