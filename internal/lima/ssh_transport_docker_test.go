@@ -1,19 +1,28 @@
-// This file holds TestSSHTransportDocker, the optional Docker sshd
-// transport-integration test for SSHTransport (defense-in-depth on top of
-// the unit fake-ssh suite in ssh_transport_test.go). It builds a tiny
-// alpine+openssh container with a stub limactl and exercises quoting,
-// exit-code passthrough, and transport error classification against a real
-// SSH daemon.
+// This file holds TestSSHTransportDocker, the optional sshd transport-
+// integration test for SSHTransport (defense-in-depth on top of the unit
+// fake-ssh suite in ssh_transport_test.go). It builds a tiny alpine+openssh
+// container with a stub limactl and exercises quoting, exit-code passthrough,
+// and transport error classification against a real SSH daemon.
 //
-// Runbook — enable Docker on macOS, then run the test:
+// Runtime: lima + containerd + nerdctl. Per operator decision (2026-12-10/11)
+// this is a deviation from the approved Colima+docker spec — Lima is the
+// project's own tooling, so the test dogfoods it. Container commands run as
+// `lima nerdctl ...` (an alias for `limactl shell default -- nerdctl ...`)
+// inside the default Lima instance, which provisions containerd+nerdctl on
+// boot. The test name and file name stay Docker-flavored because the workload
+// is still the Docker-compatible sshd transport.
 //
-//	brew install colima docker && colima start
+// Runbook — start the default Lima instance, then run the test:
+//
+//	limactl start
+//
+// The test skips cleanly unless ssh, lima, and limactl are present AND the
+// default instance is Running with a reachable nerdctl (the default in CI), so
+// the suite never fails without Lima. The guard NEVER starts the VM.
 //
 // Deviation from the source design (docs/superpowers/plans/2026-12-07-remote-ssh-hosts.md,
 // Optional Task 17): that design called for t.Parallel(); this test instead
-// calls t.Setenv("HOME", …), which forbids parallel tests. The test skips
-// cleanly wherever Docker is absent (the default in CI), so the suite never
-// fails without Docker.
+// calls t.Setenv("HOME", …), which forbids parallel tests.
 package lima_test
 
 import (
@@ -21,6 +30,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -37,20 +47,30 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
+// errLimaInstanceNotFound is the sentinel for a Lima instance missing from
+// `limactl list --json` output.
+var errLimaInstanceNotFound = errors.New("instance not found in limactl list output")
+
 const (
-	// dockerBinary is the docker CLI binary name.
-	dockerBinary = "docker"
+	// limaBinary is the Lima wrapper binary, an alias for `limactl shell default`.
+	limaBinary = "lima"
+	// limactlBinary is the limactl binary name.
+	limactlBinary = "limactl"
 	// sshBinary is the ssh client binary name.
 	sshBinary = "ssh"
 	// sshKeygenBinary is the ssh-keygen binary name.
 	sshKeygenBinary = "ssh-keygen"
 	// sshKeyscanBinary is the ssh-keyscan binary name.
 	sshKeyscanBinary = "ssh-keyscan"
+	// limaInstanceName is the Lima instance the test runs containers in.
+	limaInstanceName = "default"
+	// instanceStatusRunning is the limactl status of a running instance.
+	instanceStatusRunning = "Running"
 	// loopbackHost is the address the container publishes to and the ssh
 	// client connects to.
 	loopbackHost = "127.0.0.1"
-	// dockerImageName tags the test image built by the test.
-	dockerImageName = "lima-sshd-test"
+	// testImageName tags the test image built by the test.
+	testImageName = "lima-sshd-test"
 	// limactlStubName is the stub binary's name inside the build context.
 	limactlStubName = "limactl-stub"
 	// remoteLimactlBin is where the stub lands inside the container; it is
@@ -58,9 +78,13 @@ const (
 	remoteLimactlBin = "/usr/local/bin/limactl"
 	// containerSSHPort is the sshd port inside the container.
 	containerSSHPort = "22"
-	// dockerPublishSpec publishes the container SSH port on a random loopback
-	// host port.
-	dockerPublishSpec = loopbackHost + ":0:" + containerSSHPort
+	// sshHostPort is the fixed loopback port the container's sshd is published
+	// to inside the guest AND the host port the ssh client connects to. Lima's
+	// hostLoopback forwarding maps the guest port to the host at the same
+	// number. A fixed port is used because the default instance runs containerd
+	// in rootless mode, and nerdctl does not support ephemeral (auto-allocated)
+	// host ports in rootless mode.
+	sshHostPort = 2222
 	// containerSSHUser is the ssh login user inside the container.
 	containerSSHUser = "root"
 	// exit3Token makes the stub limactl exit with exit3Code. The stub script
@@ -70,7 +94,7 @@ const (
 	exit3Code = 3
 	// cannedListJSON is the stub's canned `list --json` output; the stub
 	// script embeds it so the two sides cannot drift apart.
-	cannedListJSON = `[{"name":"tf-lima-docker-test","status":"Running"}]`
+	cannedListJSON = `[{"name":"tf-lima-sshd-test","status":"Running"}]`
 	// quoteTestArgSpace and quoteTestArgQuote round-trip through the stub's
 	// echo-args mode (space + single quote).
 	quoteTestArgSpace = "a b"
@@ -78,16 +102,16 @@ const (
 	// jsonFlag is the limactl JSON output flag.
 	jsonFlag = "--json"
 
-	// dockerInfoTimeout bounds the `docker info` daemon ping.
-	dockerInfoTimeout = 15 * time.Second
-	// dockerBuildTimeout bounds the image build (apk add downloads openssh).
-	dockerBuildTimeout = 5 * time.Minute
-	// dockerRunTimeout bounds the container start.
-	dockerRunTimeout = time.Minute
-	// dockerPortTimeout bounds the host-port discovery.
-	dockerPortTimeout = 30 * time.Second
-	// dockerCleanupTimeout bounds the teardown commands.
-	dockerCleanupTimeout = 30 * time.Second
+	// limactlListTimeout bounds the read-only `limactl list --json` status read.
+	limactlListTimeout = 15 * time.Second
+	// nerdctlProbeTimeout bounds the `lima nerdctl version` liveness probe.
+	nerdctlProbeTimeout = 60 * time.Second
+	// nerdctlBuildTimeout bounds the image build (apk add downloads openssh).
+	nerdctlBuildTimeout = 5 * time.Minute
+	// nerdctlRunTimeout bounds the container start.
+	nerdctlRunTimeout = time.Minute
+	// nerdctlCleanupTimeout bounds the teardown commands.
+	nerdctlCleanupTimeout = 30 * time.Second
 	// keygenTimeout bounds the keypair generation.
 	keygenTimeout = 30 * time.Second
 	// keyscanAttempts is the bounded ssh-keyscan retry count waiting for
@@ -106,8 +130,8 @@ const (
 	// filePermSSHDir is the permission for the test's .ssh directory.
 	filePermSSHDir = 0o700
 
-	// colimaRunbook is the skip-message hint enabling Docker on macOS.
-	colimaRunbook = "brew install colima docker && colima start"
+	// limaRunbook is the skip-message hint enabling the Lima runtime.
+	limaRunbook = "limactl start; the default instance provisions containerd+nerdctl"
 )
 
 // dockerfileContent builds the test image: alpine + openssh (baked at build
@@ -163,18 +187,25 @@ done
 printf ']\n'
 `
 
-// TestSSHTransportDocker is the optional Docker sshd transport-integration
-// test: it builds a tiny alpine+openssh container with a stub limactl and
-// asserts SSHTransport behavior (canned JSON round-trip, quoting round-trip,
-// exit-code passthrough, transport classification) against a real SSH daemon.
-// It skips cleanly wherever Docker is absent, so the suite never fails
-// without it.
+// limactlInstance is one entry of `limactl list --json`; only the fields the
+// guard reads are decoded.
+type limactlInstance struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// TestSSHTransportDocker is the optional sshd transport-integration test on
+// the lima+containerd+nerdctl runtime: it builds a tiny alpine+openssh
+// container with a stub limactl and asserts SSHTransport behavior (canned JSON
+// round-trip, quoting round-trip, exit-code passthrough, transport
+// classification) against a real SSH daemon. It skips cleanly wherever the
+// Lima runtime is absent, so the suite never fails without it.
 //
 // Not parallel: uses t.Setenv, which forbids parallel tests.
 func TestSSHTransportDocker(t *testing.T) {
 	helpers.SkipTestUnit(t)
 
-	requireDockerEnvironment(t)
+	requireLimaEnvironment(t)
 
 	tmpDir := t.TempDir()
 
@@ -190,11 +221,9 @@ func TestSSHTransportDocker(t *testing.T) {
 
 	t.Cleanup(teardownTestContainer(containerID))
 
-	hostPort := discoverHostPort(t, containerID)
+	populateKnownHosts(t, tmpDir, sshHostPort)
 
-	populateKnownHosts(t, tmpDir, hostPort)
-
-	transport := newDockerTransport(t, keyPath, hostPort)
+	transport := newTestTransport(t, keyPath, sshHostPort)
 
 	assertCannedJSONRoundTrip(t, transport)
 	assertQuotingRoundTrip(t, transport)
@@ -202,9 +231,12 @@ func TestSSHTransportDocker(t *testing.T) {
 	assertClosedPortTransportFailure(t, keyPath)
 }
 
-// requireDockerEnvironment skips the test unless ssh, docker, and a reachable
-// docker daemon are all available.
-func requireDockerEnvironment(t *testing.T) {
+// requireLimaEnvironment skips the test unless ssh, lima, and limactl are all
+// present, the default Lima instance is already Running, and nerdctl answers
+// inside it. It NEVER starts the VM (the unit suite must not trigger a slow
+// boot) and never calls t.Fatal — every failure path is a clean skip carrying
+// the runbook hint.
+func requireLimaEnvironment(t *testing.T) {
 	t.Helper()
 
 	_, sshErr := exec.LookPath(sshBinary)
@@ -212,20 +244,102 @@ func requireDockerEnvironment(t *testing.T) {
 		t.Skipf("ssh not found in PATH: %v", sshErr)
 	}
 
-	_, dockerErr := exec.LookPath(dockerBinary)
-	if dockerErr != nil {
-		t.Skipf("docker not found in PATH (%v); enable it with: %s", dockerErr, colimaRunbook)
+	_, limaErr := exec.LookPath(limaBinary)
+	if limaErr != nil {
+		t.Skipf("lima not found in PATH (%v); install Lima: %s", limaErr, limaRunbook)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), dockerInfoTimeout)
+	_, limactlErr := exec.LookPath(limactlBinary)
+	if limactlErr != nil {
+		t.Skipf("limactl not found in PATH (%v); install Lima: %s", limactlErr, limaRunbook)
+	}
+
+	status, statusErr := limactlInstanceStatus(t, limaInstanceName)
+	if statusErr != nil {
+		t.Skipf("limactl list failed (%v); start Lima: %s", statusErr, limaRunbook)
+	}
+
+	if status != instanceStatusRunning {
+		t.Skipf("Lima instance %q is %q, want %q; start it: %s",
+			limaInstanceName, status, instanceStatusRunning, limaRunbook)
+	}
+
+	probeErr := probeNerdctl(t)
+	if probeErr != nil {
+		t.Skipf("nerdctl not reachable in instance %q (%v); %s",
+			limaInstanceName, probeErr, limaRunbook)
+	}
+}
+
+// limactlInstanceStatus runs a bounded, read-only `limactl list --json` and
+// returns the status of the named instance. It never starts the instance.
+// limactl may emit a single object or an array of objects, so both shapes are
+// accepted.
+func limactlInstanceStatus(t *testing.T, name string) (string, error) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), limactlListTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, dockerBinary, "info")
+	cmd := exec.CommandContext(ctx, limactlBinary, "list", "--json")
 
-	infoErr := cmd.Run()
-	if infoErr != nil {
-		t.Skipf("docker daemon not reachable (%v); start it with: %s", infoErr, colimaRunbook)
+	var stdout bytes.Buffer
+
+	cmd.Stdout = &stdout
+
+	listErr := cmd.Run()
+	if listErr != nil {
+		return "", fmt.Errorf("limactl list --json: %w", listErr)
 	}
+
+	out := strings.TrimSpace(stdout.String())
+
+	var instances []limactlInstance
+
+	// limactl may emit a single object or an array of objects; try the array
+	// shape first, then fall back to a single instance. Empty or malformed
+	// output fails both unmarshals and is reported as a parse error.
+	unmarshalErr := json.Unmarshal([]byte(out), &instances)
+	if unmarshalErr != nil {
+		var single limactlInstance
+
+		singleErr := json.Unmarshal([]byte(out), &single)
+		if singleErr != nil {
+			return "", fmt.Errorf("parse limactl list output: %w", singleErr)
+		}
+
+		instances = []limactlInstance{single}
+	}
+
+	for _, instance := range instances {
+		if instance.Name == name {
+			return instance.Status, nil
+		}
+	}
+
+	return "", fmt.Errorf("%w: %q", errLimaInstanceNotFound, name)
+}
+
+// probeNerdctl runs a bounded `lima nerdctl version` to confirm the container
+// runtime answers inside the (already Running) instance.
+func probeNerdctl(t *testing.T) error {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), nerdctlProbeTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, limaBinary, "nerdctl", "version")
+
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+
+	probeErr := cmd.Run()
+	if probeErr != nil {
+		return fmt.Errorf("%w (stderr: %s)", probeErr, strings.TrimSpace(stderr.String()))
+	}
+
+	return nil
 }
 
 // generateTestKey creates an ephemeral ed25519 keypair in tmpDir and writes
@@ -280,7 +394,7 @@ func generateTestKey(t *testing.T, tmpDir string) string {
 	return keyPath
 }
 
-// writeImageFiles writes the Docker build context into tmpDir: the
+// writeImageFiles writes the container build context into tmpDir: the
 // Dockerfile, the stub limactl, and the minimal sshd_config. The
 // authorized_keys file is written by generateTestKey.
 func writeImageFiles(t *testing.T, tmpDir string) {
@@ -307,28 +421,30 @@ func writeFile(t *testing.T, tmpDir, name, content string, perm os.FileMode) {
 func buildTestImage(t *testing.T, tmpDir string) {
 	t.Helper()
 
-	runDockerCommand(t, dockerBuildTimeout, "build", "-t", dockerImageName, tmpDir)
+	runNerdctlCommand(t, nerdctlBuildTimeout, "build", "-t", testImageName, tmpDir)
 }
 
 // startTestContainer starts the test container with its SSH port published on
-// a random loopback host port and returns the container ID.
+// the fixed loopback host port and returns the container ID.
 func startTestContainer(t *testing.T) string {
 	t.Helper()
 
-	return runDockerCommand(t, dockerRunTimeout, "run", "-d", "-p", dockerPublishSpec, dockerImageName)
+	publishSpec := loopbackHost + ":" + strconv.Itoa(sshHostPort) + ":" + containerSSHPort
+
+	return runNerdctlCommand(t, nerdctlRunTimeout, "run", "-d", "-p", publishSpec, testImageName)
 }
 
-// runDockerCommand runs a docker CLI invocation with the given timeout and
+// runNerdctlCommand runs a `lima nerdctl` invocation with the given timeout and
 // returns trimmed stdout. The command name is a constant at every call site;
 // arguments are passed through.
-func runDockerCommand(t *testing.T, timeout time.Duration, args ...string) string {
+func runNerdctlCommand(t *testing.T, timeout time.Duration, args ...string) string {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, dockerBinary)
-	cmd.Args = append([]string{dockerBinary}, args...)
+	cmd := exec.CommandContext(ctx, limaBinary)
+	cmd.Args = append([]string{limaBinary, "nerdctl"}, args...)
 
 	var stdout, stderr bytes.Buffer
 
@@ -337,7 +453,7 @@ func runDockerCommand(t *testing.T, timeout time.Duration, args ...string) strin
 
 	runErr := cmd.Run()
 	if runErr != nil {
-		t.Fatalf("docker %s error = %v (stderr: %s)", strings.Join(args, " "), runErr, stderr.String())
+		t.Fatalf("lima nerdctl %s error = %v (stderr: %s)", strings.Join(args, " "), runErr, stderr.String())
 	}
 
 	return strings.TrimSpace(stdout.String())
@@ -349,41 +465,19 @@ func runDockerCommand(t *testing.T, timeout time.Duration, args ...string) strin
 // context is canceled.
 func teardownTestContainer(containerID string) func() {
 	return func() {
-		ctx, cancel := context.WithTimeout(context.Background(), dockerCleanupTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), nerdctlCleanupTimeout)
 		defer cancel()
 
 		for _, args := range [][]string{
 			{"rm", "-f", containerID},
-			{"rmi", dockerImageName},
+			{"rmi", testImageName},
 		} {
-			cmd := exec.CommandContext(ctx, dockerBinary)
-			cmd.Args = append([]string{dockerBinary}, args...)
+			cmd := exec.CommandContext(ctx, limaBinary)
+			cmd.Args = append([]string{limaBinary, "nerdctl"}, args...)
 
 			_ = cmd.Run()
 		}
 	}
-}
-
-// discoverHostPort resolves the random host port docker published for the
-// container's SSH port.
-func discoverHostPort(t *testing.T, containerID string) int {
-	t.Helper()
-
-	out := runDockerCommand(t, dockerPortTimeout, "port", containerID, containerSSHPort+"/tcp")
-
-	line, _, _ := strings.Cut(out, "\n")
-
-	_, portStr, splitErr := net.SplitHostPort(line)
-	if splitErr != nil {
-		t.Fatalf("docker port output %q: %v", line, splitErr)
-	}
-
-	port, convErr := strconv.Atoi(portStr)
-	if convErr != nil {
-		t.Fatalf("docker port %q: %v", portStr, convErr)
-	}
-
-	return port
 }
 
 // populateKnownHosts waits for the container's sshd to come up, scanning its
@@ -426,10 +520,10 @@ func populateKnownHosts(t *testing.T, tmpDir string, hostPort int) {
 	t.Fatalf("ssh-keyscan returned no host key for %s after %d attempts", loopbackHost, keyscanAttempts)
 }
 
-// newDockerTransport builds an SSHTransport against the container's published
+// newTestTransport builds an SSHTransport against the container's published
 // SSH port. LimactlPath pins the stub inside the container, so the remote
 // probe chain is skipped.
-func newDockerTransport(t *testing.T, keyPath string, port int) *lima.SSHTransport {
+func newTestTransport(t *testing.T, keyPath string, port int) *lima.SSHTransport {
 	t.Helper()
 
 	opts := testSSHTransportOptions()
@@ -540,7 +634,7 @@ func assertClosedPortTransportFailure(t *testing.T, keyPath string) {
 		t.Fatalf("listener.Close() error = %v", closeErr)
 	}
 
-	transport := newDockerTransport(t, keyPath, closedPort)
+	transport := newTestTransport(t, keyPath, closedPort)
 
 	_, runErr := transport.Run(t.Context(), []string{testListCommand, jsonFlag}, nil)
 	if runErr == nil {

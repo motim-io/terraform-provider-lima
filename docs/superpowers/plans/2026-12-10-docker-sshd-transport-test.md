@@ -1,5 +1,12 @@
 # Docker sshd Transport-Integration Test Implementation Plan
 
+> **Runtime deviation (operator decision, 2026-12-10/11):** the approved spec
+> chose Colima+docker; the runtime changed to **lima + containerd + nerdctl**
+> (dogfooding the project's own tooling). The test's `docker` CLI calls are
+> `lima nerdctl` equivalents, and the guard checks Lima instance status instead
+> of a Docker daemon. Recorded in the SDD ledger at
+> `.superpowers/sdd/2026-12-10-docker-sshd-transport-test/progress.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Land the already-designed optional Docker sshd transport-integration test (Task 17 of `docs/superpowers/plans/2026-12-07-remote-ssh-hosts.md`) and run it locally via Colima — defense-in-depth validating quoting/exit-code/PATH behavior of `SSHTransport` against a real shell.
