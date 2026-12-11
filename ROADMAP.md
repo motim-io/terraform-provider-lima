@@ -72,37 +72,62 @@ plan-time validators entry in Done)._
 
 Medium/low value with medium/high effort, or deferred by decision.
 
-### Service parity — developer experience
-
-- **Dedicated error hints** — disk-in-use errors naming the holding instance,
-  already-exists errors suggesting import, per-operation troubleshooting
-  hints. Medium-low value, medium effort.
-
-### CI and platform
-
-- **Compatibility matrix** — validate against Terraform and OpenTofu version
-  ranges in CI. Medium-low value until version-specific reports appear,
-  medium effort. The automated CI execution requires the repository on
-  GitHub; the version-range validation itself can be run locally against
-  multiple CLI versions.
-- **Security workflow** — govulncheck, CodeQL, dependency review; value grows
-  with publication and user base. Medium effort.
-- **Docs-accuracy tests** — beyond drift detection: every attribute
-  documented, mutability table matches plan modifiers, documented defaults
-  match constants. Medium-low value, medium effort.
-
-### Multi-host follow-ups
-
-- **Docker sshd transport-integration test** — designed, skipped: no Docker on
-  the dev host; the CI ubuntu runner has Docker. Defense-in-depth (the unit
-  fakes already cover the logic). Medium effort. Docker can be provided
-  locally on the dev host via Lima/Colima; the CI runner is only the
-  automated, repeatable execution path.
+_All Later items shipped 2026-12-10/11 — dedicated error hints,
+compatibility matrix, security workflow, docs-accuracy tests, and the
+Docker sshd transport-integration test (see Done)._
 
 ## Done
 
 Newest first.
 
+- **Docker sshd transport-integration test 2026-12-11** — optional
+  `TestSSHTransportDocker` in `internal/lima`: exercises the real
+  `SSHTransport` against a live openssh container on the
+  lima+containerd+nerdctl stack (stub `limactl`, canned-JSON round-trip,
+  space+single-quote argument quoting, exit-3 passthrough as
+  `*lima.CommandError`, closed-port failure as `domain.ErrSSHTransport`).
+  Skips cleanly unless the Lima `default` instance is Running — never
+  boots the VM in the unit suite; every host command runs under a
+  bounded timeout (liveness guard, operator-endorsed); cleanup is
+  registered before any resource-creating step so no failure path leaks
+  the image, container, or guest dir. Runtime deviation from the spec
+  (Colima+docker → lima+containerd+nerdctl) is an operator decision
+  recorded in the plan (plan:
+  `docs/superpowers/plans/2026-12-10-docker-sshd-transport-test.md`).
+- **Docs-accuracy tests 2026-12-10** — mutability classifier
+  (`ClassifyResourceAttribute`/`ClassifyDataSourceAttribute` driven by
+  schema plan modifiers) plus the `internal/docgen` generator injecting a
+  generated `## Mutability table` into all 12 docs pages; `make docs`
+  runs tfplugindocs then the generator, and `docs-check` gates the full
+  chain including injection idempotence. Accuracy tests verify the
+  tables against schema plan modifiers, attribute coverage, and
+  documented defaults against constants — stale or hand-edited docs fail
+  the gate (plan:
+  `docs/superpowers/plans/2026-12-10-docs-accuracy-tests.md`).
+- **Error hints 2026-12-10** — `ErrDiskInUse`, `ErrInstanceExists`, and
+  `ErrNetworkExists` sentinels with lima-layer classification and
+  dual-`%w` wraps; dedicated `serviceError` diagnostics for six sentinel
+  families (disk in use; disk/instance/network already exists; disk
+  shrink refused; instance protected), each keeping the original error
+  text and appending an actionable remedy — import hints use the
+  `<host>/<name>` ID shape. Hints are additive text only; apply still
+  fails on every hinted error (plan:
+  `docs/superpowers/plans/2026-12-10-error-hints.md`).
+- **Compatibility matrix 2026-12-10** — `scripts/compat.sh` + pinned
+  version matrix running `fmt -check` + `validate` over every
+  `examples/` dir against four CLI versions (OpenTofu 1.13.11/1.12.13,
+  Terraform 1.17.3/1.16.7) via dev_overrides; `make compat` /
+  `make compat-update`; dormant `.github/workflows/compat.yaml`
+  activating once the repo is live on GitHub. The matrix caught a real
+  bug: `examples/k8s` was missing the gateway attribute the provider's
+  plan-time validation requires (plan:
+  `docs/superpowers/plans/2026-12-10-compatibility-matrix.md`).
+- **Security workflow 2026-12-10** — govulncheck pinned via mise +
+  `make vulncheck`; dormant `.github/workflows/security.yaml`
+  (govulncheck, CodeQL security-extended, dependency-review; SHA-pinned
+  actions, least-privilege permissions, cron Mondays) activating with
+  publication (plan:
+  `docs/superpowers/plans/2026-12-10-security-workflow.md`).
 - **Plan-time validators 2026-12-10** — the last two ROADMAP Next
   validations shipped: a name-shape validator enforcing Lima's instance-name
   rules at plan time — alphanumeric segments joined by single `.`, `_` or `-`
