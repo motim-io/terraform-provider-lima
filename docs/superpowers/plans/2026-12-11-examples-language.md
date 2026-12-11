@@ -37,25 +37,25 @@
 - Consumes: the audit inventory (lines with Portuguese text) in `docs/superpowers/plans/2026-12-10-examples-network-audit.md` (finding 1).
 - Produces: 8 fully English example files.
 
-- [ ] **Step 1: Translate every file**
+- [x] **Step 1: Translate every file**
 
 Read each file in full; translate every Portuguese comment, output `description`, and `message` attribute into natural English. Preserve structure, resource/data-source names, attribute values, and ordering exactly. The audit inventory lists the affected lines per file — use it as a checklist, but read each file completely (the inventory may miss lines; e.g. `examples/multi-host/main.tf` has Portuguese on lines the inventory lists as 5, 8, 10, 14, 40, 43–44, 67, 73, 78 but the header block starts at line 1).
 
-- [ ] **Step 2: Verify no non-ASCII remains**
+- [x] **Step 2: Verify no non-ASCII remains**
 
 Run: `LC_ALL=C grep -rn '[^ -~]' examples/ --include='*.tf'`
 Expected: no output, exit code 1 (grep found nothing).
 
-- [ ] **Step 3: Verify formatting**
+- [x] **Step 3: Verify formatting**
 
 Run: `for dir in examples/*/; do tofu -chdir="$dir" fmt -check || exit 1; done`
 Expected: all pass (no output). If `tofu` is unavailable locally, note it and leave formatting validation to CI.
 
-- [ ] **Step 4: Verify validation (if the environment allows)**
+- [x] **Step 4: Verify validation (if the environment allows)**
 
 With the provider built (`make build`) and dev_overrides configured as in the CI `examples` job, run `tofu validate` per example dir. If the local environment cannot run tofu, note it and leave validation to CI.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add examples/
@@ -73,7 +73,7 @@ git commit -m "docs(examples): translate comments and descriptions to english"
 - Consumes: the ASCII-only rule from the spec (portable grep pattern).
 - Produces: a guard step failing the `examples` job on any non-ASCII character in `examples/**/*.tf`.
 
-- [ ] **Step 1: Add the guard step**
+- [x] **Step 1: Add the guard step**
 
 Add a step to the `examples` job, before the "Validate examples" step, named "Language guard (English-only examples)". It runs the portable grep and fails with a clear message pointing at the English-only rule (AGENTS.md):
 
@@ -86,11 +86,11 @@ Add a step to the `examples` job, before the "Validate examples" step, named "La
           fi
 ```
 
-- [ ] **Step 2: Verify the guard logic**
+- [x] **Step 2: Verify the guard logic**
 
 Run the guard command against the translated tree: expected pass (exit 1 from grep, step succeeds). Then create a temporary fixture with a non-ASCII character (e.g. `examples/basic/tmp-guard-fixture.tf` containing `# çãõ`), run the guard command: expected fail (grep exits 0, listing the fixture). Remove the fixture and re-verify pass.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add .github/workflows/ci.yaml

@@ -38,7 +38,7 @@
 - Consumes: `accService(t)`, `registerNetworkCleanup(t, svc, &name)`, `helpers.SkipTestAcc(t)`, `randomSuffix()`, `Service.CreateNetwork(ctx, name, mode, gateway, iface)`, `Service.ListNetwork(ctx, name)`, `lima.NetworkModeCreateBridged`.
 - Produces: `TestAccNetworkBridgedWithoutGateway`.
 
-- [ ] **Step 1: Write the test**
+- [x] **Step 1: Write the test**
 
 Follow the `TestAccServiceDeleteNetworkKeyedLock` pattern (skip, parallel, `accService(t)`, `tf-lima-network-` + `randomSuffix()`, create, register cleanup immediately). Then:
 
@@ -84,17 +84,17 @@ func TestAccNetworkBridgedWithoutGateway(t *testing.T) {
 
 The sketch matches the real `domain.Network` struct (`internal/domain/types.go:124`: `Name string`, `Mode NetworkCreateMode`, `Gateway string`, `Netmask string`, `Interface string`); `lima.NetworkModeCreateBridged` aliases the domain constant (`internal/lima/types.go:160`). Verify `ListNetwork` returns this type before writing.
 
-- [ ] **Step 2: Verify it skips cleanly in the unit suite**
+- [x] **Step 2: Verify it skips cleanly in the unit suite**
 
 Run: `TF_TEST_TARGET=unit go test ./internal/lima -run TestAccNetworkBridgedWithoutGateway -v`
 Expected: SKIP (`helpers.SkipTestAcc`).
 
-- [ ] **Step 3: Run the acceptance test for real**
+- [x] **Step 3: Run the acceptance test for real**
 
 Run: `TF_TEST_TARGET=acc go test ./internal/lima -run TestAccNetworkBridgedWithoutGateway -v -timeout 5m`
 Expected: PASS (bridged creation is config-level; no VM is booted). If the host lacks `en0` or Lima refuses bridged, the test must fail loudly with the limactl error — do not weaken the assertion; report the environment condition instead.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add internal/lima/service_acc_test.go
@@ -113,7 +113,7 @@ git commit -m "test(lima): cover bridged network creation without gateway"
 - Consumes: the rules in `validateNetworkModeCombination` (the source of truth).
 - Produces: enriched schema descriptions; regenerated docs page.
 
-- [ ] **Step 1: Enrich the descriptions**
+- [x] **Step 1: Enrich the descriptions**
 
 Update the three descriptions so they state the complete matrix, matching `validateNetworkModeCombination` exactly. Draft wording (adjust to fit the existing style):
 
@@ -121,17 +121,17 @@ Update the three descriptions so they state the complete matrix, matching `valid
 - `gateway`: "Gateway, e.g. `192.168.42.1/24`. Required for `user-v2`, `host`, and `shared` modes; rejected for `bridged`."
 - `interface`: "Interface for bridged mode. Required for `bridged`; rejected for every other mode."
 
-- [ ] **Step 2: Regenerate docs and verify**
+- [x] **Step 2: Regenerate docs and verify**
 
 Run: `make docs && make docs-check`
 Expected: `docs-check` passes; `git diff docs/resources/network.md` shows the matrix text on the three attributes.
 
-- [ ] **Step 3: Full gates**
+- [x] **Step 3: Full gates**
 
 Run: `make test_unit && make lint`
 Expected: green (the docs-accuracy tests cover mutability tables, attribute coverage, and defaults — description text is not part of them, but verify nothing else pins the old strings).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add internal/provider/resource_network.go docs/resources/network.md
