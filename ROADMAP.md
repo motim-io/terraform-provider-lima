@@ -23,8 +23,8 @@ Unblocking paths are deliberately not proposed.
   canonical URL for registry publication — is not yet created; links to it
   in docs were replaced with maintainer-contact fallbacks and are pending
   publication. Blocked: the remaining steps are human actions —
-  the repository is not live, the registry entry does not exist, and no
-  release tag has been pushed.
+  the canonical repository URL is not yet created, the registry entry
+  does not exist, and no release tag has been pushed.
 - **Linux host support** — the current target is macOS, but Lima runs on
   Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
   Linux acceptance paths, binary-safety checks, and docs before claiming
