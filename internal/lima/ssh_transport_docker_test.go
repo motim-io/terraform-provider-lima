@@ -21,8 +21,14 @@
 // the suite never fails without Lima. The guard NEVER starts the VM.
 //
 // Deviation from the source design (docs/superpowers/plans/2026-12-07-remote-ssh-hosts.md,
-// Optional Task 17): that design called for t.Parallel(); this test instead
-// calls t.Setenv("HOME", …), which forbids parallel tests.
+// Optional Task 17): that design called for t.Parallel(); this test is not
+// parallel — it publishes a fixed host port (sshHostPort) and builds a fixed
+// image name (testImageName), so concurrent runs would collide. The design's
+// t.Setenv("HOME", …) known_hosts redirect was dropped during the 2026-12-11
+// verification: OpenSSH resolves the default ~/.ssh paths from the passwd
+// database and ignores $HOME (validated on macOS OpenSSH 10.5 and Linux
+// OpenSSH 10.2), so an ssh wrapper pins UserKnownHostsFile instead
+// (writeSSHWrapper).
 package lima_test
 
 import (
@@ -73,6 +79,9 @@ const (
 	testImageName = "lima-sshd-test"
 	// limactlStubName is the stub binary's name inside the build context.
 	limactlStubName = "limactl-stub"
+	// sshWrapperName is the ssh wrapper's file name in tmpDir; it pins ssh's
+	// known_hosts to the test's file (see writeSSHWrapper).
+	sshWrapperName = "ssh-wrapper"
 	// remoteLimactlBin is where the stub lands inside the container; it is
 	// also the LimactlPath override, which skips the remote probe chain.
 	remoteLimactlBin = "/usr/local/bin/limactl"
@@ -81,10 +90,24 @@ const (
 	// sshHostPort is the fixed loopback port the container's sshd is published
 	// to inside the guest AND the host port the ssh client connects to. Lima's
 	// hostLoopback forwarding maps the guest port to the host at the same
-	// number. A fixed port is used because the default instance runs containerd
-	// in rootless mode, and nerdctl does not support ephemeral (auto-allocated)
-	// host ports in rootless mode.
+	// number (validated empirically 2026-12-11: guest 127.0.0.1:2222 → host
+	// 127.0.0.1:2222). A fixed port is used because the default instance runs
+	// containerd in rootless mode, and nerdctl does not support ephemeral
+	// (auto-allocated) host ports in rootless mode.
 	sshHostPort = 2222
+	// guestWorkdir pins the in-guest working directory of every `lima` shell
+	// invocation. limactl shell prepends `cd <guest-mapped host cwd>` (falling
+	// back to the guest-mapped home) before the command; when the host file
+	// mount is unavailable that cd hangs, so the test pins a guest-local
+	// workdir instead. The nerdctl commands use absolute paths, so the
+	// workdir is otherwise irrelevant.
+	guestWorkdir = "/tmp"
+	// guestBuildContextPrefix names the in-guest directory that receives the
+	// build context. The host temp dir (/var/folders/…) is not visible inside
+	// the guest — only the home directory is mounted — so the context is
+	// copied in with limactl copy (SSH-based, mount-independent) and built
+	// from the guest-local copy.
+	guestBuildContextPrefix = "/tmp/lima-sshd-test-"
 	// containerSSHUser is the ssh login user inside the container.
 	containerSSHUser = "root"
 	// exit3Token makes the stub limactl exit with exit3Code. The stub script
@@ -104,6 +127,8 @@ const (
 
 	// limactlListTimeout bounds the read-only `limactl list --json` status read.
 	limactlListTimeout = 15 * time.Second
+	// limactlCopyTimeout bounds the build-context copy into the guest.
+	limactlCopyTimeout = 60 * time.Second
 	// nerdctlProbeTimeout bounds the `lima nerdctl version` liveness probe.
 	nerdctlProbeTimeout = 60 * time.Second
 	// nerdctlBuildTimeout bounds the image build (apk add downloads openssh).
@@ -138,13 +163,15 @@ const (
 // time so the container runtime needs no network), the stub limactl, a
 // minimal sshd_config, and the test's authorized_keys. The entrypoint
 // generates host keys and runs sshd in the foreground (-D) so the container
-// stays up.
+// stays up. sshd refuses to run with a relative argv[0] ("sshd requires
+// execution with an absolute path"), so the entrypoint uses the absolute
+// /usr/sbin/sshd path.
 const dockerfileContent = `FROM alpine:latest
 RUN apk add --no-cache openssh
 COPY limactl-stub /usr/local/bin/limactl
 COPY sshd_config /etc/ssh/sshd_config
 COPY authorized_keys /root/.ssh/authorized_keys
-ENTRYPOINT ["/bin/sh", "-c", "ssh-keygen -A && exec sshd -D"]
+ENTRYPOINT ["/bin/sh", "-c", "ssh-keygen -A && exec /usr/sbin/sshd -D"]
 `
 
 // sshdConfigContent is the minimal sshd configuration: key-only root login
@@ -205,30 +232,38 @@ type limactlInstance struct {
 func TestSSHTransportDocker(t *testing.T) {
 	helpers.SkipTestUnit(t)
 
+	// Pin the in-guest workdir for every lima/limactl shell invocation before
+	// the guard probes nerdctl: limactl shell prepends `cd <guest-mapped host
+	// cwd>`, which hangs when the host file mount is unavailable (see
+	// guestWorkdir). The environment is inherited by all child processes.
+	t.Setenv("LIMA_WORKDIR", guestWorkdir)
+
 	requireLimaEnvironment(t)
 
 	tmpDir := t.TempDir()
-
-	t.Setenv("HOME", tmpDir)
 
 	keyPath := generateTestKey(t, tmpDir)
 
 	writeImageFiles(t, tmpDir)
 
-	buildTestImage(t, tmpDir)
+	sshWrapperPath := writeSSHWrapper(t, tmpDir)
+
+	guestDir := copyBuildContext(t, tmpDir)
+
+	buildTestImage(t, guestDir)
 
 	containerID := startTestContainer(t)
 
-	t.Cleanup(teardownTestContainer(containerID))
+	t.Cleanup(teardownTestContainer(containerID, guestDir))
 
 	populateKnownHosts(t, tmpDir, sshHostPort)
 
-	transport := newTestTransport(t, keyPath, sshHostPort)
+	transport := newTestTransport(t, keyPath, sshHostPort, sshWrapperPath)
 
 	assertCannedJSONRoundTrip(t, transport)
 	assertQuotingRoundTrip(t, transport)
 	assertExitCodePassthrough(t, transport)
-	assertClosedPortTransportFailure(t, keyPath)
+	assertClosedPortTransportFailure(t, keyPath, sshWrapperPath)
 }
 
 // requireLimaEnvironment skips the test unless ssh, lima, and limactl are all
@@ -321,7 +356,9 @@ func limactlInstanceStatus(t *testing.T, name string) (string, error) {
 }
 
 // probeNerdctl runs a bounded `lima nerdctl version` to confirm the container
-// runtime answers inside the (already Running) instance.
+// runtime answers inside the (already Running) instance. The pinned
+// LIMA_WORKDIR (set at test start) keeps the invocation off the host file
+// mount.
 func probeNerdctl(t *testing.T) error {
 	t.Helper()
 
@@ -340,6 +377,73 @@ func probeNerdctl(t *testing.T) error {
 	}
 
 	return nil
+}
+
+// shellQuote single-quotes s for a POSIX sh: embedded single quotes become
+// the sequence quote-backslash-quote-quote. The wrapper's embedded paths come
+// from t.TempDir and exec.LookPath and never contain quotes, but quoting is
+// done properly regardless.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// writeSSHWrapper writes a small ssh wrapper that pins ssh's known_hosts to
+// the test's file, and returns its path. OpenSSH resolves the default ~/.ssh
+// paths from the passwd database and ignores $HOME (validated on macOS
+// OpenSSH 10.5 and Linux OpenSSH 10.2), so the test cannot redirect
+// known_hosts through the environment; the wrapper adds
+// -o UserKnownHostsFile to every ssh invocation instead. The transport execs
+// this wrapper in place of ssh (SSHPath); the wrapper execs the real ssh,
+// resolved at generation time.
+func writeSSHWrapper(t *testing.T, tmpDir string) string {
+	t.Helper()
+
+	realSSH, lookErr := exec.LookPath(sshBinary)
+	if lookErr != nil {
+		t.Fatalf("ssh binary not found in PATH: %v", lookErr)
+	}
+
+	wrapperPath := filepath.Join(tmpDir, sshWrapperName)
+
+	knownHosts := filepath.Join(tmpDir, ".ssh", "known_hosts")
+
+	script := "#!/bin/sh\nexec " + shellQuote(realSSH) +
+		" -o UserKnownHostsFile=" + shellQuote(knownHosts) + ` "$@"` + "\n"
+
+	writeErr := os.WriteFile(wrapperPath, []byte(script), filePermExecutable)
+	if writeErr != nil {
+		t.Fatalf("failed to write %q: %v", wrapperPath, writeErr)
+	}
+
+	return wrapperPath
+}
+
+// copyBuildContext copies the build context from the host temp dir into a
+// unique guest-local directory and returns the guest path. The host temp dir
+// is not visible inside the guest (only the home directory is mounted), so
+// limactl copy — SSH-based, independent of the file mount — transfers the
+// context instead.
+func copyBuildContext(t *testing.T, tmpDir string) string {
+	t.Helper()
+
+	guestDir := guestBuildContextPrefix + strconv.FormatInt(time.Now().UnixNano(), 10)
+
+	ctx, cancel := context.WithTimeout(t.Context(), limactlCopyTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, limactlBinary)
+	cmd.Args = []string{limactlBinary, "copy", "-r", tmpDir, limaInstanceName + ":" + guestDir}
+
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+
+	copyErr := cmd.Run()
+	if copyErr != nil {
+		t.Fatalf("limactl copy error = %v (stderr: %s)", copyErr, stderr.String())
+	}
+
+	return guestDir
 }
 
 // generateTestKey creates an ephemeral ed25519 keypair in tmpDir and writes
@@ -417,11 +521,11 @@ func writeFile(t *testing.T, tmpDir, name, content string, perm os.FileMode) {
 	}
 }
 
-// buildTestImage builds the test image from the tmpDir build context.
-func buildTestImage(t *testing.T, tmpDir string) {
+// buildTestImage builds the test image from the guest-local build context.
+func buildTestImage(t *testing.T, guestDir string) {
 	t.Helper()
 
-	runNerdctlCommand(t, nerdctlBuildTimeout, "build", "-t", testImageName, tmpDir)
+	runNerdctlCommand(t, nerdctlBuildTimeout, "build", "-t", testImageName, guestDir)
 }
 
 // startTestContainer starts the test container with its SSH port published on
@@ -460,10 +564,10 @@ func runNerdctlCommand(t *testing.T, timeout time.Duration, args ...string) stri
 }
 
 // teardownTestContainer returns a cleanup function that force-removes the test
-// container and image. Best-effort: the test may already be failing, so errors
-// are ignored. It builds its own context because t.Cleanup runs after the test
-// context is canceled.
-func teardownTestContainer(containerID string) func() {
+// container, image, and guest build context. Best-effort: the test may already
+// be failing, so errors are ignored. It builds its own context because
+// t.Cleanup runs after the test context is canceled.
+func teardownTestContainer(containerID, guestDir string) func() {
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), nerdctlCleanupTimeout)
 		defer cancel()
@@ -477,6 +581,11 @@ func teardownTestContainer(containerID string) func() {
 
 			_ = cmd.Run()
 		}
+
+		cmd := exec.CommandContext(ctx, limaBinary)
+		cmd.Args = append([]string{limaBinary, "sh", "-c"}, "rm -rf "+guestDir)
+
+		_ = cmd.Run()
 	}
 }
 
@@ -522,12 +631,13 @@ func populateKnownHosts(t *testing.T, tmpDir string, hostPort int) {
 
 // newTestTransport builds an SSHTransport against the container's published
 // SSH port. LimactlPath pins the stub inside the container, so the remote
-// probe chain is skipped.
-func newTestTransport(t *testing.T, keyPath string, port int) *lima.SSHTransport {
+// probe chain is skipped. SSHPath pins the ssh wrapper, so host-key
+// verification reads the test's known_hosts (see writeSSHWrapper).
+func newTestTransport(t *testing.T, keyPath string, port int, sshWrapperPath string) *lima.SSHTransport {
 	t.Helper()
 
 	opts := testSSHTransportOptions()
-	opts.SSHPath = sshBinary
+	opts.SSHPath = sshWrapperPath
 	opts.Target = loopbackHost
 	opts.User = containerSSHUser
 	opts.Port = port
@@ -612,7 +722,7 @@ func assertExitCodePassthrough(t *testing.T, transport *lima.SSHTransport) {
 // assertClosedPortTransportFailure allocates a loopback port, closes it, and
 // asserts that connecting to it classifies as ErrSSHTransport (ssh exits 255
 // with connection refused).
-func assertClosedPortTransportFailure(t *testing.T, keyPath string) {
+func assertClosedPortTransportFailure(t *testing.T, keyPath string, sshWrapperPath string) {
 	t.Helper()
 
 	var listenConfig net.ListenConfig
@@ -634,7 +744,7 @@ func assertClosedPortTransportFailure(t *testing.T, keyPath string) {
 		t.Fatalf("listener.Close() error = %v", closeErr)
 	}
 
-	transport := newTestTransport(t, keyPath, closedPort)
+	transport := newTestTransport(t, keyPath, closedPort, sshWrapperPath)
 
 	_, runErr := transport.Run(t.Context(), []string{testListCommand, jsonFlag}, nil)
 	if runErr == nil {
