@@ -46,3 +46,11 @@ Read-Only:
 - `ssh_user` (String) Guest SSH user (config `user.name`).
 - `status` (String) Current status.
 - `vm_type` (String) VM backend.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| host | Read-only (data source) |
+| instances | Read-only (data source) |
+| total_count | Read-only (data source) |

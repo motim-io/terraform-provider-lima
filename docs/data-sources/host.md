@@ -35,3 +35,15 @@ Read-Only:
 
 - `location` (String) Template location.
 - `name` (String) Template name.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| host | Read-only (data source) |
+| host_arch | Read-only (data source) |
+| host_os | Read-only (data source) |
+| lima_home | Read-only (data source) |
+| templates | Read-only (data source) |
+| version | Read-only (data source) |
+| vm_types | Read-only (data source) |

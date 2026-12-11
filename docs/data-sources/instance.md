@@ -39,3 +39,24 @@ Returns a Lima instance by name.
 - `ssh_user` (String) Guest SSH user (config `user.name`).
 - `status` (String) Current status.
 - `vm_type` (String) VM backend.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| arch | Read-only (data source) |
+| cpus | Read-only (data source) |
+| dir | Read-only (data source) |
+| disk | Read-only (data source) |
+| host | Read-only (data source) |
+| hostname | Read-only (data source) |
+| lima_version | Read-only (data source) |
+| memory | Read-only (data source) |
+| name | Read-only (data source) |
+| protected | Read-only (data source) |
+| ssh_address | Read-only (data source) |
+| ssh_config_file | Read-only (data source) |
+| ssh_local_port | Read-only (data source) |
+| ssh_user | Read-only (data source) |
+| status | Read-only (data source) |
+| vm_type | Read-only (data source) |

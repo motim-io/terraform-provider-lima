@@ -37,3 +37,11 @@ Read-Only:
 - `mount_point` (String) Mount point, if any.
 - `name` (String) Disk name.
 - `size` (String) Disk size (e.g. `20GiB`).
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| disks | Read-only (data source) |
+| host | Read-only (data source) |
+| total_count | Read-only (data source) |
