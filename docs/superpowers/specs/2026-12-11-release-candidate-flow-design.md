@@ -1,7 +1,8 @@
 # Release Candidate Flow (staging branch) — Design
 
 **Date:** 2026-12-11
-**Status:** Draft — awaiting operator approval
+**Status:** Approved by operator in conversation ("Aprovado", 2026-12-11) — includes
+Decision 8 (first release goes through the rc channel) and the `rc` identifier
 **Scope:** add a public beta/rc release channel: a protected `staging` branch publishes
 `vX.Y.Z-rc.N` GitHub prereleases via semantic-release's prerelease-branch mechanism;
 promotion `staging → master` cuts the final release. Follow-up to
