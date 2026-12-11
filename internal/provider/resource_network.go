@@ -55,17 +55,19 @@ func (r *networkResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
 				Validators:    []validator.String{networkModeValidator{}},
-				Description:   "Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.",
+				Description: "Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`. " +
+					"`user-v2`, `host`, and `shared` require `gateway`; `bridged` requires `interface` and rejects `gateway`.",
 			},
 			attrGateway: schema.StringAttribute{
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
-				Description:   "Gateway, e.g. `192.168.42.1/24`.",
+				Description: "Gateway, e.g. `192.168.42.1/24`. Required for `user-v2`, `host`, and `shared` modes; " +
+					"rejected for `bridged`.",
 			},
 			attrInterface: schema.StringAttribute{
 				Optional:      true,
 				PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
-				Description:   "Interface for bridged mode.",
+				Description:   "Interface for bridged mode. Required for `bridged`; rejected for every other mode.",
 			},
 			attrNetmask: schema.StringAttribute{
 				Computed:    true,

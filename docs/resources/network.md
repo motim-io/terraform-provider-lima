@@ -21,10 +21,10 @@ Manages a Lima network.
 
 ### Optional
 
-- `gateway` (String) Gateway, e.g. `192.168.42.1/24`.
+- `gateway` (String) Gateway, e.g. `192.168.42.1/24`. Required for `user-v2`, `host`, and `shared` modes; rejected for `bridged`.
 - `host` (String) Host where the resource lives. Defaults to the implicit local host.
-- `interface` (String) Interface for bridged mode.
-- `mode` (String) Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.
+- `interface` (String) Interface for bridged mode. Required for `bridged`; rejected for every other mode.
+- `mode` (String) Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`. `user-v2`, `host`, and `shared` require `gateway`; `bridged` requires `interface` and rejects `gateway`.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
