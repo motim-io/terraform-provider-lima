@@ -43,15 +43,6 @@ High/medium value, low effort — quick wins.
 _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 `additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
-- **ROADMAP repository URL correction 2026-12-11** — the Blocked section
-  references `github.com/motim/terraform-provider-lima` as "not yet live",
-  but the repository is live at `github.com/motim-io/opentofu-provider-lima`
-  (the actual git remote). Update the Blocked entry to reference the live URL
-  and clarify that `github.com/motim/terraform-provider-lima` is the intended
-  future canonical URL for registry publication. Low effort, accuracy value.
-  (Finding F01, spec:
-  `docs/superpowers/specs/2026-12-11-audit-design.md`.)
-
 ## Next
 
 Medium value, medium effort — substantive work.
@@ -91,6 +82,16 @@ Docker sshd transport-integration test (see Done)._
 
 Newest first.
 
+- **ROADMAP repository URL correction 2026-12-11** — the Blocked section's
+  "Terraform Registry publication" entry no longer calls the GitHub
+  repository URL "not yet live": it references the live repository at
+  `github.com/motim-io/opentofu-provider-lima` (the actual git remote) and
+  clarifies that `github.com/motim/terraform-provider-lima` is the intended
+  future canonical URL for registry publication (not yet created); the
+  Blocked summary was aligned to match, so the entry is internally
+  consistent (finding F01; spec:
+  `docs/superpowers/specs/2026-12-11-audit-design.md`; plan:
+  `docs/superpowers/plans/2026-12-11-audit.md`).
 - **Docker sshd transport-integration test 2026-12-11** — optional
   `TestSSHTransportDocker` in `internal/lima`: exercises the real
   `SSHTransport` against a live openssh container on the
