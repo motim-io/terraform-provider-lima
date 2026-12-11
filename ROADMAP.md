@@ -53,6 +53,21 @@ _The last two Next items — the plan-time name shape validator and the
 cross-attribute validation suite — shipped 2026-12-10 (see the 2026-12-10
 plan-time validators entry in Done)._
 
+- **Examples language compliance** — the 2026-12-10 examples/network audit
+  (docs/superpowers/plans/2026-12-10-examples-network-audit.md) found
+  Portuguese comments and output descriptions in all 8 `examples/` files;
+  the project requires English for user-facing docs. Translate every
+  example and consider a CI language guard — the current `examples` job
+  runs `tofu fmt -check` + `tofu validate` only. Low effort, compliance
+  value; placed in Next by operator decision.
+- **Gateway-less network acceptance coverage** — the same audit confirmed
+  `lima_network.gateway` is schema-optional but mandatory for `user-v2`
+  (the default), `host`, and `shared` modes: the provider's `ValidateConfig`
+  and the Lima CLI both reject a missing gateway there, and only `bridged`
+  creates without one (requiring `interface`). No acceptance test covers a
+  gateway-less network. Add one and document the mode/gateway matrix.
+  Medium-low value, low effort.
+
 ## Later
 
 Medium/low value with medium/high effort, or deferred by decision.
