@@ -69,6 +69,20 @@ jobs:
           }
           EOF
           echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/terraform.rc" >> "$GITHUB_ENV"
+      - name: Language guard (English-only examples)
+        run: |
+          set +e
+          LC_ALL=C grep -rn '[^ -~]' examples/ --include='*.tf'
+          code=$?
+          set -e
+          if [ "$code" -gt 1 ]; then
+            echo "::error::Language guard failed to run (grep exit $code) - verify examples/ exists and is readable."
+            exit 1
+          fi
+          if [ "$code" -eq 0 ]; then
+            echo "::error::Non-ASCII characters found in examples — user-facing docs must be English (AGENTS.md)."
+            exit 1
+          fi
       # No tofu init: with dev_overrides the provider binary is used
       # directly, and init would fail for a provider not published in the
       # registry (tofu itself warns to skip init in this mode). validate
