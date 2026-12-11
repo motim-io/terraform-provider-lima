@@ -511,3 +511,74 @@ Optional:
 
 - `binfmt` (Boolean) Enable binfmt.
 - `enabled` (Boolean) Enable Rosetta.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| additional_disks | Editable in place |
+| arch | Replaces on real change |
+| audio | Replaces on real change |
+| autostart | Editable in place |
+| autostart_condition | Editable in place |
+| autostart_keep_alive | Editable in place |
+| autostart_user | Editable in place |
+| block_devices | Editable in place |
+| ca_certs | Replaces on real change |
+| clone_from | Replaces on real change |
+| config | Replaces on real change |
+| config_hash | Computed |
+| containerd | Replaces on real change |
+| copy_to_host | Replaces on real change |
+| cpus | Editable in place |
+| dir | Computed |
+| disk | Grow-only (shrinking blocked) |
+| dns | Editable in place |
+| env | Replaces on real change |
+| errors | Computed |
+| firmware | Replaces on real change |
+| guest_install_prefix | Replaces on real change |
+| host | Requires replacement |
+| host_resolver | Replaces on real change |
+| hostname | Computed |
+| id | Computed |
+| images | Replaces on real change |
+| lifecycle_command | Editable in place |
+| lima_version | Computed |
+| memory | Editable in place |
+| message | Requires replacement |
+| minimum_lima_version | Replaces on real change |
+| mount_inotify | Editable in place |
+| mount_type | Editable in place |
+| mount_types_unsupported | Replaces on real change |
+| mounts | Editable in place |
+| name | Editable in place |
+| nested_virtualization | Editable in place |
+| network_opts | Replaces on real change |
+| networks | Editable in place |
+| os | Replaces on real change |
+| os_opts | Replaces on real change |
+| param | Editable in place |
+| plain | Replaces on real change |
+| port_forwards | Editable in place |
+| probes | Replaces on real change |
+| propagate_proxy_env | Replaces on real change |
+| protected | Requires replacement |
+| provision | Replaces on real change |
+| raw_status | Computed |
+| running | Requires replacement |
+| ssh | Editable in place |
+| ssh_address | Computed |
+| ssh_config_file | Computed |
+| ssh_local_port | Computed |
+| ssh_user | Computed |
+| status | Computed |
+| template | Replaces on real change |
+| timeouts | Editable in place |
+| timezone | Replaces on real change |
+| tpm | Replaces on real change |
+| upgrade_packages | Replaces on real change |
+| user | Replaces on real change |
+| video | Editable in place |
+| vm_opts | Editable in place |
+| vm_type | Editable in place |

@@ -43,7 +43,11 @@ docs: ## Regenerate docs/ from templates/ and the provider schema
 	@#
 	@# tfplugindocs is pinned as a tool dependency in go.mod, so this runs the
 	@# same version everywhere and its checksum is in go.sum.
+	@#
+	@# cmd/docgen then injects the schema-derived mutability table into every
+	@# page, so docs/ stays fully generated end to end.
 	go tool tfplugindocs generate --provider-name lima
+	go run ./cmd/docgen
 
 .PHONY: docs-check
 docs-check: ## Fail if docs/ is not what templates/ and the schema produce

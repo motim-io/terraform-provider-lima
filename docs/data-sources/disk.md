@@ -32,3 +32,17 @@ Returns a Lima disk by name.
 - `instance` (String) Instance using the disk, if any.
 - `mount_point` (String) Mount point, if any.
 - `size` (String) Disk size (e.g. `20GiB`).
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| actual_format | Read-only (data source) |
+| dir | Read-only (data source) |
+| format | Read-only (data source) |
+| fs_type | Read-only (data source) |
+| host | Read-only (data source) |
+| instance | Read-only (data source) |
+| mount_point | Read-only (data source) |
+| name | Read-only (data source) |
+| size | Read-only (data source) |
