@@ -176,6 +176,11 @@ validation install them ad hoc (`go install github.com/goreleaser/goreleaser/v2@
 
 After this lands on `dev` and is promoted to `master` (PR), the operator:
 1. Verifies CI runs on the promotion PR.
-2. Manually triggers `release.yaml` via `workflow_dispatch` → first release **v0.1.0**.
-3. Once satisfied, enables the `push: [master]` trigger in `release.yaml` for ongoing
+2. Pushes the `v0.0.0` baseline tag to `origin/master` (e.g. `git tag v0.0.0
+   <master-head-sha> && git push origin v0.0.0`). This is a prerequisite for the
+   first release: with no prior tag semantic-release computes FIRST_RELEASE =
+   1.0.0, so the first release would be **v1.0.0**; with the `v0.0.0` seed a
+   `feat` commit bumps to exactly **v0.1.0**.
+3. Manually triggers `release.yaml` via `workflow_dispatch` → first release **v0.1.0**.
+4. Once satisfied, enables the `push: [master]` trigger in `release.yaml` for ongoing
    automatic releases.
