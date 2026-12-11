@@ -41,6 +41,15 @@ High/medium value, low effort — quick wins.
 _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 `additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
+- **ROADMAP repository URL correction 2026-12-11** — the Blocked section
+  references `github.com/motim/terraform-provider-lima` as "not yet live",
+  but the repository is live at `github.com/motim-io/opentofu-provider-lima`
+  (the actual git remote). Update the Blocked entry to reference the live URL
+  and clarify that `github.com/motim/terraform-provider-lima` is the intended
+  future canonical URL for registry publication. Low effort, accuracy value.
+  (Finding F01, spec:
+  `docs/superpowers/specs/2026-12-11-audit-design.md`.)
+
 ## Next
 
 Medium value, medium effort — substantive work.
