@@ -55,20 +55,8 @@ _The last two Next items — the plan-time name shape validator and the
 cross-attribute validation suite — shipped 2026-12-10 (see the 2026-12-10
 plan-time validators entry in Done)._
 
-- **Examples language compliance** — the 2026-12-10 examples/network audit
-  (docs/superpowers/plans/2026-12-10-examples-network-audit.md) found
-  Portuguese comments and output descriptions in all 8 `examples/` files;
-  the project requires English for user-facing docs. Translate every
-  example and consider a CI language guard — the current `examples` job
-  runs `tofu fmt -check` + `tofu validate` only. Low effort, compliance
-  value; placed in Next by operator decision.
-- **Gateway-less network acceptance coverage** — the same audit confirmed
-  `lima_network.gateway` is schema-optional but mandatory for `user-v2`
-  (the default), `host`, and `shared` modes: the provider's `ValidateConfig`
-  and the Lima CLI both reject a missing gateway there, and only `bridged`
-  creates without one (requiring `interface`). No acceptance test covers a
-  gateway-less network. Add one and document the mode/gateway matrix.
-  Medium-low value, low effort.
+_Both remaining Next items — examples language compliance and gateway-less
+network acceptance coverage — shipped 2026-12-11 (see Done)._
 
 ## Later
 
@@ -82,6 +70,26 @@ Docker sshd transport-integration test (see Done)._
 
 Newest first.
 
+- **Gateway-less network acceptance coverage 2026-12-11** —
+  `TestAccNetworkBridgedWithoutGateway` in `internal/lima`: proves the only
+  gateway-less mode works end-to-end — creates a bridged network with empty
+  gateway + interface `en0` through the service layer (hermetic `LIMA_HOME`,
+  cleanup registered before assertions, bounded host commands) and verifies
+  the live list shows mode `bridged`, empty gateway, interface `en0`. Skips
+  cleanly under `TF_TEST_TARGET=unit`; the real acceptance run passed on the
+  dev host (limactl 2.3.1). The mode×gateway matrix is now documented in the
+  `mode`/`gateway`/`interface` schema descriptions — matching
+  `validateNetworkModeCombination` rule-for-rule — and flows into the
+  generated docs (plan:
+  `docs/superpowers/plans/2026-12-11-gateway-less-network.md`).
+- **Examples language compliance 2026-12-11** — all 8 `examples/*/main.tf`
+  translated from Portuguese to English (header/inline comments, output
+  descriptions, `message`/`hint` attributes; text-only, zero semantic
+  change), and a CI language guard added to the `examples` job: fails on any
+  non-ASCII character in `examples/**/*.tf`, hardened to also fail on grep
+  errors (exit ≥2) via an explicit exit-code capture under
+  `bash -e -o pipefail` (plan:
+  `docs/superpowers/plans/2026-12-11-examples-language.md`).
 - **ROADMAP repository URL correction 2026-12-11** — the Blocked section's
   "Terraform Registry publication" entry no longer calls the GitHub
   repository URL "not yet live": it references the live repository at
