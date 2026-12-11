@@ -6,6 +6,7 @@
 # act after the dev -> master promotion — the promotion merge must not
 # auto-release. Once the first release is verified, the operator enables the
 # push: [master] trigger for ongoing automatic releases.
+# Prerequisite: push a v0.0.0 baseline tag to origin/master before the first dispatch, else the first release computes v1.0.0.
 
 name: release
 
