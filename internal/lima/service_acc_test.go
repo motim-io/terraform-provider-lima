@@ -1429,6 +1429,46 @@ func TestAccServiceDeleteNetworkKeyedLock(t *testing.T) {
 	}
 }
 
+// ── Acceptance Test: Bridged Network Without Gateway ─────────────────────────
+
+// TestAccNetworkBridgedWithoutGateway proves the only gateway-less mode
+// works end-to-end: bridged requires an interface and rejects a gateway
+// (validateNetworkModeCombination), and Lima accepts the create with no
+// gateway. en0 matches Lima's own default bridged network (fillDefaults).
+func TestAccNetworkBridgedWithoutGateway(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	t.Parallel()
+
+	svc := accService(t)
+
+	networkName := "tf-lima-network-" + randomSuffix()
+
+	err := svc.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateBridged, "", "en0")
+	if err != nil {
+		t.Fatalf("CreateNetwork() bridged without gateway error = %v", err)
+	}
+
+	// Register cleanup immediately — the body then checks the live state.
+	registerNetworkCleanup(t, svc, &networkName)
+
+	net, err := svc.ListNetwork(t.Context(), networkName)
+	if err != nil {
+		t.Fatalf("ListNetwork() error = %v", err)
+	}
+
+	if net.Mode != lima.NetworkModeCreateBridged {
+		t.Errorf("ListNetwork() mode = %q, want %q", net.Mode, lima.NetworkModeCreateBridged)
+	}
+
+	if net.Gateway != "" {
+		t.Errorf("ListNetwork() gateway = %q, want empty", net.Gateway)
+	}
+
+	if net.Interface != "en0" {
+		t.Errorf("ListNetwork() interface = %q, want %q", net.Interface, "en0")
+	}
+}
+
 // ── Acceptance Test: Service DeleteDisk with KeyedLock ───────────────────────
 
 // TestAccServiceDeleteDiskKeyedLock verifies DeleteDisk with KeyedLock.
