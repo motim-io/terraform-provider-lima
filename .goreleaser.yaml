@@ -32,6 +32,9 @@ release:
   # Enabled (the default): GoReleaser creates the GitHub Release for the tag
   # and uploads the archives and checksums.txt.
   disable: false
+  # rc tags (semver prereleases) are marked as GitHub prereleases
+  # automatically; final releases are unaffected.
+  prerelease: auto
 
 changelog:
   # semantic-release supplies the release notes via --release-notes, so
