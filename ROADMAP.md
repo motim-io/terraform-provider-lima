@@ -17,10 +17,12 @@ Unblocking paths are deliberately not proposed.
   `terraform-registry-manifest.json`, generated `docs/`, examples); only the
   human steps remain — create the `motim/lima` provider on a registry
   (registry.opentofu.org and registry.terraform.io both return 404) and push
-  a release tag. The GitHub repository URL
-  (`github.com/motim/terraform-provider-lima`) is not yet live either;
-  links to it in docs were replaced with maintainer-contact fallbacks and
-  are pending publication. Blocked: the remaining steps are human actions —
+  a release tag. The repository is live at
+  `github.com/motim-io/opentofu-provider-lima` (the actual git remote),
+  but `github.com/motim/terraform-provider-lima` — the intended future
+  canonical URL for registry publication — is not yet created; links to it
+  in docs were replaced with maintainer-contact fallbacks and are pending
+  publication. Blocked: the remaining steps are human actions —
   the repository is not live, the registry entry does not exist, and no
   release tag has been pushed.
 - **Linux host support** — the current target is macOS, but Lima runs on
