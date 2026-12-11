@@ -1,8 +1,7 @@
 # Security scanning: govulncheck, CodeQL, and dependency review.
 #
-# This workflow is dormant until the repository is live on GitHub — the
-# repository is not yet published, so no runs are triggered. It activates
-# automatically on publication.
+# Active: the repository is published on GitHub, so the scans run on pushes
+# and pull requests, on the weekly schedule, and on demand.
 
 name: security
 

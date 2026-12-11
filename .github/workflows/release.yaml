@@ -1,0 +1,60 @@
+# Release: semantic-release derives the version from conventional commits and
+# pushes the tag; GoReleaser (invoked by semantic-release's exec plugin) builds
+# the provider binaries and creates the GitHub Release.
+#
+# workflow_dispatch ONLY: the first release (v0.1.0) is a deliberate operator
+# act after the dev -> master promotion — the promotion merge must not
+# auto-release. Once the first release is verified, the operator enables the
+# push: [master] trigger for ongoing automatic releases.
+# Prerequisite: push a v0.0.0 baseline tag to origin/master before the first dispatch, else the first release computes v1.0.0.
+
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the release tag + create the GitHub Release
+
+concurrency:
+  group: release-${{ github.ref }}
+  # Never cancel a run mid-release: a cancelled run could leave a pushed tag
+  # without its GitHub Release. Queue behind it instead.
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history + tags: semantic-release analyzes every commit since
+          # the last release to compute the next version.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          # semantic-release requires Node >= 26.13; 26 is the current LTS.
+          node-version: 26
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          # Install only: semantic-release's exec plugin invokes
+          # `goreleaser release` during the publish step.
+          install-only: true
+
+      - name: semantic-release
+        # The exec plugin is not bundled with semantic-release: -p installs it
+        # alongside so the plugin resolves (plain `npx semantic-release` fails
+        # with MODULE_NOT_FOUND — verified locally).
+        run: npx -y -p semantic-release -p @semantic-release/exec semantic-release
+        env:
+          # semantic-release pushes the tag; GoReleaser (child of the exec
+          # plugin) inherits it to create the GitHub Release.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

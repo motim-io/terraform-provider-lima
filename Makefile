@@ -1,5 +1,5 @@
 BINARY := terraform-provider-lima
-VERSION := 0.1.0
+VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null || echo 0.1.0)
 HOSTNAME := motim
 ADDRESS := registry.opentofu.org/$(HOSTNAME)/lima
 TARGET := $(shell go env GOOS)_$(shell go env GOARCH)
