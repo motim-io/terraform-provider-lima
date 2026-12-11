@@ -1434,7 +1434,7 @@ func TestAccServiceDeleteNetworkKeyedLock(t *testing.T) {
 // TestAccNetworkBridgedWithoutGateway proves the only gateway-less mode
 // works end-to-end: bridged requires an interface and rejects a gateway
 // (validateNetworkModeCombination), and Lima accepts the create with no
-// gateway. en0 matches Lima's own default bridged network (fillDefaults).
+// gateway. en0 matches Lima's own default bridged network (DefaultConfig).
 func TestAccNetworkBridgedWithoutGateway(t *testing.T) {
 	helpers.SkipTestAcc(t)
 	t.Parallel()
