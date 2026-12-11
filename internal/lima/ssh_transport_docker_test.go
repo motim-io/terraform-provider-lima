@@ -248,13 +248,21 @@ func TestSSHTransportDocker(t *testing.T) {
 
 	sshWrapperPath := writeSSHWrapper(t, tmpDir)
 
-	guestDir := copyBuildContext(t, tmpDir)
+	guestDir := guestBuildContextPrefix + strconv.FormatInt(time.Now().UnixNano(), 10)
+
+	var containerID string
+
+	// Register teardown before any resource-creating step so no failure path
+	// (copy, build, or start) leaks the guest dir, image, or container. The
+	// closure reads containerID when it runs, after startTestContainer has
+	// assigned it.
+	t.Cleanup(func() { teardownTestResources(guestDir, containerID) })
+
+	copyBuildContext(t, tmpDir, guestDir)
 
 	buildTestImage(t, guestDir)
 
-	containerID := startTestContainer(t)
-
-	t.Cleanup(teardownTestContainer(containerID, guestDir))
+	containerID = startTestContainer(t)
 
 	populateKnownHosts(t, tmpDir, sshHostPort)
 
@@ -418,15 +426,12 @@ func writeSSHWrapper(t *testing.T, tmpDir string) string {
 	return wrapperPath
 }
 
-// copyBuildContext copies the build context from the host temp dir into a
-// unique guest-local directory and returns the guest path. The host temp dir
-// is not visible inside the guest (only the home directory is mounted), so
-// limactl copy — SSH-based, independent of the file mount — transfers the
-// context instead.
-func copyBuildContext(t *testing.T, tmpDir string) string {
+// copyBuildContext copies the build context from the host temp dir into the
+// guest-local directory. The host temp dir is not visible inside the guest
+// (only the home directory is mounted), so limactl copy — SSH-based,
+// independent of the file mount — transfers the context instead.
+func copyBuildContext(t *testing.T, tmpDir, guestDir string) {
 	t.Helper()
-
-	guestDir := guestBuildContextPrefix + strconv.FormatInt(time.Now().UnixNano(), 10)
 
 	ctx, cancel := context.WithTimeout(t.Context(), limactlCopyTimeout)
 	defer cancel()
@@ -442,8 +447,6 @@ func copyBuildContext(t *testing.T, tmpDir string) string {
 	if copyErr != nil {
 		t.Fatalf("limactl copy error = %v (stderr: %s)", copyErr, stderr.String())
 	}
-
-	return guestDir
 }
 
 // generateTestKey creates an ephemeral ed25519 keypair in tmpDir and writes
@@ -563,35 +566,36 @@ func runNerdctlCommand(t *testing.T, timeout time.Duration, args ...string) stri
 	return strings.TrimSpace(stdout.String())
 }
 
-// teardownTestContainer returns a cleanup function that force-removes the test
-// container, image, and guest build context. Best-effort: the test may already
-// be failing, so errors are ignored. It builds its own context because
+// teardownTestResources force-removes the test container, image, and guest
+// build context. Best-effort: the test may already be failing, so errors are
+// ignored, and each command runs with its own bounded context so one slow
+// command cannot starve the others. It builds its own contexts because
 // t.Cleanup runs after the test context is canceled.
-func teardownTestContainer(containerID, guestDir string) func() {
-	return func() {
-		ctx, cancel := context.WithTimeout(context.Background(), nerdctlCleanupTimeout)
-		defer cancel()
-
-		for _, args := range [][]string{
-			{"rm", "-f", containerID},
-			{"rmi", testImageName},
-		} {
-			cmd := exec.CommandContext(ctx, limaBinary)
-			cmd.Args = append([]string{limaBinary, "nerdctl"}, args...)
-
-			_ = cmd.Run()
-		}
-
-		cmd := exec.CommandContext(ctx, limaBinary)
-		cmd.Args = append([]string{limaBinary, "sh", "-c"}, "rm -rf "+guestDir)
-
-		_ = cmd.Run()
+func teardownTestResources(guestDir, containerID string) {
+	if containerID != "" {
+		runTeardownCommand("nerdctl", "rm", "-f", containerID)
 	}
+
+	runTeardownCommand("nerdctl", "rmi", testImageName)
+	runTeardownCommand("sh", "-c", "rm -rf "+guestDir)
+}
+
+// runTeardownCommand runs one bounded, best-effort `lima` invocation with its
+// own timeout context, so one slow command cannot starve the others.
+func runTeardownCommand(args ...string) {
+	ctx, cancel := context.WithTimeout(context.Background(), nerdctlCleanupTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, limaBinary)
+	cmd.Args = append([]string{limaBinary}, args...)
+
+	_ = cmd.Run()
 }
 
 // populateKnownHosts waits for the container's sshd to come up, scanning its
 // host key with bounded retries, and writes the result to the test's
-// known_hosts (HOME points at tmpDir, so ssh reads exactly this file).
+// known_hosts (the ssh wrapper pins UserKnownHostsFile to this file, so ssh
+// reads exactly it — see writeSSHWrapper; HOME is not redirected).
 func populateKnownHosts(t *testing.T, tmpDir string, hostPort int) {
 	t.Helper()
 
