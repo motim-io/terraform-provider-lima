@@ -1,13 +1,13 @@
-# Exemplo de snapshots: ponto de restauração antes de uma mudança arriscada.
+# Snapshots example: a restore point before a risky change.
 #
-#   - a instância precisa usar o backend QEMU com disco qcow2 (o único
-#     suporte a snapshots do Lima)
-#   - instances vz (Virtualization.framework) retornam "unimplemented": o
-#     provider emite um WARN no plano e o apply falha com uma dica clara
-#   - o restore (`limactl snapshot apply`) é uma ação operacional, não
-#     estado declarativo — rode manualmente:
+#   - the instance must use the QEMU backend with a qcow2 disk (Lima's
+#     only snapshot support)
+#   - vz instances (Virtualization.framework) return "unimplemented": the
+#     provider emits a WARN in the plan and the apply fails with a clear hint
+#   - restore (`limactl snapshot apply`) is an operational action, not
+#     declarative state - run it manually:
 #       limactl snapshot apply tf-lima-example-snapshot-demo --id <id>
-#   - snapshots existentes podem ser adotados com:
+#   - existing snapshots can be adopted with:
 #       terraform import lima_snapshot.before_upgrade \
 #         local/tf-lima-example-snapshot-demo/before-upgrade
 
@@ -24,8 +24,8 @@ provider "lima" {}
 resource "lima_instance" "snapshot_demo" {
   name = "tf-lima-example-snapshot-demo"
 
-  # Snapshots exigem QEMU; o template padrão do host costuma ser vz
-  # em macOS Apple Silicon, então force o backend.
+  # Snapshots require QEMU; the host's default template is usually vz
+  # on Apple Silicon macOS, so force the backend.
   vm_type = "qemu"
 
   template = "template:alpine"
@@ -36,24 +36,24 @@ resource "lima_instance" "snapshot_demo" {
   running = true
 }
 
-# Um snapshot por recurso: mude `tag` ou `instance` para substituí-lo.
+# One snapshot per resource: change `tag` or `instance` to replace it.
 resource "lima_snapshot" "before_upgrade" {
   instance = lima_instance.snapshot_demo.name
   tag      = "before-upgrade"
 }
 
-# Segundo snapshot para demonstrar múltiplos pontos no mesmo disco.
+# Second snapshot to demonstrate multiple points on the same disk.
 resource "lima_snapshot" "before_config_change" {
   instance = lima_instance.snapshot_demo.name
   tag      = "before-config-change"
 }
 
 output "snapshot_id" {
-  description = "ID do snapshot atribuído pelo Lima (qcow2)."
+  description = "Snapshot ID assigned by Lima (qcow2)."
   value       = lima_snapshot.before_upgrade.id
 }
 
 output "snapshot_created_at" {
-  description = "Data de criação do snapshot (RFC3339), quando reportada."
+  description = "Snapshot creation date (RFC3339), when reported."
   value       = lima_snapshot.before_upgrade.created_at
 }
