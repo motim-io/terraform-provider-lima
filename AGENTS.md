@@ -57,12 +57,6 @@ make clean_lima      # Tears down all tf-lima-* resources (VMs, disks, networks)
 make clean_coverage  # Removes coverage files (*.out, coverage_*)
 make clean_misc      # Removes *.test binaries
 make clean_cache     # go clean -testcache
-make automation-worktree-add    # Adds a worktree under .worktrees/<name> on a dedicated branch (AUTOMATION_WORKTREE=name, AUTOMATION_BRANCH required) based on dev
-make automation-worktree-clean  # Force-removes the automation worktree and its branch (ignores missing)
-make automation-commit          # Commits changes inside the automation worktree
-make automation-merge           # Checks out the base branch (dev) and merges the automation worktree branch into it
-make automation-sync-main       # git submodule update --init --recursive
-make automation-worktree-remove # Removes the automation worktree and deletes its branch
 ```
 
 Toolchain versions (go, golangci-lint) are pinned in `mise.toml` — the source
@@ -87,7 +81,7 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - **Body** (optional): after a blank line, explain **why**, not how. Reference issue numbers when applicable.
 - **Language**: English only for commit messages and user-facing docs; internal audit artifacts under `docs/superpowers/` may use the operator's language.
 - **Prohibited**: `Co-Authored-By:` trailers referencing Claude/OpenCode/Copilot/any AI tool; any mention of AI code assistants in the body (e.g., "Generated with Claude Code", 🤖); non-semantic messages (`.`, `initial commit`, `wip`).
-- **Merge commits**: exempt from the semantic-release `type(scope)` format. Merges of automation worktree branches into `dev` use the `merge:` prefix; the `dev` → `master` promotion merge uses the `release:` prefix. Keep the subject succinct and carry a changelog (Added/Fixed/Changed/Docs) in the body to feed release notes.
+- **Merge commits**: exempt from the semantic-release `type(scope)` format. Merges of worktree branches into `dev` use the `merge:` prefix; the `dev` → `master` promotion merge uses the `release:` prefix. Keep the subject succinct and carry a changelog (Added/Fixed/Changed/Docs) in the body to feed release notes.
 
 ## Architecture
 
@@ -104,19 +98,19 @@ Every commit message uses **strict Conventional Commits**: `type(scope): descrip
 - **master is protected**: it never receives direct commits or local merges — it only receives changes via PRs on the remote (when a remote exists, enable branch protection on master there). The main checkout must stay on `dev`.
 - **Parallel agents**: several agents may run in this repo at the same time — that is exactly why every activity gets its own worktree. A session must never add commits directly to a root branch (`dev`, `master`); commits reach root branches only through the worktree → merge workflow below.
 - **Root-branch history is read-only**: never reset, rebase, amend, or force-push over commits that already sit on a root branch — they may belong to the operator or to another parallel agent. If an unexpected commit appears on a root branch, flag it to the operator and wait; do not remove or rewrite it.
-- **Every implementation activity** (features, fixes, audit artifacts, dependency updates) runs in a dedicated git worktree on a dedicated branch based on `dev`, created with `make automation-worktree-add AUTOMATION_WORKTREE=<name> AUTOMATION_BRANCH=automation/<job>-<timestamp>` (each session does this per activity). `AUTOMATION_WORKTREE` is a worktree **name**, not a path: the worktree always lands under `.worktrees/<name>` inside the project folder — never at the repo root or outside the project (the Makefile rejects names containing slashes).
-- **Subagent-driven execution is mandatory**: every implementation activity is executed with the superpowers `subagent-driven-development` workflow — a fresh implementer subagent per task, a fresh task reviewer after each task, and a whole-branch review at the end. Native execution (the session implementing tasks itself) is never used — operator ruling, 2026-12-10.
-- **Finish of each activity**: commit inside the worktree → `make automation-merge` (merges the branch into `dev`) → `make automation-worktree-remove` (removes the worktree and deletes the branch). Cleanup is mandatory after every activity; use `make automation-worktree-clean` to force-remove a stuck worktree and its branch.
+- **Every implementation activity** (features, fixes, audit artifacts, dependency updates) runs in a dedicated Orca-managed worktree based on `dev`, created with `orca worktree create --name <task> --no-parent --base-branch dev --json` (each session does this per activity). Orca places the worktree under its own workspaces directory — never inside the repo. Omit `--agent` to use the user's default agent (OpenCode); pass `--agent <id>` and `--prompt "<brief>"` to start the worker with the task in one step (`orca agent installed --json` lists the ids).
+- **Worker-driven execution is mandatory**: every implementation activity is executed by Orca worker agents through the orchestration workflow — a fresh implementer worker per task, a fresh task reviewer after each task, and a whole-branch review at the end. Native execution (the session implementing tasks itself) is never used — operator ruling, 2026-12-11 (supersedes the 2026-12-10 superpowers subagent ruling).
+- **Finish of each activity**: commit inside the worktree → merge the worktree's branch into `dev` from the main checkout (`git merge <branch>`) → remove the Orca worktree (`orca worktree rm --worktree <id> --force --json`). Cleanup is mandatory after every activity; a stuck worktree is removed the same way with `--force`.
 - **Promotion dev → master**: only via a PR on the remote. Never commit or merge to master locally.
 
 ## Gotchas
 
 - `main.go` is the composition root — the only place concrete implementations are constructed. The provider lives in `internal/provider/`.
 - `limactl edit` refuses running instances and `limactl stop` refuses stopped ones — the resource orchestrates stop → edit → restore power state during in-place updates.
-- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with explicit exceptions: `CLAUDE.md` is ignored even though `*.md` is whitelisted. `.superpowers/` (SDD workspace) and `.worktrees/` (automation worktrees) are tracked placeholder dirs — whitelisted at the root, each holding a nested `.gitignore` (`*` + `!.gitignore`) that ignores everything inside except the placeholder itself.
+- `.gitignore` is inverted (whitelist pattern). Only `*.go`, `*.yaml`, `*.sh`, `*.md`, `*.md.tmpl`, `*.tf`, `*.toml`, `Brewfile`, `Makefile`, `.gitignore`, `.gitmodules`, `go.mod`/`go.sum`, `terraform-registry-manifest.json`, and specific dirs (`examples/`, `docs/`, `templates/`, `internal/`, `external/`, `.github/`) are tracked — with explicit exceptions: `CLAUDE.md` is ignored even though `*.md` is whitelisted. `.superpowers/` (SDD workspace) is a tracked placeholder dir — whitelisted at the root, holding a nested `.gitignore` (`*` + `!.gitignore`) that ignores everything inside except the placeholder itself. Orca-managed worktrees live outside the repo (Orca's workspaces directory), so no in-repo worktree dir is tracked.
 - `golangci-lint` v2 with 112 linters. All must pass. No `nolint` exceptions.
 - Submodules need `git submodule update --init --recursive` after clone.
 - Acceptance tests require `limactl` installed and macOS host.
-- The main checkout must stay on `dev` — `automation-merge` checks out the base branch (`dev` by default) and merges there; `master` is never modified locally.
+- The main checkout must stay on `dev` — worktree branches are merged into `dev` there; `master` is never modified locally.
 - Root branches (`dev`, `master`) are shared with parallel agents: never commit to them directly and never rewrite their history (reset/rebase/amend/force-push). Flag unexpected commits on a root branch to the operator instead of removing them.
 - `helpers.CreateFakeCommand` matches commands by positional args: `"disk list --json"` → shell `[ $1 = "disk" ] && [ $2 = "list" ] && [ $3 = "--json" ]`.
