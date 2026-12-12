@@ -23,13 +23,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      # Version pinned to match mise.toml.
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
+      # mise.toml is the single source of truth: installs go and
+      # golangci-lint at the pinned versions onto PATH.
+      - uses: jdx/mise-action@v5
+      - name: Verify golangci-lint config
+        run: golangci-lint config verify
+      - name: Lint
+        run: make lint
 
   unit:
     name: Unit tests
