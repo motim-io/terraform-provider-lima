@@ -229,10 +229,7 @@ func (t *SSHTransport) buildRemoteCommand(args []string) string {
 
 	maps.Copy(env, t.environment)
 
-	// The "env" keyword and the limactl path are two fixed parts.
-	const fixedParts = 2
-
-	parts := make([]string, 0, len(env)+len(args)+fixedParts)
+	parts := make([]string, 0, len(env))
 	parts = append(parts, "env")
 
 	for _, assignment := range helpers.SortedMap(env) {
