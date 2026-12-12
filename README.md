@@ -1,6 +1,6 @@
 # terraform-provider-lima
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[!License: MIT](https://img.shields.io/badge/License-MIT-green.svg)  [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=motim-io_terraform-provider-lima&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=motim-io_terraform-provider-lima)
 
 An [OpenTofu](https://opentofu.org) / [Terraform](https://www.terraform.io) provider for managing [Lima](https://lima-vm.io) virtual machines, disks, networks, and snapshots on macOS hosts.
 
@@ -8,11 +8,13 @@ Lima runs lightweight Linux virtual machines on macOS using [Virtualization.fram
 
 ## Requirements
 
-| Requirement | Minimum version |
-|-------------|-----------------|
-| OpenTofu / Terraform | 1.x |
-| Go | 1.27.4+ (for development) |
-| Lima | 2.3.0 (tested up to 2.3.1) |
+
+| Requirement          | Minimum version            |
+| -------------------- | -------------------------- |
+| OpenTofu / Terraform | 1.x                        |
+| Go                   | 1.27.4+ (for development)  |
+| Lima                 | 2.3.0 (tested up to 2.3.1) |
+
 
 The provider is built for macOS hosts. Lima primarily targets macOS.
 
@@ -124,35 +126,41 @@ touched automatically.
 
 ## Resources
 
-| Resource | Description |
-|----------|-------------|
+
+| Resource        | Description                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lima_instance` | Manage Lima virtual machines — create, clone (`clone_from`), in-place edit, start/stop (`running`), lifecycle commands (`lifecycle_command`), delete |
-| `lima_disk` | Create, resize, import, and delete Lima disks |
-| `lima_network` | Manage Lima host networks |
-| `lima_snapshot` | Create and delete Lima snapshots (QEMU with qcow2; plan-time warning on `vz`) |
+| `lima_disk`     | Create, resize, import, and delete Lima disks                                                                                                        |
+| `lima_network`  | Manage Lima host networks                                                                                                                            |
+| `lima_snapshot` | Create and delete Lima snapshots (QEMU with qcow2; plan-time warning on `vz`)                                                                        |
+
 
 ## Data Sources
 
-| Data Source | Description |
-|-------------|-------------|
-| `lima_host` | Report host capabilities from `limactl info` |
-| `lima_instances` | List all Lima instances on the host |
-| `lima_disks` | List all Lima disks on the host |
-| `lima_networks` | List all Lima networks on the host |
-| `lima_hosts` | List the hosts configured in the provider (local + remotes), for `for_each` |
-| `lima_templates` | List the host's Lima template catalogue with moving-target classification |
+
+| Data Source      | Description                                                                 |
+| ---------------- | --------------------------------------------------------------------------- |
+| `lima_host`      | Report host capabilities from `limactl info`                                |
+| `lima_instances` | List all Lima instances on the host                                         |
+| `lima_disks`     | List all Lima disks on the host                                             |
+| `lima_networks`  | List all Lima networks on the host                                          |
+| `lima_hosts`     | List the hosts configured in the provider (local + remotes), for `for_each` |
+| `lima_templates` | List the host's Lima template catalogue with moving-target classification   |
+
 
 ## Provider Configuration
 
-| Attribute | Type | Description | Default |
-|-----------|------|-------------|---------|
-| `limactl_path` | `string` | Path to the `limactl` binary | `limactl` on `PATH` |
-| `lima_home` | `string` | Lima home directory | `$LIMA_HOME`, else `~/.lima` |
-| `ssh_path` | `string` | Path to the `ssh` binary used for remote hosts | `ssh` on `PATH` |
-| `environment` | `map(string)` | Extra environment variables merged into every `limactl` invocation; the map wins over the inherited environment | none |
-| `hosts` | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only) |
-| `timeout_seconds` | `number` | Timeout for each Lima operation, in seconds | `1200` (20m) |
-| `start_timeout_seconds` | `number` | Timeout for `limactl start`, in seconds | `300` (5m) |
+
+| Attribute               | Type          | Description                                                                                                                                         | Default                      |
+| ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `limactl_path`          | `string`      | Path to the `limactl` binary                                                                                                                        | `limactl` on `PATH`          |
+| `lima_home`             | `string`      | Lima home directory                                                                                                                                 | `$LIMA_HOME`, else `~/.lima` |
+| `ssh_path`              | `string`      | Path to the `ssh` binary used for remote hosts                                                                                                      | `ssh` on `PATH`              |
+| `environment`           | `map(string)` | Extra environment variables merged into every `limactl` invocation; the map wins over the inherited environment                                     | none                         |
+| `hosts`                 | `map(object)` | Remote hosts managed over SSH, keyed by host name; each value takes `host` (required), `user`, `port`, `identity_file`, `limactl_path`, `lima_home` | none (local host only)       |
+| `timeout_seconds`       | `number`      | Timeout for each Lima operation, in seconds                                                                                                         | `1200` (20m)                 |
+| `start_timeout_seconds` | `number`      | Timeout for `limactl start`, in seconds                                                                                                             | `300` (5m)                   |
+
 
 Each scalar attribute falls back to an environment variable when unset:
 `TF_LIMA_LIMACTL_PATH`, `TF_LIMA_SSH_PATH`, `TF_LIMA_TIMEOUT_SECONDS`,
@@ -182,24 +190,26 @@ Unit tests require no Lima installation and create no VMs.
 
 ### Make targets
 
-| Target | Description |
-|--------|-------------|
-| `make build` | Build binary to `bin/terraform-provider-lima` |
-| `make lint` | `gofmt` + `golangci-lint` (checks only, no auto-fix) |
-| `make fix` | `go mod tidy` + `gofmt -w` + `golangci-lint --fix` |
-| `make update` | Update dev tooling (Homebrew bundle, mise, Go modules) |
-| `make version-sync` | Sync pinned versions (Go, Lima's `maxTestedLimactlVersion`, submodule tags) |
-| `make test_unit` | Unit tests (race detector + coverage, fakes only, no VM required) |
-| `make test_acc` | Acceptance tests only (spins up real VMs in isolated per-test Lima homes) |
-| `make test` | Full suite: unit + acceptance |
-| `make docs` | Regenerate `docs/` from `templates/` and the provider schema |
-| `make docs-check` | Fail if `docs/` is not what `templates/` and the schema produce |
-| `make coverage_view` | Open coverage report in browser |
-| `make inspect` | List `tf-lima-*` VMs, disks, and networks |
-| `make install` | Build and copy to OpenTofu plugin directory |
-| `make uninstall` | Clean, then remove the installed provider binary |
-| `make clean_lima` | Delete all `tf-lima-*` VMs/disks/networks |
-| `make clean` | Full clean (bin + Lima resources + coverage + cache + misc) |
+
+| Target               | Description                                                                 |
+| -------------------- | --------------------------------------------------------------------------- |
+| `make build`         | Build binary to `bin/terraform-provider-lima`                               |
+| `make lint`          | `gofmt` + `golangci-lint` (checks only, no auto-fix)                        |
+| `make fix`           | `go mod tidy` + `gofmt -w` + `golangci-lint --fix`                          |
+| `make update`        | Update dev tooling (Homebrew bundle, mise, Go modules)                      |
+| `make version-sync`  | Sync pinned versions (Go, Lima's `maxTestedLimactlVersion`, submodule tags) |
+| `make test_unit`     | Unit tests (race detector + coverage, fakes only, no VM required)           |
+| `make test_acc`      | Acceptance tests only (spins up real VMs in isolated per-test Lima homes)   |
+| `make test`          | Full suite: unit + acceptance                                               |
+| `make docs`          | Regenerate `docs/` from `templates/` and the provider schema                |
+| `make docs-check`    | Fail if `docs/` is not what `templates/` and the schema produce             |
+| `make coverage_view` | Open coverage report in browser                                             |
+| `make inspect`       | List `tf-lima-*` VMs, disks, and networks                                   |
+| `make install`       | Build and copy to OpenTofu plugin directory                                 |
+| `make uninstall`     | Clean, then remove the installed provider binary                            |
+| `make clean_lima`    | Delete all `tf-lima-*` VMs/disks/networks                                   |
+| `make clean`         | Full clean (bin + Lima resources + coverage + cache + misc)                 |
+
 
 ### Architecture
 
