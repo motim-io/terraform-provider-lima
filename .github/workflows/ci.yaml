@@ -21,11 +21,22 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Mise setting (not a mise-action input), comma-separated: limit mise
+      # to the tools this job needs so it does not install lima or
+      # govulncheck here.
+      MISE_ENABLE_TOOLS: go,golangci-lint
     steps:
       - uses: actions/checkout@v5
       # mise.toml is the single source of truth: installs go and
-      # golangci-lint at the pinned versions onto PATH.
+      # golangci-lint at the pinned versions onto PATH, scoped to the
+      # MISE_ENABLE_TOOLS allowlist above. The cache key prefix tracks the
+      # allowlist because the default key does not include it; it spells the
+      # allowlist out instead of embedding the env var because GitHub cache
+      # keys reject commas. Update both together.
       - uses: jdx/mise-action@v5
+        with:
+          cache_key_prefix: mise-v1-go-golangci-lint
       - name: Verify golangci-lint config
         run: golangci-lint config verify
       - name: Lint
