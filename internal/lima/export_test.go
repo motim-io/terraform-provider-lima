@@ -3,6 +3,7 @@ package lima
 import (
 	"context"
 	"io"
+	"os/exec"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -123,6 +124,18 @@ func DecodeFallbackFunc(input string) string {
 
 func ResolveSymlinkFunc(path string) (string, error) {
 	return resolveSymlink(path)
+}
+
+func ResolveBinaryTargetFunc(path, name string) (string, string, error) {
+	return resolveBinaryTarget(path, name)
+}
+
+func ExecValidatedBinaryFunc(ctx context.Context, binary, argv0 string, args []string) *exec.Cmd {
+	return execValidatedBinary(ctx, binary, argv0, args)
+}
+
+func ShimDispatchWarningFunc(path, target, invoked string) string {
+	return shimDispatchWarning(path, target, invoked)
 }
 
 func VerifyBinarySafeFunc(path string) (string, error) {

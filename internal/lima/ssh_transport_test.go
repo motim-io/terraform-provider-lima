@@ -719,6 +719,56 @@ func TestSSHTransportWorldWritable(t *testing.T) {
 	}
 }
 
+// TestSSHTransportRun_MiseShim verifies the SSH transport's shim detection:
+// an ssh resolved through a real shim symlink (named ssh → mise dispatcher)
+// triggers the dispatch warning exactly once, like the local transport. The
+// dispatcher is a shell script, so argv[0] is not observable from it (the
+// kernel replaces argv for shebang scripts); the warning emission is this
+// transport's proof that the detection mechanism is wired into runRemote.
+func TestSSHTransportRun_MiseShim(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	dispatcher := helpers.CreateFakeScriptCommand(t, tmpDir, testShimDispatcherName,
+		"echo "+testShimDispatchOutput+"\n")
+
+	fakeSSH := filepath.Join(tmpDir, testSSHBinary)
+
+	symErr := os.Symlink(dispatcher, fakeSSH)
+	if symErr != nil {
+		t.Fatalf("failed to create ssh shim symlink: %v", symErr)
+	}
+
+	opts := testSSHTransportOptions()
+	opts.SSHPath = fakeSSH
+	opts.Target = testSSHTarget
+	opts.LimactlPath = testRemoteLimactlPath
+	opts.WaitDelay = time.Second
+
+	transport, err := lima.NewSSHTransport(opts)
+	if err != nil {
+		t.Fatalf("NewSSHTransport() error = %v", err)
+	}
+
+	logged := captureLogOutput(t)
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	if out != testShimDispatchOutput+"\n" {
+		t.Errorf("Run output = %q, want %q", out, testShimDispatchOutput+"\n")
+	}
+
+	if got := strings.Count(logged.String(), testShimWarningFragment); got != 1 {
+		t.Errorf("shim warning count = %d, want 1 (emitted once per transport instance); captured log: %q",
+			got, logged.String())
+	}
+}
+
 func TestControllerViaSSHVersionCheck(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()

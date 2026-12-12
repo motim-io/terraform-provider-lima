@@ -39,6 +39,15 @@ var (
 	// ErrWorldWritableBinary is returned when the limactl binary is world-writable.
 	// This is a security check to prevent accidentally executing a modified binary.
 	ErrWorldWritableBinary = errors.New("limactl binary is world-writable, refusing to execute")
+	// ErrUnexpectedBinaryTarget is returned when a binary path resolves
+	// through a symlink to a file whose name is neither the expected binary
+	// nor the mise dispatcher: a symlink pointing at an unexpected binary is
+	// rejected.
+	ErrUnexpectedBinaryTarget = errors.New("unexpected resolved binary")
+	// ErrSymlinkChainTooDeep is returned when a binary path's symlink chain
+	// exceeds the resolution hop limit — a symlink cycle or a pathological
+	// chain.
+	ErrSymlinkChainTooDeep = errors.New("symlink chain too deep")
 	// ErrSocketPathTooLong is returned when an instance name's SSH socket path
 	// exceeds macOS's UNIX_PATH_MAX limit.
 	ErrSocketPathTooLong = errors.New("socket path too long for LIMA_HOME")

@@ -31,6 +31,18 @@ const (
 	sshTransportExitCode = 255
 )
 
+// Binary resolution constants.
+const (
+	// miseDispatcherName is the name of the multi-call dispatcher mise
+	// installs shims for: a shim is a symlink to the mise binary, which
+	// dispatches to the requested CLI by argv[0].
+	miseDispatcherName = "mise"
+
+	// maxSymlinkHops bounds iterative symlink resolution so a symlink cycle
+	// cannot spin forever.
+	maxSymlinkHops = 255
+)
+
 // defaultLimaHome is Lima's default home directory, resolved from ~/.lima.
 // Evaluated lazily so it reflects the HOME environment at call time. It
 // resolves via os.UserHomeDir — the same source helpers.ResolveHome uses —
