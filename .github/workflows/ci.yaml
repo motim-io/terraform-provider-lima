@@ -104,11 +104,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: jdx/mise-action@v5
       # qemu backs the snapshot acceptance tests; tests skip gracefully when absent.
-      - name: Install Lima and QEMU
-        run: brew install lima qemu
+      - name: Install QEMU
+        run: brew install qemu
       - name: Acceptance tests
         run: make test_acc
