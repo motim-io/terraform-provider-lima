@@ -887,7 +887,6 @@ func TestControllerRunHelp(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	// Create a fake that responds to --help with a help message.
-	fakeHelpBin := filepath.Join(tmpDir, "limactl")
 	fakeHelpScript := `#!/bin/sh
 if [ "$1" = "--version" ]; then
 	echo "limactl version 2.2.1"
@@ -898,10 +897,7 @@ else
 fi
 `
 
-	writeErr := os.WriteFile(fakeHelpBin, []byte(fakeHelpScript), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake help script: %v", writeErr)
-	}
+	fakeHelpBin := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", fakeHelpScript)
 
 	client := lima.Controller{
 		Path:          fakeHelpBin,
@@ -1045,7 +1041,6 @@ func TestControllerRunContextCancelled(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := filepath.Join(tmpDir, "limactl")
 
 	// Create a fake limactl that blocks (sleep) so context cancellation is detected.
 	fakeScript := `#!/bin/sh
@@ -1056,10 +1051,7 @@ else
 fi
 `
 
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", fakeScript)
 
 	client := lima.Controller{
 		Path:          fakeLimactl,
@@ -1253,7 +1245,6 @@ func TestControllerCheckVersion_VersionError(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := filepath.Join(tmpDir, "limactl")
 
 	// Create a fake limactl that errors on --version
 	fakeScript := `#!/bin/sh
@@ -1263,10 +1254,7 @@ if [ "$1" = "--version" ]; then
 fi
 `
 
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", fakeScript)
 
 	client := lima.Controller{
 		Path:          fakeLimactl,

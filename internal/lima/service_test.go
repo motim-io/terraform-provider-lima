@@ -1459,14 +1459,9 @@ func TestServiceErrorNetwork(t *testing.T) {
 func newStderrFakeController(t *testing.T, tmpDir, message string) *lima.Controller {
 	t.Helper()
 
-	binaryPath := filepath.Join(tmpDir, testLimactlBinary)
-
 	script := "#!/bin/sh\necho '" + message + "' >&2\nexit 1\n"
 
-	writeErr := os.WriteFile(binaryPath, []byte(script), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("write fake limactl: %v", writeErr)
-	}
+	binaryPath := helpers.CreateFakeScriptCommand(t, tmpDir, testLimactlBinary, script)
 
 	return &lima.Controller{
 		Path:          binaryPath,

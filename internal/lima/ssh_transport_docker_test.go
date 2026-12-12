@@ -412,19 +412,12 @@ func writeSSHWrapper(t *testing.T, tmpDir string) string {
 		t.Fatalf("ssh binary not found in PATH: %v", lookErr)
 	}
 
-	wrapperPath := filepath.Join(tmpDir, sshWrapperName)
-
 	knownHosts := filepath.Join(tmpDir, ".ssh", "known_hosts")
 
 	script := "#!/bin/sh\nexec " + shellQuote(realSSH) +
 		" -o UserKnownHostsFile=" + shellQuote(knownHosts) + ` "$@"` + "\n"
 
-	writeErr := os.WriteFile(wrapperPath, []byte(script), filePermExecutable)
-	if writeErr != nil {
-		t.Fatalf("failed to write %q: %v", wrapperPath, writeErr)
-	}
-
-	return wrapperPath
+	return helpers.CreateFakeScriptCommand(t, tmpDir, sshWrapperName, script)
 }
 
 // copyBuildContext copies the build context from the host temp dir into the
