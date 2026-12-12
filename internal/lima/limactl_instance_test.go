@@ -1630,27 +1630,18 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 	}
 }
 
-// testFakeBinaryPerm is the file permission for the fake binaries created in tests.
-const testFakeBinaryPerm = 0o755
-
 func TestListInstance_UnmatchedInstances(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	// Create a custom fake that writes to stderr (not stdout).
-	binaryName := lima.TestLimactlBinary
-	binaryPath := filepath.Join(tmpDir, binaryName)
-
 	script := `#!/bin/sh
 echo "unmatched instances" >&2
 exit 1
 `
 
-	err := os.WriteFile(binaryPath, []byte(script), testFakeBinaryPerm)
-	if err != nil {
-		t.Fatalf("Write error: %v", err)
-	}
+	binaryPath := helpers.CreateFakeScriptCommand(t, tmpDir, lima.TestLimactlBinary, script)
 
 	client := lima.Controller{
 		Path:          binaryPath,
@@ -1665,7 +1656,7 @@ exit 1
 		Transport: nil,
 	}
 
-	_, err = client.ListInstance(context.Background(), "my-inst")
+	_, err := client.ListInstance(context.Background(), "my-inst")
 	if err == nil {
 		t.Fatal("ListInstance() expected error, got nil")
 	}

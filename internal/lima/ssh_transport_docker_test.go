@@ -147,9 +147,10 @@ const (
 	// keyscanDelay separates ssh-keyscan attempts.
 	keyscanDelay = time.Second
 
-	// filePermExecutable is the permission for the stub limactl (it must stay
-	// executable inside the image).
-	filePermExecutable = 0o755
+	// filePermExecutable is the permission for the stub limactl: read+execute
+	// only — it must stay executable inside the image, and the stub never
+	// needs write (least privilege).
+	filePermExecutable = 0o500
 	// filePermPrivate is the permission for key material and ssh files.
 	filePermPrivate = 0o600
 	// filePermSSHDir is the permission for the test's .ssh directory.
@@ -411,19 +412,12 @@ func writeSSHWrapper(t *testing.T, tmpDir string) string {
 		t.Fatalf("ssh binary not found in PATH: %v", lookErr)
 	}
 
-	wrapperPath := filepath.Join(tmpDir, sshWrapperName)
-
 	knownHosts := filepath.Join(tmpDir, ".ssh", "known_hosts")
 
 	script := "#!/bin/sh\nexec " + shellQuote(realSSH) +
 		" -o UserKnownHostsFile=" + shellQuote(knownHosts) + ` "$@"` + "\n"
 
-	writeErr := os.WriteFile(wrapperPath, []byte(script), filePermExecutable)
-	if writeErr != nil {
-		t.Fatalf("failed to write %q: %v", wrapperPath, writeErr)
-	}
-
-	return wrapperPath
+	return helpers.CreateFakeScriptCommand(t, tmpDir, sshWrapperName, script)
 }
 
 // copyBuildContext copies the build context from the host temp dir into the

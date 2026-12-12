@@ -190,8 +190,11 @@ func TestVerifyBinarySafe_WorldWritableSymlink(t *testing.T) {
 		t.Fatalf("failed to create symlink: %v", symErr)
 	}
 
-	// Make the symlink itself world-writable
-	chmodErr := os.Chmod(symlink, testWorldWritableSymlinkPerm)
+	// Make the symlink itself world-writable — intentional: this test verifies
+	// that verifyBinarySafe rejects world-writable binaries
+	// (ErrWorldWritableBinary). The perm is the test's subject, and gosec's
+	// file-permission rule targets production code.
+	chmodErr := os.Chmod(symlink, testWorldWritableSymlinkPerm) // #nosec G302
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod symlink: %v", chmodErr)
 	}
@@ -263,7 +266,11 @@ func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
 		t.Fatalf("failed to create world-writable file: %v", writeErr)
 	}
 
-	chmodErr := os.Chmod(worldWritable, testWorldWritableFilePerm)
+	// Intentional world-writable perm: the tests built on this setup verify
+	// that verifyBinarySafe rejects world-writable binaries
+	// (ErrWorldWritableBinary). The perm is the test's subject, and gosec's
+	// file-permission rule targets production code.
+	chmodErr := os.Chmod(worldWritable, testWorldWritableFilePerm) // #nosec G302
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod world-writable file: %v", chmodErr)
 	}
@@ -880,7 +887,6 @@ func TestControllerRunHelp(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	// Create a fake that responds to --help with a help message.
-	fakeHelpBin := filepath.Join(tmpDir, "limactl")
 	fakeHelpScript := `#!/bin/sh
 if [ "$1" = "--version" ]; then
 	echo "limactl version 2.2.1"
@@ -891,10 +897,7 @@ else
 fi
 `
 
-	writeErr := os.WriteFile(fakeHelpBin, []byte(fakeHelpScript), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake help script: %v", writeErr)
-	}
+	fakeHelpBin := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", fakeHelpScript)
 
 	client := lima.Controller{
 		Path:          fakeHelpBin,
@@ -1038,7 +1041,6 @@ func TestControllerRunContextCancelled(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := filepath.Join(tmpDir, "limactl")
 
 	// Create a fake limactl that blocks (sleep) so context cancellation is detected.
 	fakeScript := `#!/bin/sh
@@ -1049,10 +1051,7 @@ else
 fi
 `
 
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", fakeScript)
 
 	client := lima.Controller{
 		Path:          fakeLimactl,
@@ -1246,7 +1245,6 @@ func TestControllerCheckVersion_VersionError(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	fakeLimactl := filepath.Join(tmpDir, "limactl")
 
 	// Create a fake limactl that errors on --version
 	fakeScript := `#!/bin/sh
@@ -1256,10 +1254,7 @@ if [ "$1" = "--version" ]; then
 fi
 `
 
-	writeErr := os.WriteFile(fakeLimactl, []byte(fakeScript), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("failed to create fake limactl: %v", writeErr)
-	}
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", fakeScript)
 
 	client := lima.Controller{
 		Path:          fakeLimactl,
