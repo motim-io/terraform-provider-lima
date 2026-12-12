@@ -21,15 +21,26 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Mise setting (not a mise-action input), comma-separated: limit mise
+      # to the tools this job needs so it does not install lima or
+      # govulncheck here.
+      MISE_ENABLE_TOOLS: go,golangci-lint
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      # mise.toml is the single source of truth: installs go and
+      # golangci-lint at the pinned versions onto PATH, scoped to the
+      # MISE_ENABLE_TOOLS allowlist above. The cache key prefix tracks the
+      # allowlist because the default key does not include it; it spells the
+      # allowlist out instead of embedding the env var because GitHub cache
+      # keys reject commas. Update both together.
+      - uses: jdx/mise-action@v5
         with:
-          go-version-file: go.mod
-      # Version pinned to match mise.toml.
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
+          cache_key_prefix: mise-v1-go-golangci-lint
+      - name: Verify golangci-lint config
+        run: golangci-lint config verify
+      - name: Lint
+        run: make lint
 
   unit:
     name: Unit tests
@@ -104,11 +115,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: jdx/mise-action@v5
       # qemu backs the snapshot acceptance tests; tests skip gracefully when absent.
-      - name: Install Lima and QEMU
-        run: brew install lima qemu
+      - name: Install QEMU
+        run: brew install qemu
       - name: Acceptance tests
         run: make test_acc

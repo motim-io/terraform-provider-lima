@@ -35,7 +35,7 @@ concurrency:
 jobs:
   govulncheck:
     name: govulncheck
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -57,7 +57,7 @@ jobs:
 
   codeql:
     name: CodeQL
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
@@ -89,7 +89,7 @@ jobs:
 
   dependency-review:
     name: dependency review
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     # Pull requests only: the action diffs the dependency manifest between base
     # and head, so there is nothing for it to compare on a push or a schedule.

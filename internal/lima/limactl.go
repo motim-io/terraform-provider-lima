@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -276,9 +277,12 @@ func verifyBinarySafeNamed(path, name string) (string, error) {
 	}
 
 	if info.Mode()&os.ModeSymlink != 0 {
-		// coverage: macOS ignores chmod on symlinks — permissions always 0755.
-		// Only reachable on Linux where symlink permissions can differ.
-		if info.Mode().Perm()&0o002 != 0 {
+		// On Linux, os.Lstat always reports mode 0777 for symlinks (the kernel
+		// ignores symlink permissions and there is no lchmod), so the symlink's
+		// own permissions are not a security signal there and the resolved
+		// target is validated below instead. On macOS/BSD, symlink permissions
+		// are real, so the check applies.
+		if runtime.GOOS != "linux" && info.Mode().Perm()&0o002 != 0 {
 			return path, ErrWorldWritableBinary
 		}
 

@@ -25,7 +25,7 @@ const (
 	// dataSourcesDir is the docs subdirectory holding data source pages.
 	dataSourcesDir = "data-sources"
 	// docPagePerm is the permission mode of docs pages written by Run.
-	docPagePerm = 0o644
+	docPagePerm = 0o600
 )
 
 // MutabilityRow is one row of a docs mutability table: a top-level attribute
