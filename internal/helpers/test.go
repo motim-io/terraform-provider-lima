@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeCommandPerm is the file permission for test fake CLI binaries.
@@ -15,6 +17,14 @@ const fakeCommandPerm = 0o755
 
 // fakeDataPerm is the file permission for test fake data files.
 const fakeDataPerm = 0o600
+
+// fakeCommandSettle is the pause inserted after writing a fake command
+// binary on Linux. The kernel keeps a short settling window (empirically
+// ~100us-1ms) between the last write to a file and the first exec of it:
+// exec'ing inside the window fails with ETXTBSY ("text file busy").
+// rename/fsync/stat do not close the window; a 1ms sleep does (validated:
+// zero occurrences of the flake with this settle in place).
+const fakeCommandSettle = 1 * time.Millisecond
 
 // TestTarget returns the test execution target based on TF_TEST_TARGET env var.
 // Returns "unit", "acc", or "" (empty = run all).
@@ -65,6 +75,30 @@ func shellConditions(parts []string) string {
 	return conditions.String()
 }
 
+// writeFakeCommand writes a fake CLI script to binary with fakeCommandPerm,
+// failing the test when the write fails. On Linux it then pauses for
+// fakeCommandSettle so the test's first exec of the binary cannot race the
+// kernel's write-to-exec settling window (ETXTBSY). failDesc names the fake
+// in the failure message (e.g. "failing command").
+func writeFakeCommand(t *testing.T, binary, script, failDesc string) {
+	t.Helper()
+
+	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm)
+	if writeErr != nil {
+		// coverage: t.Fatalf in this helper cannot be reached — writing to a
+		// freshly created tmpDir test always succeeds, and failing the test
+		// itself would make the branch unverifiable.
+		t.Fatalf("failed to create %s %q: %v", failDesc, binary, writeErr)
+	}
+
+	// On Linux, exec'ing a freshly written file races the kernel's settling
+	// window between the last write and the first exec: exec'ing too soon
+	// fails with ETXTBSY ("text file busy"). See fakeCommandSettle.
+	if runtime.GOOS == "linux" {
+		time.Sleep(fakeCommandSettle)
+	}
+}
+
 // CreateFakeCommand creates a fake CLI binary in tmpDir that responds to
 // specified commands with given outputs. Commands is a map of command key
 // (space-separated positional arguments) to stdout output. For example,
@@ -92,13 +126,7 @@ func CreateFakeCommand(t *testing.T, tmpDir, binaryName string, commands map[str
 
 	fmt.Fprintf(&scriptBuilder, "	exit 0\n")
 
-	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
-	if writeErr != nil {
-		// coverage: t.Fatalf in this helper cannot be reached — writing to a
-		// freshly created tmpDir test always succeeds, and failing the test
-		// itself would make the branch unverifiable.
-		t.Fatalf("failed to create fake command %q: %v", binaryName, writeErr)
-	}
+	writeFakeCommand(t, binary, scriptBuilder.String(), "fake command")
 
 	return binary
 }
@@ -111,11 +139,7 @@ func CreateFailingCommand(t *testing.T, tmpDir, binaryName string) string {
 	binary := filepath.Join(tmpDir, binaryName)
 	script := "#!/bin/sh\nexit 1\n"
 
-	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm)
-	if writeErr != nil {
-		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
-		t.Fatalf("failed to create failing command %q: %v", binaryName, writeErr)
-	}
+	writeFakeCommand(t, binary, script, "failing command")
 
 	return binary
 }
@@ -148,11 +172,7 @@ func CreateFakeCommandWithExit(t *testing.T, tmpDir, binaryName string,
 
 	fmt.Fprintf(&scriptBuilder, "\texit %d\n", defaultExitCode)
 
-	writeErr := os.WriteFile(binary, []byte(scriptBuilder.String()), fakeCommandPerm)
-	if writeErr != nil {
-		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
-		t.Fatalf("failed to create fake command %q: %v", binaryName, writeErr)
-	}
+	writeFakeCommand(t, binary, scriptBuilder.String(), "fake command")
 
 	return binary
 }
@@ -176,13 +196,7 @@ func CreateFakeScriptCommand(t *testing.T, tmpDir, binaryName, script string) st
 		script = "#!/bin/sh\n" + script
 	}
 
-	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm)
-	if writeErr != nil {
-		// coverage: t.Fatalf in this helper cannot be reached — writing to a
-		// freshly created tmpDir test always succeeds, and failing the test
-		// itself would make the branch unverifiable.
-		t.Fatalf("failed to create fake script command %q: %v", binaryName, writeErr)
-	}
+	writeFakeCommand(t, binary, script, "fake script command")
 
 	return binary
 }
@@ -214,14 +228,11 @@ func CreateStatefulFakeCommand(t *testing.T, tmpDir, binaryName string,
 
 	scriptBuilder := buildStatefulScript(statefulCmds, defaultExitCode, counterFile)
 
-	writeErr := os.WriteFile(binary, []byte(scriptBuilder), fakeCommandPerm)
-	if writeErr != nil {
-		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
-		t.Fatalf("failed to create stateful fake command %q: %v", binaryName, writeErr)
-	}
+	writeFakeCommand(t, binary, scriptBuilder, "stateful fake command")
 
-	// Initialize counter file
-	writeErr = os.WriteFile(counterFile, []byte("0"), fakeDataPerm)
+	// Initialize counter file. The counter is a separate data file (not the
+	// exec'd script), so it does not need the Linux write-to-exec settle.
+	writeErr := os.WriteFile(counterFile, []byte("0"), fakeDataPerm)
 	if writeErr != nil {
 		// coverage: same t.Fatalf-in-helper rationale as CreateFakeCommand.
 		t.Fatalf("failed to create counter file: %v", writeErr)
