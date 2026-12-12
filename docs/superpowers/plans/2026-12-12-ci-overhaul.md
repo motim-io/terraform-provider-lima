@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close the CI gaps exposed by PR #2 (dead acc trigger, lost language guard, docs-check nowhere, incomplete paths, release-on-master-push, failing dependency-review), add a Lima version × OS acceptance matrix (`[macos, ubuntu] × [2.3.0, 2.3.1]` + optional Windows cells), consolidate SonarQube into `ci.yaml` consuming coverage artifacts, and restore Windows support (compile fix + `windows/amd64` release target + cross-compile check).
+**Goal:** Close the CI gaps exposed by PR #2 (dead acc trigger, lost language guard, docs-check nowhere, incomplete paths, release-on-master-push, failing dependency-review), add a Lima version × OS acceptance matrix (`[macos, ubuntu] × [2.3.0, 2.3.1]` + optional Windows cells), consolidate SonarQube into `ci.yaml` consuming coverage artifacts, and restore Windows support (compile fix + `windows/{amd64,arm64}` release targets + cross-compile check), and make releases registry-ready (Terraform Registry asset contract + GPG signing; registration is a one-time operator act).
 
 **Architecture:** Three phases. **Phase 1** adapts the acceptance tests to Linux hosts (host-arch image, VZ guard, host-native edit config) — the prerequisite for the Linux matrix cells. **Phase 2** restores Windows compilation (platform-specific `SysProcAttr` helper) and the GoReleaser target. **Phase 3** reworks the workflows: acc matrix with per-OS setup, coverage artifacts, SonarQube job moved to `ci.yaml` (consumes artifacts, no `make test` re-run), docs-check at the release gate, language guard in `compat.sh`, dependency-review removed, paths filters completed, release trigger dispatch-only, Windows cross-compile check.
 
@@ -19,17 +19,18 @@
 - Workflow-level `permissions` with per-job grants.
 - Acceptance tests: cleanup in `defer`/`t.Cleanup` always; resource prefix `tf-lima-`.
 - Execute in the dedicated Orca worktree (`Oak-V/ci-overhaul`); finish with worktree → `dev` merge → push → remove.
-- Phase order matters: Phase 1 before the acc matrix (Linux cells need Linux-ready tests); Phase 2 before the Windows cross-compile check (it would fail on `Setsid`); coverage artifacts (Tasks 7–8) before the SonarQube job (Task 9).
+- Phase order matters: Phase 1 before the acc matrix (Linux cells need Linux-ready tests); Phase 2 before the Windows cross-compile check (it would fail on `Setsid`); coverage artifacts (Tasks 7–8) before the SonarQube job (Task 9); the registry-ready release config (Task 16) lands after the GoReleaser (Task 4) and release-trigger (Task 12) edits — same files; **Task 1b (shim dispatch fix) runs before Tasks 2/3/5** — their acceptance verification needs a clean `make test_acc` on mise-shim hosts (the repo pins lima in `mise.toml`).
 
 ## Review Focus
 
-- **Linux readiness is empirical:** the Linux cells cannot be fully validated locally (macOS host). Phase 1 keeps macOS green (`make test_acc`); Linux behavior is proven by the post-merge dispatch run (Task 16). Expect an iterate loop (KVM/TCG timeouts, edit semantics).
+- **Linux readiness is empirical:** the Linux cells cannot be fully validated locally (macOS host). Phase 1 keeps macOS green (`make test_acc`); Linux behavior is proven by the post-merge dispatch run (Task 17). Expect an iterate loop (KVM/TCG timeouts, edit semantics).
 - **`mise x` override semantics:** verify `mise x "lima@2.3.0" -- limactl --version` prints 2.3.0 before relying on it in the matrix job (Task 8, Step 1). Fallback documented there.
 - **SonarQube fork guard:** fork PRs never get `id-token: write` — the job `if:` must exclude them or the auth step fails.
 - **Coverage merge:** multiple `.coverage.out` files (unit + acc cells) must merge in the scanner; verify `reportPaths` glob handling (Task 9).
 - **Windows cells are best-effort:** they fail on VM tests every run (no nested virtualization). Never make them blocking; never let their failure mask a mac/linux regression (`fail-fast: false` is mandatory).
 - **Edit semantics on Linux:** empty `VMType`/`MountType` in an edit config must leave the instance unchanged (`omitempty`). Verified in the Linux cells; if `limactl edit` resets instead of preserving, set the host-native value explicitly instead.
 - **One workflow file touched by several tasks:** commit per task, sequentially; run `actionlint` after every ci.yaml/security.yaml/release.yaml/compat.yaml edit.
+- **Registry asset contract:** the Terraform Registry is strict — asset names (`..._SHA256SUMS`, `..._manifest.json`, `..._SHA256SUMS.sig`), sha256, GPG binary (not ASCII-armored) signature, RSA/DSA keys (not ECC). Verify against the HashiCorp scaffolding reference (Task 16, Step 1), not memory. The dry-run signing uses a throwaway GPG key — never commit or upload it; delete it after.
 
 ---
 
@@ -162,6 +163,56 @@ make test_acc     # PASS on macOS (arm64 host still gets the aarch64 image)
 ```bash
 git add internal/lima/
 git commit -m "test(lima): select acceptance test image by host architecture"
+```
+
+---
+
+### Task 1b: Preserve multi-call dispatch when resolving shims (mise)
+
+**Files:**
+- Modify: `internal/lima/limactl.go` (`verifyBinarySafeNamed`)
+- Modify: `internal/lima/transport.go` (`LocalTransport.Run`, `execValidatedBinary`)
+- Modify: `internal/lima/ssh_transport.go` (SSH transport — same code path, `ssh` binary)
+- Modify: `internal/lima/limactl_test.go` (new unit tests)
+
+**Interfaces:**
+- Consumes: nothing.
+- Produces: a helper function (e.g. `resolveBinaryTarget(path, name string) (execPath, argv0 string, err error)`) that resolves the symlink target, validates it **by name** (must be the expected binary — the `name` parameter: `limactl` or `ssh` — or the `mise` dispatcher; any other name is an error) plus the existing invariants (regular file, not world-writable; the exec'd binary is exactly the validated one, no TOCTOU swap window), and returns the exec path + the `argv[0]` for the child. Parameterized by the binary name — **no hardcoded `limactl`** — so it is reusable for `ssh` and future binaries. When the target is the `mise` dispatcher, the returned `argv[0]` is the invoked binary name (e.g. `limactl`) so the dispatcher runs the correct CLI, and a one-time warning is logged.
+
+**Context:** mise installs `limactl` as a shim — `~/.local/share/mise/shims/limactl` is a symlink to the `mise` binary (multi-call dispatcher; it dispatches by `argv[0]`). `verifyBinarySafeNamed` resolves the symlink and returns the target; `execValidatedBinary` execs the target with `argv[0]` = the target path → mise runs **as mise**, not as limactl. Discovered during Task 1 verification (pre-existing — proven by stash: base code fails identically): 47× `unrecognized Limactl version output: "<mise CalVer>"`, `mise list --json` returning mise's tool list instead of instances. The repo's `mise.toml` pins `lima = "2.3.1"` → every dev machine running `mise install` gets the shim; on hosts where the shim precedes the real binary in PATH, `make test_acc` fails (48 tests, exit 2). The CI matrix (Task 8) installs Lima via mise — currently works only because mise-action puts `installs/lima/X/bin` before `shims` in PATH (an implementation detail, not a guarantee). Brew/direct installs are unaffected (their symlinks resolve to the real binary).
+
+**Fix direction (refined by operator 2026-12-12; feasibility verified empirically):** all logic lives in one helper function, parameterized by the binary name (no hardcoded `limactl`) so it is reusable for `ssh` and future binaries:
+
+1. Resolve the symlink (iteratively, for chained symlinks) to the final target.
+2. **Name validation (security tightening, operator decision):** the resolved target's basename must be the expected binary name (the `name` parameter: `limactl` for LocalTransport, `ssh` for SSHTransport) or `mise` (the known multi-call dispatcher). Any other name → error — a symlink pointing at an unexpected binary is rejected. Keep the existing checks (regular file, not world-writable) on the resolved target.
+3. **Shim case (target basename = `mise`):** log a warning — **once per process** (the provider resolves the binary on every call; a per-call warning would be noise) — via the provider's logging facility, and exec the validated target with `argv[0]` = the invoked name (the original path's basename, e.g. `limactl`). mise dispatches by `argv[0]` → runs the correct CLI.
+4. **`argv[0]` must be the invoked binary name, NOT the mise tool name.** Verified 2026-12-12: `exec -a limactl mise list` → the correct instance list; `exec -a lima mise list` → dispatches to the `lima` wrapper script (1.6KB, vs. the 35MB `limactl` CLI) and breaks (`instance 'default' is stopped...`). The mise `lima` tool installs both `lima` (wrapper) and `limactl` (CLI); only `limactl` is what the provider invokes. (`--version` masks the difference — the wrapper delegates it and prints `limactl version 2.3.1`.)
+5. Go's os/exec: `exec.CommandContext(ctx, resolvedPath)` + `cmd.Args = append([]string{invokedBase}, args...)` — `cmd.Path` is what gets exec'd (exactly the validated target, no TOCTOU swap window); `Args[0]` is what the child sees as argv[0].
+6. The change must keep golangci-lint (112 linters, no `//nolint`) clean — gosec G204 scrutinizes subprocess args; the basename is derived from the validated path, not from raw user input.
+
+- [ ] **Step 1: RED — unit test for shim dispatch**
+
+Three unit tests in a temp dir, following the existing patterns in `limactl_test.go` (world-writable/symlink tests ~lines 194–270; `resolveSymlink` tests ~line 2364):
+
+- **Shim dispatch:** a fake dispatcher **named `mise`** (shell script echoing its argv[0], or dispatching by argv[0] like mise) + a symlink named `limactl` pointing to it. Run the transport against the symlink; assert the dispatcher receives `argv[0]` = `limactl` (the invoked name), not its own path.
+- **Name validation:** a symlink `limactl` pointing at a binary with an unrelated name (e.g. `evil`) → the transport returns an error (a distinct "unexpected resolved binary" error, not `ErrWorldWritableBinary`).
+- **Existing invariant survives:** a symlink whose target is world-writable is still rejected (`ErrWorldWritableBinary`).
+
+Also assert the warning is emitted for the shim case (capture the log output; if the once-per-process state makes this awkward, test the warning emission itself and leave the once-guard to review).
+
+- [ ] **Step 2: GREEN — implement argv[0] preservation**
+
+Implement the helper function (e.g. `resolveBinaryTarget(path, name string) (execPath, argv0 string, err error)`) encapsulating steps 1–5: resolve symlinks iteratively, validate the target's basename (the `name` parameter or `mise` — error otherwise), keep the regular-file / world-writable checks, and return the exec path + `argv[0]` (invoked basename for the dispatcher case, resolved path otherwise) + emit the once-per-process warning. Wire it into `verifyBinarySafeNamed` / both transports (`LocalTransport.Run`, `SSHTransport.Run`) so the helper is the single source of this logic. Keep the resolved path as `cmd.Path` (exec exactly what was validated).
+
+- [ ] **Step 3: Regression — clean acceptance run**
+
+`make test_acc` must pass on this host **without** the PATH workaround (the shim precedes the real binary here — the real-world proof). `make test_unit` + `make lint` PASS.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add internal/lima/
+git commit -m "fix(lima): preserve multi-call dispatch when resolving shims"
 ```
 
 ---
@@ -324,7 +375,7 @@ git commit -m "test(lima): keep host-native vm and mount types in edit acceptanc
 
 ## Phase 2 — Windows support
 
-### Task 4: Platform-specific SysProcAttr + GoReleaser windows/amd64
+### Task 4: Platform-specific SysProcAttr + GoReleaser windows/{amd64,arm64}
 
 **Files:**
 - Create: `internal/lima/transport_unix.go`, `internal/lima/transport_windows.go`
@@ -333,9 +384,9 @@ git commit -m "test(lima): keep host-native vm and mount types in edit acceptanc
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: `newSysProcAttr() *syscall.SysProcAttr` — platform-split; the transports no longer reference `syscall` directly. GoReleaser builds `windows/amd64` again.
+- Produces: `newSysProcAttr() *syscall.SysProcAttr` — platform-split; the transports no longer reference `syscall` directly. GoReleaser builds `windows/{amd64,arm64}` again.
 
-**Context:** `cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}` appears in both transports — `Setsid` is Unix-only, so the package does not compile for Windows (the only `syscall` usage in production code, verified). The Unix intent: detach the child from the controlling terminal so Lima never reads from a terminal (which would hang Terraform). The Windows analogue: isolate the child from the console's Ctrl+C events (`CREATE_NEW_PROCESS_GROUP`); stdin is already an explicit pipe, never the terminal. Verified (2026-12-12): no test file references `syscall` or `golang.org/x/sys` — `GOOS=windows go vet ./...` (which compiles test files) passes once the transports are split.
+**Context:** `cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}` appears in both transports — `Setsid` is Unix-only, so the package does not compile for Windows (the only `syscall` usage in production code, verified). The Unix intent: detach the child from the controlling terminal so Lima never reads from a terminal (which would hang Terraform). The Windows analogue: isolate the child from the console's Ctrl+C events (`CREATE_NEW_PROCESS_GROUP`); stdin is already an explicit pipe, never the terminal. Verified (2026-12-12): no test file references `syscall` or `golang.org/x/sys` — `GOOS=windows go vet ./...` (which compiles test files) passes once the transports are split. Both Windows arches ship: Lima publishes official `Windows-ARM64` binaries (verified in the v2.3.1 release assets), Go 1.27.5 supports `windows/arm64`, and the codebase has no arch-specific production code — the GOOS-based split covers both arches with one build-tagged file.
 
 - [ ] **Step 1: Red — verify the Windows build fails**
 
@@ -386,6 +437,7 @@ In `transport.go` and `ssh_transport.go`: replace `cmd.SysProcAttr = &syscall.Sy
 
 ```bash
 GOOS=windows GOARCH=amd64 go build ./...   # PASS
+GOOS=windows GOARCH=arm64 go build ./...   # PASS
 GOOS=windows go vet ./...                  # PASS (includes test files)
 go build ./...                             # PASS (host)
 make test_unit                             # PASS (no behavior change on Unix)
@@ -393,7 +445,7 @@ make lint                                  # PASS
 make test_acc                              # PASS on macOS (transport unchanged on Unix)
 ```
 
-- [ ] **Step 5: Restore windows/amd64 in GoReleaser**
+- [ ] **Step 5: Restore windows/{amd64,arm64} in GoReleaser**
 
 In `.goreleaser.yaml` `builds`: add `windows` to `goos` and replace the exclusion comment with:
 
@@ -404,7 +456,7 @@ In `.goreleaser.yaml` `builds`: add `windows` to `goos` and replace the exclusio
       - windows
 ```
 
-(The old comment block "windows/amd64 is temporarily excluded..." is removed — the platform is restored per the 2026-12-12 decision, spec `2026-12-12-ci-overhaul-design.md`.)
+`goarch` stays `[amd64, arm64]` — the cross product yields six builds, restoring **both** `windows/amd64` and `windows/arm64` (operator decision 2026-12-12: Lima ships official Windows-ARM64 binaries; the provider is arch-agnostic Go). The old comment block "windows/amd64 is temporarily excluded..." is removed — the platforms are restored per spec `2026-12-12-ci-overhaul-design.md`.
 
 - [ ] **Step 6: Commit (two commits)**
 
@@ -413,7 +465,7 @@ git add internal/lima/transport_unix.go internal/lima/transport_windows.go inter
 git commit -m "feat(lima): support windows hosts in command transports"
 
 git add .goreleaser.yaml
-git commit -m "build(repo): restore windows/amd64 release target"
+git commit -m "build(repo): restore windows amd64 and arm64 release targets"
 ```
 
 ---
@@ -751,7 +803,7 @@ git commit -m "ci(repo): run acceptance matrix across os and lima versions"
 ```
 
 Notes:
-- No `MISE_ENABLE_TOOLS`, no mise step, no qemu, no `make test`: the job consumes artifacts only. The scanner needs a JRE — `ubuntu-latest` images ship one; verify during the first run (Task 16) and add a Java setup step only if the scan fails on it.
+- No `MISE_ENABLE_TOOLS`, no mise step, no qemu, no `make test`: the job consumes artifacts only. The scanner needs a JRE — `ubuntu-latest` images ship one; verify during the first run (Task 17) and add a Java setup step only if the scan fails on it.
 - `needs: [unit, acc]` + `always()`: on dev pushes `acc` is skipped — without `always()` the skip propagates down the dependency chain and sonarqube would never run on dev pushes (GitHub docs, verified 2026-12-12). acc's own result is not part of the `if:` — partial coverage is still scanned.
 - The acc download uses `pattern` WITHOUT `merge-multiple`: every cell uploads a file named `.coverage.out` — merging would collide on identical basenames. Per-artifact subdirectories + the `coverage-acc/*/.coverage.out` glob avoids that. Verify the scanner merges multiple report files and accepts the glob; fallback — flatten with a `find`/`mv` step (renaming each file) before the scan.
 - Pattern no-match (all acc cells failed): v8 fails on a missing `name` but the pattern path is expected to be lenient (downloads nothing); verify during the dispatch run — if it fails, the step needs a guard or `continue-on-error` with justification.
@@ -897,7 +949,7 @@ git commit -m "ci(repo): remove dependency review job" -m "govulncheck + CodeQL 
 
 **Interfaces:**
 - Consumes: Task 4's platform-split transports.
-- Produces: a blocking check that the provider compiles for Windows on every CI trigger — the regression guard for the class of issue that blocked Windows (`Setsid`).
+- Produces: a blocking check that the provider compiles for Windows (amd64 + arm64) on every CI trigger — the regression guard for the class of issue that blocked Windows (`Setsid`).
 
 - [ ] **Step 1: Add the step to the lint job**
 
@@ -906,8 +958,10 @@ After the "Lint" step:
 ```yaml
       - name: Windows cross-compile check
         run: |
-          GOOS=windows GOARCH=amd64 go build ./...
-          GOOS=windows go vet ./...
+          for arch in amd64 arm64; do
+            GOOS=windows GOARCH="$arch" go build ./...
+            GOOS=windows GOARCH="$arch" go vet ./...
+          done
 ```
 
 (No Windows runner needed — cross-compilation catches the compile-level regressions; runtime Windows verification lives in the optional acc cells + the release artifact.)
@@ -935,7 +989,7 @@ git commit -m "ci(repo): verify windows cross-compile in lint job"
 
 - [ ] **Step 1: Add the platform note**
 
-In `templates/index.md.tmpl`, add a short "Supported platforms" note: hosts macOS (Virtualization.framework or QEMU), Linux (QEMU), and Windows (QEMU; no WSL required) — Lima ≥ 2.3.0. Mirror the repo's existing doc tone. If `README.md` lists platforms, add Windows there too.
+In `templates/index.md.tmpl`, add a short "Supported platforms" note: hosts macOS (Virtualization.framework or QEMU), Linux (QEMU), and Windows (QEMU; no WSL required; amd64 and arm64 artifacts) — Lima ≥ 2.3.0. Mirror the repo's existing doc tone. If `README.md` lists platforms, add Windows there too.
 
 - [ ] **Step 2: Regenerate docs + verify**
 
@@ -953,7 +1007,79 @@ git commit -m "docs(repo): document windows host support"
 
 ---
 
-### Task 16: Final verification + post-merge dispatch loop
+### Task 16: Registry-ready release configuration (Terraform + OpenTofu)
+
+**Files:**
+- Modify: `.goreleaser.yaml` (checksum naming, manifest asset, GPG signing, binary naming if the scaffolding differs)
+- Modify: `.github/workflows/release.yaml` (GPG key import before semantic-release)
+
+**Interfaces:**
+- Consumes: nothing from Phases 1–2 (runs after Tasks 4 and 12, which edit the same files).
+- Produces: registry-compatible signed releases — `terraform-provider-lima_{VERSION}_SHA256SUMS` (sha256, includes the manifest checksum), `terraform-provider-lima_{VERSION}_manifest.json` asset, `terraform-provider-lima_{VERSION}_SHA256SUMS.sig` (GPG binary signature).
+
+**Context:** the release spec (2026-12-11) deferred registry publishing ("needs signed manifests + registry registration"); the operator ruled (2026-12-12) to make the first rc cycle registry-ready. The Terraform Registry requires: repo pattern `terraform-provider-{NAME}` (✓ already), public repo (✓), semver tags (✓ semantic-release), and **every release signed** — a `terraform-provider-{NAME}_{VERSION}_SHA256SUMS` file (sha256, covering every zip **and** the manifest), a `..._SHA256SUMS.sig` GPG **binary** (not ASCII-armored) signature, and the manifest renamed to `..._manifest.json` as a release asset. GPG keys: RSA or DSA — the registry rejects ECC defaults. The OpenTofu Registry indexes GitHub releases automatically after a one-time issue-form registration (namespace `motim-io/lima` — the release spec's `motim/lima` is stale); it has a separate signing-key submission flow. The canonical reference is the HashiCorp scaffolding: `hashicorp/terraform-provider-scaffolding-framework` `.goreleaser.yml` + `.github/workflows/release.yml` — follow its checksum/signs/release-extra_files config, its binary naming, and its GPG import step pattern.
+
+**Operator prerequisites (checklist — the worker documents them in the report; the operator executes them; they gate the first registry-ingested release, not this task's completion):**
+1. Generate a GPG keypair (RSA ≥ 4096 or DSA; export the ASCII-armored private key + the ASCII-armored public key).
+2. Terraform Registry: sign in at registry.terraform.io → Publish > Provider → select `motim-io/terraform-provider-lima` (creates the release webhook); User Settings > Signing Keys → upload the public key.
+3. OpenTofu Registry: submit the "Submit new Provider" issue form at `opentofu/registry` (GitHub issue-form UI only — CLI/API submissions are rejected); submit "Submit new Provider Signing Key" with the same public key.
+4. Repo secrets: `GPG_PRIVATE_KEY` (ASCII-armored), `PASSPHRASE` (+ `GPG_FINGERPRINT` if the scaffolding pattern uses it).
+5. Timing: the secrets must exist before the next release event (push to `staging` / dispatch on `master`). The release job fails loudly without them — intended: no silent unsigned releases.
+
+- [ ] **Step 1: Fetch the scaffolding reference**
+
+Fetch `hashicorp/terraform-provider-scaffolding-framework`'s `.goreleaser.yml` and `.github/workflows/release.yml` (raw.githubusercontent.com or the GitHub API). Extract: the `checksum` block (name_template, algorithm, extra_files), the `signs` block (args, env), the `release.extra_files` manifest rename, the `builds` binary naming, and the GPG import step + env wiring in the workflow. Compare each against the repo's current config; note every difference in the report.
+
+- [ ] **Step 2: Apply the registry config to .goreleaser.yaml**
+
+- `checksum`: `name_template: '{{ .ProjectName }}_{{ .Version }}_SHA256SUMS'`, `algorithm: sha256`, `extra_files` including `terraform-registry-manifest.json` (the manifest's checksum joins the file).
+- `signs`: sign the checksums artifact with GPG per the scaffolding (binary signature, `--detach-sign`; fingerprint/passphrase via env).
+- `release.extra_files`: upload `terraform-registry-manifest.json` renamed to `{{ .ProjectName }}_{{ .Version }}_manifest.json`.
+- Binary naming: if the scaffolding names the in-archive binary `{{ .ProjectName }}_v{{ .Version }}` (the registry docs' contract), apply the same; otherwise keep `terraform-provider-lima` and note the difference.
+- Grep the repo for consumers of the old `checksums.txt` name (`grep -rn "checksums.txt" --include="*.md" --include="Makefile" --include="*.sh" .`) — update any found; the registry contract replaces the old name.
+
+- [ ] **Step 3: Wire the GPG import into release.yaml**
+
+Add the scaffolding's GPG import step before the semantic-release step (import `GPG_PRIVATE_KEY`, export the fingerprint/passphrase env the signs block needs). Prefer raw `gpg --batch --import` over a third-party action; if the scaffolding uses an action, tag-pin it per the workflow convention. Update the workflow header comment if it describes the release assets.
+
+- [ ] **Step 4: Verify**
+
+```bash
+# goreleaser locally for validation (brew install goreleaser; v2.x to match CI's
+# goreleaser-action@v7 — note the exact version in the report)
+goreleaser check    # config valid
+
+# dry-run signing with a THROWAWAY key (never commit, never upload, delete after):
+# gpg --batch --gen-key with a dummy identity → export fingerprint + passphrase env →
+goreleaser release --snapshot --clean   # artifacts land in dist/
+ls dist/   # expect: terraform-provider-lima_<ver>_SHA256SUMS, ..._manifest.json,
+           # ..._SHA256SUMS.sig, and the six OS/arch zips (windows included after Task 4)
+# verify the .sig is a GPG binary signature (file dist/*.sig → "PGP signed message",
+# NOT ASCII armor); verify SHA256SUMS lists every zip + the manifest; verify the
+# manifest asset content matches terraform-registry-manifest.json.
+# Delete the throwaway keyring afterwards (gpg --batch --delete-key / --delete-secret-key).
+actionlint .github/workflows/release.yaml
+```
+
+If the dry-run signing cannot run in this environment (no gpg, keyring issues), fall back to `goreleaser check` + a line-by-line comparison against the scaffolding, and report the gap as a concern — the first real release is the remaining verification.
+
+- [ ] **Step 5: Commit (two commits)**
+
+```bash
+git add .goreleaser.yaml
+git commit -m "build(repo): sign releases and emit registry asset names"
+
+git add .github/workflows/release.yaml
+git commit -m "ci(repo): import the gpg signing key in the release workflow"
+```
+
+- [ ] **Step 6: Report the operator checklist**
+
+The report file carries the operator checklist (prerequisites above) verbatim + the scaffolding diff notes + the dry-run evidence. The controller tracks the operator actions in the ledger; this task is complete when the config, the workflow wiring, and the verification are done — registration is a separate operator act.
+
+---
+
+### Task 17: Final verification + post-merge dispatch loop
 
 **Files:** none (verification only; fix commits go to the worktree branch or a follow-up worktree).
 

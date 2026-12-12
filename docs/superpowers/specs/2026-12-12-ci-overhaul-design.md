@@ -44,9 +44,19 @@ Three fronts converge into one CI overhaul:
   (single source of truth).
 - **Linux acceptance readiness:** host-arch-aware test image, OS guard for the
   VZ-specific test, host-native edit config — adaptation, not skipping.
+- **Multi-call shim fix (added during execution, Task 1b):** `verifyBinarySafe`
+  keeps validating the symlink target but execs with `argv[0]` = the original
+  basename, so mise shims dispatch correctly — a clean `make test_acc` on
+  mise-shim hosts (the repo pins lima in `mise.toml`, so every dev machine has
+  the shim; the CI matrix installs Lima via mise too).
 - **Windows support:** platform-specific `SysProcAttr` helper (compile fix),
-  GoReleaser `windows/amd64` restored, blocking cross-compile check in CI,
-  optional Windows acc cells (`continue-on-error`), docs note.
+  GoReleaser `windows/{amd64,arm64}` restored, blocking cross-compile check in
+  CI (both arches), optional Windows acc cells (`continue-on-error`), docs note.
+- **Registry-ready releases:** GoReleaser emits the Terraform Registry asset
+  contract (`..._SHA256SUMS` + `..._manifest.json` + GPG `..._SHA256SUMS.sig`)
+  and the release workflow imports the signing key. Registry registration
+  (Terraform Publish UI; OpenTofu issue-form submission) is a one-time operator
+  act — checklist in the plan.
 - **SonarQube consolidation:** the job moves to `ci.yaml` (artifacts do not
   cross workflows), consumes coverage artifacts from the `unit` + `acc` jobs
   (no `make test` re-run), runs on `dev` pushes (unit-only coverage) and
@@ -116,6 +126,31 @@ Three fronts converge into one CI overhaul:
 - **Q16 — Windows CI shape:** real support (compile fix + release artifact +
   blocking cross-compile check + docs) **plus** optional Windows acc cells
   (`continue-on-error` via the `matrix.experimental` pattern).
+- **Windows arches (operator, 2026-12-12):** ship both `windows/amd64` and
+  `windows/arm64` — Lima distributes official Windows-ARM64 binaries and the
+  provider is arch-agnostic Go. The cross-compile check covers both arches;
+  the optional acc cells stay on `windows-latest` (amd64).
+- **Registry publishing (operator, 2026-12-12):** in scope for this plan — the
+  release spec (2026-12-11) deferred it; the operator chose to make the first rc
+  cycle registry-ready. Terraform Registry: signed releases required (GPG,
+  RSA/DSA — not ECC), strict asset names; the one-time Publish-UI registration
+  creates the release webhook, after which versions ingress automatically.
+  OpenTofu Registry: automatic indexing after a one-time issue-form registration
+  (UI only — CLI/API submissions are rejected); separate signing-key flow.
+  Registry namespace is `motim-io/lima` — the release spec's `motim/lima` is
+  stale.
+- **Task 1b — multi-call shim fix (operator, 2026-12-12):** in scope, executed
+  before Task 2. Discovered during Task 1 verification (pre-existing, proven by
+  stash): mise installs `limactl` as a shim (symlink → the multi-call `mise`
+  binary); `verifyBinarySafe` resolved the symlink and exec'd the target with
+  `argv[0]` = the target path, so mise ran as mise instead of limactl (48 acc
+  test failures on hosts where the shim precedes the real binary in PATH). The
+  repo pins lima in `mise.toml`, so every dev machine has the shim; the CI
+  matrix installs Lima via mise too. Fix: keep target validation, exec with
+  `argv[0]` = original basename (feasibility verified: `exec -a limactl mise
+  --version` → `limactl version 2.3.1`). The symlink itself is valid — mise's
+  intended multi-call mechanism; the bug was the exec discarding the invocation
+  name.
 
 ## Windows support investigation (Q14/Q16 evidence)
 
@@ -132,8 +167,19 @@ From the pinned Lima source (`external/lima-source`, v2.3.x):
   installed (`IsWSLInstalled()` check, `pkg/driver/wsl2/vm_windows.go:223`).
 - HCS: declared in `VMTypes` and the driver package exists, but no
   `lima-driver-hcs` binary ships — unreachable in released Lima.
-- Lima ships Windows binaries: `lima-2.3.1-Windows-AMD64.zip` verified in the
-  v2.3.1 release assets.
+- Lima ships Windows binaries: `lima-2.3.1-Windows-AMD64.zip` and
+  `lima-2.3.1-Windows-ARM64.zip` verified in the v2.3.1 release assets —
+  Windows ARM64 is a Lima-distributed host; the provider ships
+  `windows/arm64` artifacts too (Go 1.27.5 supports the platform; the
+  codebase has no arch-specific production code; the `//go:build windows`
+  split covers both arches).
+- Windows ARM64 runtime caveat: the QEMU driver's `Accel()` returns `whpx`
+  for the native arch on Windows (`pkg/driver/qemu/qemu.go:1294`) — WHPX is
+  x86 virtualization technology and that branch has no TCG fallback — so VM
+  execution on Windows ARM64 hosts via QEMU is unverified on the Lima side
+  (WSL2 `vmType` remains the viable path there). The provider's deliverable
+  is arch-agnostic (compile + artifact); the docs note makes no runtime
+  claim beyond what Lima verifies.
 
 Provider blocker: `syscall.SysProcAttr.Setsid` (Unix-only field) in
 `internal/lima/transport.go:98` and `internal/lima/ssh_transport.go:285` —
@@ -209,6 +255,11 @@ Accepted trade-off (Q12): early quality feedback, coverage maturing per gate.
 - **Windows cell noise:** the optional cells fail on VM tests every run; the
   team must read them as best-effort. `accHome()` (`/tmp`) needs Windows
   adaptation before the cells produce any signal.
+- **Windows ARM64 runtime:** the provider ships `windows/arm64` artifacts,
+  but Lima's QEMU path on Windows ARM64 hosts is unverified (`whpx` for the
+  native arch, no TCG fallback — see investigation). Windows ARM64 VM
+  failures reported by users would be a Lima-side gap, not a provider
+  regression; the docs note stays artifact-level.
 - **SonarQube coverage merge:** multiple coverage files (unit + up to 4 acc
   cells) must merge correctly in the scanner; `reportPaths` glob support is
   verified during implementation (fallback: flatten the files first).
