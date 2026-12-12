@@ -10,7 +10,22 @@
 name: compatibility
 
 on:
+  push:
+    branches: [dev]
+    paths:
+      - "**.tf"
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/compat.yaml
   pull_request:
+    branches: [master, staging]
+    paths:
+      - "**.tf"
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/compat.yaml
   workflow_dispatch:
 
 permissions:
