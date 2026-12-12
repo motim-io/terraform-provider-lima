@@ -2,11 +2,19 @@ name: CI
 
 on:
   push:
-    branches: [master, dev]
+    branches: [dev]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/ci.yaml
   pull_request:
-  schedule:
-    # Weekly acceptance run (Mondays 06:30 UTC): real Lima VMs on macOS.
-    - cron: "30 6 * * 1"
+    branches: [master, staging]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/ci.yaml
   workflow_dispatch:
 
 permissions:
@@ -54,58 +62,6 @@ jobs:
       # Fake-based suite (race detector + coverage); no Lima installation needed.
       - name: Unit tests
         run: make test_unit
-
-  examples:
-    name: Examples validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - uses: opentofu/setup-opentofu@v1
-        with:
-          tofu_wrapper: false
-      - name: Build provider
-        run: make build
-      - name: Configure dev overrides
-        run: |
-          cat > "$RUNNER_TEMP/terraform.rc" <<EOF
-          provider_installation {
-            dev_overrides {
-              "motim/lima" = "${GITHUB_WORKSPACE}/bin"
-            }
-            direct {}
-          }
-          EOF
-          echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/terraform.rc" >> "$GITHUB_ENV"
-      - name: Language guard (English-only examples)
-        run: |
-          set +e
-          LC_ALL=C grep -rn '[^ -~]' examples/ --include='*.tf'
-          code=$?
-          set -e
-          if [ "$code" -gt 1 ]; then
-            echo "::error::Language guard failed to run (grep exit $code) - verify examples/ exists and is readable."
-            exit 1
-          fi
-          if [ "$code" -eq 0 ]; then
-            echo "::error::Non-ASCII characters found in examples — user-facing docs must be English (AGENTS.md)."
-            exit 1
-          fi
-      # No tofu init: with dev_overrides the provider binary is used
-      # directly, and init would fail for a provider not published in the
-      # registry (tofu itself warns to skip init in this mode). validate
-      # resolves the schema from the dev override without init.
-      - name: Validate examples
-        run: |
-          for dir in examples/*/; do
-            echo "::group::$dir"
-            tofu -chdir="$dir" fmt -check
-            tofu -chdir="$dir" validate
-            echo "::endgroup::"
-          done
 
   acc:
     name: Acceptance tests

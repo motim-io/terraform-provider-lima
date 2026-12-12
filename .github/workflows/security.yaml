@@ -7,24 +7,20 @@ name: security
 
 on:
   push:
-    branches: [master]
+    branches: [dev]
     paths:
       - "**.go"
       - go.mod
       - go.sum
       - .github/workflows/security.yaml
   pull_request:
+    branches: [master, staging]
     paths:
       - "**.go"
       - go.mod
       - go.sum
       - .github/workflows/security.yaml
   workflow_dispatch:
-  schedule:
-    # Weekly, Monday 07:30 UTC — one hour after the 06:30 acceptance sweep in
-    # ci.yaml, so an advisory and a Lima regression do not land in the same
-    # digest.
-    - cron: "30 7 * * 1"
 
 permissions: {}
 

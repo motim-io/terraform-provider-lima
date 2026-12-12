@@ -18,7 +18,12 @@ name: release
 
 on:
   push:
-    branches: [staging]
+    branches: [master,staging]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/release.yaml
   workflow_dispatch:
 
 permissions:
