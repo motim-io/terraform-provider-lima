@@ -147,9 +147,10 @@ const (
 	// keyscanDelay separates ssh-keyscan attempts.
 	keyscanDelay = time.Second
 
-	// filePermExecutable is the permission for the stub limactl (it must stay
-	// executable inside the image).
-	filePermExecutable = 0o755
+	// filePermExecutable is the permission for the stub limactl: read+execute
+	// only — it must stay executable inside the image, and the stub never
+	// needs write (least privilege).
+	filePermExecutable = 0o500
 	// filePermPrivate is the permission for key material and ssh files.
 	filePermPrivate = 0o600
 	// filePermSSHDir is the permission for the test's .ssh directory.

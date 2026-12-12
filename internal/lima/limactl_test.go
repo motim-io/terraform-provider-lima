@@ -190,8 +190,11 @@ func TestVerifyBinarySafe_WorldWritableSymlink(t *testing.T) {
 		t.Fatalf("failed to create symlink: %v", symErr)
 	}
 
-	// Make the symlink itself world-writable
-	chmodErr := os.Chmod(symlink, testWorldWritableSymlinkPerm)
+	// Make the symlink itself world-writable — intentional: this test verifies
+	// that verifyBinarySafe rejects world-writable binaries
+	// (ErrWorldWritableBinary). The perm is the test's subject, and gosec's
+	// file-permission rule targets production code.
+	chmodErr := os.Chmod(symlink, testWorldWritableSymlinkPerm) // #nosec G302
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod symlink: %v", chmodErr)
 	}
@@ -263,7 +266,11 @@ func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
 		t.Fatalf("failed to create world-writable file: %v", writeErr)
 	}
 
-	chmodErr := os.Chmod(worldWritable, testWorldWritableFilePerm)
+	// Intentional world-writable perm: the tests built on this setup verify
+	// that verifyBinarySafe rejects world-writable binaries
+	// (ErrWorldWritableBinary). The perm is the test's subject, and gosec's
+	// file-permission rule targets production code.
+	chmodErr := os.Chmod(worldWritable, testWorldWritableFilePerm) // #nosec G302
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod world-writable file: %v", chmodErr)
 	}
