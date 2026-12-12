@@ -112,7 +112,7 @@ update-go:
 .PHONY: update-mise
 update-mise:
 	mise trust ./mise.toml
-	mise upgrade
+	mise upgrade --bump
 
 .PHONY: update-brew
 update-brew:
