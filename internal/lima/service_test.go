@@ -18,7 +18,7 @@ import (
 )
 
 // errYAMLParse is a static error for testing ConfigRouter.Resolve failures.
-var errYAMLParse error = errors.New("yaml parse error")
+var errYAMLParse = errors.New("yaml parse error")
 
 // newFakeLimactl creates a fake limactl binary and returns a configured Controller.
 func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *lima.Controller {
