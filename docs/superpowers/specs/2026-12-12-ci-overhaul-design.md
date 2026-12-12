@@ -44,11 +44,13 @@ Three fronts converge into one CI overhaul:
   (single source of truth).
 - **Linux acceptance readiness:** host-arch-aware test image, OS guard for the
   VZ-specific test, host-native edit config — adaptation, not skipping.
-- **Multi-call shim fix (added during execution, Task 1b):** `verifyBinarySafe`
-  keeps validating the symlink target but execs with `argv[0]` = the original
-  basename, so mise shims dispatch correctly — a clean `make test_acc` on
-  mise-shim hosts (the repo pins lima in `mise.toml`, so every dev machine has
-  the shim; the CI matrix installs Lima via mise too).
+- **Multi-call shim fix (added during execution, Task 1b):** a helper
+  parameterized by binary name resolves the symlink, validates the resolved
+  target by name (the expected binary or the `mise` dispatcher — any other name
+  is an error), and execs with `argv[0]` = the invoked name, so mise shims
+  dispatch correctly — a clean `make test_acc` on mise-shim hosts (the repo
+  pins lima in `mise.toml`, so every dev machine has the shim; the CI matrix
+  installs Lima via mise too).
 - **Windows support:** platform-specific `SysProcAttr` helper (compile fix),
   GoReleaser `windows/{amd64,arm64}` restored, blocking cross-compile check in
   CI (both arches), optional Windows acc cells (`continue-on-error`), docs note.
@@ -146,11 +148,14 @@ Three fronts converge into one CI overhaul:
   `argv[0]` = the target path, so mise ran as mise instead of limactl (48 acc
   test failures on hosts where the shim precedes the real binary in PATH). The
   repo pins lima in `mise.toml`, so every dev machine has the shim; the CI
-  matrix installs Lima via mise too. Fix: keep target validation, exec with
-  `argv[0]` = original basename (feasibility verified: `exec -a limactl mise
-  --version` → `limactl version 2.3.1`). The symlink itself is valid — mise's
-  intended multi-call mechanism; the bug was the exec discarding the invocation
-  name.
+  matrix installs Lima via mise too. Fix: a helper parameterized by binary name
+  resolves the symlink, validates the resolved target's basename (the expected
+  binary — `limactl`/`ssh` — or the `mise` dispatcher; any other name is an
+  error), and execs with `argv[0]` = the invoked name (feasibility verified:
+  `exec -a limactl mise list` → the correct instance list; `--version` masks
+  the wrapper/CLI difference — `exec -a lima mise list` dispatches to the 1.6KB
+  `lima` wrapper and breaks). The symlink itself is valid — mise's intended
+  multi-call mechanism; the bug was the exec discarding the invocation name.
 
 ## Windows support investigation (Q14/Q16 evidence)
 
