@@ -1751,3 +1751,49 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 		t.Errorf("CreateInstance() error = %v, want RunWithStdin error, not config validation", err)
 	}
 }
+
+// ── Test Image Selection ─────────────────────────────────────────────────────
+
+func TestTestImageForArch(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cases := []struct {
+		goarch string
+		want   lima.InstanceImage
+	}{
+		{testGoArchAMD64, lima.InstanceImage{
+			Location:    lima.TestAlpineImageURLX8664,
+			Arch:        lima.ArchX86_64,
+			Digest:      lima.TestAlpineImageDigestX8664,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}},
+		{testGoArchARM64, lima.InstanceImage{
+			Location:    lima.TestAlpineImageURL,
+			Arch:        lima.ArchAARCH64,
+			Digest:      lima.TestAlpineImageDigest,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}},
+		{"ppc64le", lima.InstanceImage{ // unknown arch: aarch64 fallback
+			Location:    lima.TestAlpineImageURL,
+			Arch:        lima.ArchAARCH64,
+			Digest:      lima.TestAlpineImageDigest,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}},
+	}
+
+	for _, tc := range cases {
+		if got := testImageForArch(tc.goarch); got != tc.want {
+			t.Errorf("testImageForArch(%q) = %+v, want %+v", tc.goarch, got, tc.want)
+		}
+	}
+}

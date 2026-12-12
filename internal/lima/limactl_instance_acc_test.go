@@ -1,6 +1,7 @@
 package lima_test
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -9,6 +10,25 @@ import (
 
 // testImage returns a base InstanceImage for acceptance tests.
 func testImage() lima.InstanceImage {
+	return testImageForArch(runtime.GOARCH)
+}
+
+// testImageForArch returns the Alpine acceptance-test image for a Go
+// architecture: amd64 hosts boot the x86_64 image, everything else the
+// aarch64 image (the CI runners are amd64/arm64 only).
+func testImageForArch(goarch string) lima.InstanceImage {
+	if goarch == testGoArchAMD64 {
+		return lima.InstanceImage{
+			Location:    lima.TestAlpineImageURLX8664,
+			Arch:        lima.ArchX86_64,
+			Digest:      lima.TestAlpineImageDigestX8664,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}
+	}
+
 	return lima.InstanceImage{
 		Location:    lima.TestAlpineImageURL,
 		Arch:        lima.ArchAARCH64,

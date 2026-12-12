@@ -26,6 +26,11 @@ const (
 	// (qemu-system-aarch64, not qemu-system-arm64).
 	testArchAARCH64 = "aarch64"
 
+	// testGoArchAMD64 and testGoArchARM64 are the Go architecture names
+	// (runtime.GOARCH values) used by the arch-mapping helpers and tests.
+	testGoArchAMD64 = "amd64"
+	testGoArchARM64 = "arm64"
+
 	// testVMTypeQEMU and testVMTypeVZ are VM backend types used in test data.
 	testVMTypeQEMU = "qemu"
 	testVMTypeVZ   = "vz"
