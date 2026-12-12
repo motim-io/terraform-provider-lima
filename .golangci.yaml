@@ -142,7 +142,7 @@ linters:
             - github.com/motim/terraform-provider-lima
             - github.com/goccy/go-yaml
     gocognit:
-      min: 30
+      min-complexity: 30
     exhaustruct_v5:
       ignore-patterns:
         - '^github\.com/hashicorp/terraform-plugin-.+$'
