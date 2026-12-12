@@ -12,8 +12,12 @@ import (
 	"time"
 )
 
-// fakeCommandPerm is the file permission for test fake CLI binaries.
-const fakeCommandPerm = 0o755
+// fakeCommandPerm is the file permission for test fake CLI binaries:
+// read+execute only — a fake CLI never needs write (least privilege).
+// gosec's G306 requires the mode to be a bit-subset of 0o600, so every
+// executable mode (0o500 included) is flagged; the single write site in
+// writeFakeCommand carries a documented #nosec G306 exclusion.
+const fakeCommandPerm = 0o500
 
 // fakeDataPerm is the file permission for test fake data files.
 const fakeDataPerm = 0o600
@@ -83,7 +87,12 @@ func shellConditions(parts []string) string {
 func writeFakeCommand(t *testing.T, binary, script, failDesc string) {
 	t.Helper()
 
-	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm)
+	// Intentional executable perm: a fake CLI must be executable to be exec'd
+	// by the code under test, and gosec's file-permission rules require the
+	// mode to be a bit-subset of 0o600 — so every executable mode (0o500
+	// included) is flagged. 0o500 (r-x) is the least-privilege mode that
+	// works; gosec's rule targets production code, not test fakes.
+	writeErr := os.WriteFile(binary, []byte(script), fakeCommandPerm) // #nosec G306
 	if writeErr != nil {
 		// coverage: t.Fatalf in this helper cannot be reached — writing to a
 		// freshly created tmpDir test always succeeds, and failing the test
