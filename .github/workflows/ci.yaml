@@ -70,16 +70,70 @@ jobs:
           if-no-files-found: error
 
   acc:
-    name: Acceptance tests
-    # Real Lima VMs need macOS; run weekly and on demand, not on every push.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    name: Acceptance tests (${{ matrix.os }}, Lima ${{ matrix.lima }})
+    # Release gate (PRs to master/staging) + on demand: real Lima VMs are
+    # heavy and do not run on every dev push.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # Windows cells are best-effort: hosted Windows runners lack nested
+    # virtualization, so VM-backed tests fail as an environment constant.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      # A failing optional cell must never cancel the blocking ones.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        lima: ["2.3.0", "2.3.1"]
+        experimental: [false]
+        include:
+          - os: windows-latest
+            lima: "2.3.0"
+            experimental: true
+          - os: windows-latest
+            lima: "2.3.1"
+            experimental: true
+    env:
+      # Mise setting (not an action input): install only go + lima here.
+      MISE_ENABLE_TOOLS: go,lima
     steps:
       - uses: actions/checkout@v5
+      # mise.toml is the single source of truth: go + lima at the pinned
+      # versions. The matrix cell installs its own lima version below.
       - uses: jdx/mise-action@v5
-      # qemu backs the snapshot acceptance tests; tests skip gracefully when absent.
-      - name: Install QEMU
+        with:
+          cache_key_prefix: mise-v1-go-lima
+      - name: Install Lima ${{ matrix.lima }}
+        run: mise install "lima@${{ matrix.lima }}"
+      - name: Install QEMU (macOS)
+        if: runner.os == 'macOS'
         run: brew install qemu
-      - name: Acceptance tests
-        run: make test_acc
+      - name: Install QEMU (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-utils qemu-system-x86
+      - name: Probe KVM (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ls -l /dev/kvm 2>/dev/null || echo "no KVM: Lima falls back to TCG (slow)"
+      - name: Acceptance tests (macOS, Linux)
+        if: runner.os != 'Windows'
+        # mise x pins the cell's lima version for the test run (Step 1
+        # verified the override; fallback: CI-local mise.toml edit).
+        run: mise x "lima@${{ matrix.lima }}" -- make test_acc
+      - name: Acceptance tests (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TF_TEST_TARGET: acc
+        run: mise x "lima@${{ matrix.lima }}" -- go test -race -coverprofile .coverage.out ./internal/... -timeout 10m
+      # Windows cells do not upload coverage: the cells fail on VM tests by
+      # design (no nested virtualization), so their coverage is partial.
+      - name: Upload coverage
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-acc-${{ matrix.os }}-lima-${{ matrix.lima }}
+          path: .coverage.out
+          if-no-files-found: error
