@@ -24,6 +24,7 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/release.yaml
+      - .releaserc.json
   workflow_dispatch:
 
 permissions:
