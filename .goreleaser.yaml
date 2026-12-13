@@ -13,6 +13,9 @@ builds:
     binary: "{{ .ProjectName }}_v{{ .Version }}"
     env:
       - CGO_ENABLED=0
+    # Reproducible builds: stamp the module with the commit time instead of
+    # the build time (official scaffolding pattern).
+    mod_timestamp: "{{ .CommitTimestamp }}"
     flags:
       - -trimpath
     ldflags:
@@ -36,13 +39,13 @@ archives:
   - formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
-      # GoReleaser's defaults already pick up LICENSE, README and CHANGELOG.
-      # THIRD-PARTY-NOTICES.md must be named explicitly: the binary statically
-      # links dependencies whose copyright notices must accompany redistribution.
-      - src: THIRD-PARTY-NOTICES.md
-      - src: LICENSE
+      # List only files that exist: GoReleaser fails the whole release when a
+      # listed file is missing (verified with a snapshot run). The license is
+      # LICENSE.md, not the default LICENSE. Add THIRD-PARTY-NOTICES.md and
+      # CHANGELOG.md here once those files exist — the binary statically links
+      # dependencies whose copyright notices must accompany redistribution.
+      - src: LICENSE.md
       - src: README.md
-      - src: CHANGELOG.md
 
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
@@ -63,8 +66,8 @@ signs:
       - "${artifact}"
 
 release:
-  # Releases start as drafts so the changelog can be reviewed before publishing.
-  draft: true
+  # Published immediately (no draft): the Terraform/OpenTofu registries only
+  # pick up published releases, so a draft would stall publication.
   prerelease: auto
   extra_files:
     - glob: terraform-registry-manifest.json
