@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -110,7 +109,7 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 	cmd.Stderr = &stderr
 	// Prevent Lima from reading from a terminal, which would hang Terraform.
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = newSysProcAttr()
 	cmd.WaitDelay = t.WaitDelay
 
 	runErr := cmd.Run()

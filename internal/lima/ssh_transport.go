@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -296,7 +295,7 @@ func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io
 	cmd.Stderr = &stderr
 	// stdin is forwarded by ssh to the remote command.
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = newSysProcAttr()
 	cmd.WaitDelay = t.waitDelay
 
 	runErr := cmd.Run()
