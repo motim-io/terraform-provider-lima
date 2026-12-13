@@ -1,0 +1,49 @@
+# Release: pushing a v* tag builds the multi-platform provider binaries,
+# signs the SHA256SUMS manifest with the owner's GPG key, and creates the
+# GitHub Release that the Terraform/OpenTofu registries poll for publication.
+# Follows the official hashicorp/terraform-provider-scaffolding-framework
+# pattern (tag trigger, fetch-depth 0, GPG import, goreleaser release --clean).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# GitHub considers creating releases and uploading assets a contents write.
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    name: GoReleaser
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history + tags: GoReleaser derives the version from the tag
+          # and the changelog from the commits since the previous tag.
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Import GPG key
+        # The keyring must be ready before GoReleaser runs: the signs block
+        # in .goreleaser.yaml signs the checksums with the GPG_FINGERPRINT
+        # env var exported below. The step id is what makes the fingerprint
+        # output reachable (steps.import_gpg.outputs.fingerprint).
+        uses: crazy-max/ghaction-import-gpg@v7
+        id: import_gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          args: release --clean
+        env:
+          # GitHub sets GITHUB_TOKEN automatically; GoReleaser uses it to
+          # create the release and upload the assets.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
