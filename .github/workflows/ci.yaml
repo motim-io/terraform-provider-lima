@@ -55,6 +55,12 @@ jobs:
         run: golangci-lint config verify
       - name: Lint
         run: make lint
+      - name: Windows cross-compile check
+        run: |
+          for arch in amd64 arm64; do
+            GOOS=windows GOARCH="$arch" go build ./...
+            GOOS=windows GOARCH="$arch" go vet ./...
+          done
 
   unit:
     name: Unit tests
