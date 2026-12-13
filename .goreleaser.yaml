@@ -5,7 +5,9 @@
 version: 2
 
 builds:
-  - binary: terraform-provider-lima
+  # Registry contract: the in-archive binary is named
+  # terraform-provider-lima_v{VERSION} (.exe on Windows).
+  - binary: '{{ .ProjectName }}_v{{ .Version }}'
     main: .
     ldflags:
       - "-X main.version={{.Version}}"
@@ -23,15 +25,39 @@ archives:
     name_template: "terraform-provider-lima_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
-  name_template: checksums.txt
+  # Registry contract: sha256 sums per release, covering every archive and
+  # the manifest asset.
+  name_template: '{{ .ProjectName }}_{{ .Version }}_SHA256SUMS'
+  algorithm: sha256
+  extra_files:
+    - glob: 'terraform-registry-manifest.json'
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
+
+signs:
+  # Registry contract: GPG binary (not ASCII-armored) signature of the
+  # checksums file. GPG_FINGERPRINT comes from the release workflow's
+  # GPG import step; the keyring is imported there.
+  - artifacts: checksum
+    args:
+      - "--batch"
+      - "--local-user"
+      - "{{ .Env.GPG_FINGERPRINT }}"
+      - "--output"
+      - "${signature}"
+      - "--detach-sign"
+      - "${artifact}"
 
 release:
   # Enabled (the default): GoReleaser creates the GitHub Release for the tag
-  # and uploads the archives and checksums.txt.
+  # and uploads the archives, the SHA256SUMS file (+ its .sig signature) and
+  # the manifest asset.
   disable: false
   # rc tags (semver prereleases) are marked as GitHub prereleases
   # automatically; final releases are unaffected.
   prerelease: auto
+  extra_files:
+    - glob: 'terraform-registry-manifest.json'
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
 
 changelog:
   # semantic-release supplies the release notes via --release-notes, so
