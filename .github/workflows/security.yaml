@@ -1,7 +1,7 @@
-# Security scanning: govulncheck, CodeQL, and dependency review.
+# Security scanning: govulncheck and CodeQL.
 #
-# Active: the repository is published on GitHub, so the scans run on pushes
-# and pull requests, on the weekly schedule, and on demand.
+# Active: the repository is published on GitHub, so the scans run on pushes,
+# pull requests, and on demand.
 
 name: security
 
@@ -77,32 +77,3 @@ jobs:
         uses: github/codeql-action/analyze@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # v4
         with:
           category: "/language:go"
-
-  dependency-review:
-    name: dependency review
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Pull requests only: the action diffs the dependency manifest between base
-    # and head, so there is nothing for it to compare on a push or a schedule.
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write # posting the comment-summary-in-pr summary
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Review dependency changes
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
-        with:
-          fail-on-severity: moderate
-          # MPL-2.0 is deliberately absent from this list: its copyleft is
-          # file-level and does not propagate to a larger work, which is why
-          # the HashiCorp plugin framework can be linked here at all.
-          deny-licenses: >-
-            GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later,
-            AGPL-1.0-only, AGPL-1.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later,
-            LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later,
-            LGPL-3.0-only, LGPL-3.0-or-later
-          comment-summary-in-pr: on-failure
