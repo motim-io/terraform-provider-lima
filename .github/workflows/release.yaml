@@ -61,6 +61,16 @@ jobs:
           # `goreleaser release` during the publish step.
           install-only: true
 
+      - name: Import GPG key
+        # SHA-pinned (v7.0.0) per the repo's third-party-action convention.
+        # The keyring must be ready before semantic-release invokes
+        # `goreleaser release`, whose signs block signs the checksums.
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        id: import_gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+
       - name: semantic-release
         # The exec plugin is not bundled with semantic-release: -p installs it
         # alongside so the plugin resolves (plain `npx semantic-release` fails
@@ -70,3 +80,6 @@ jobs:
           # semantic-release pushes the tag; GoReleaser (child of the exec
           # plugin) inherits it to create the GitHub Release.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GoReleaser's signs block signs the checksums with the imported
+          # key; goreleaser inherits this env from the parent step.
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
