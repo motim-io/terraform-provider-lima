@@ -275,13 +275,32 @@ func createMiseShim(t *testing.T, tmpDir string) (string, string) {
 	return dispatcher, shim
 }
 
-// captureLogOutput redirects the standard logger's output to a buffer for the
-// duration of the test and returns the buffer. The logger is process-global,
-// so parallel tests' log output can interleave into it: assertions on the
-// captured output must be content-specific (testShimWarningFragment) so
-// interleaved lines cannot cause false positives. The log package serializes
-// writers with an internal mutex, so the swap is race-detector clean.
-func captureLogOutput(t *testing.T) *bytes.Buffer {
+// captureLogOutput redirects the standard logger's output to a buffer and
+// returns the buffer plus an idempotent restore function. The logger is
+// process-global, so two rules keep captures isolated from each other and
+// from the rest of the package:
+//
+//  1. Swap windows must not overlap: callers serialize them with a shared
+//     mutex (see TestShimWarningLogCapture). Overlapping windows leak one
+//     test's log output into another's buffer — reproduced as a flake with
+//     -race -count=20 before the windows were serialized.
+//  2. Restore before reading the buffer: while the logger is installed,
+//     concurrent tests' log.Printf can still write to it, and reading the
+//     buffer concurrently is a data race (race-detector-visible; reproduced
+//     on the pre-fix code by running a capture test concurrently with a
+//     log-emitting test). The log package serializes writes with an internal
+//     mutex that SetOutput also takes, and reads the writer under that mutex
+//     at write time, so once restore returns no further writes to the buffer
+//     can occur.
+//
+// Defer restore as well so failure paths close the window — t.Fatalf unwinds
+// via runtime.Goexit, which still runs deferred calls — and call it
+// explicitly before reading the buffer; the double call is safe because
+// restore is idempotent. Assertions on the captured output must still be
+// content-specific (testShimWarningFragment): log output from other tests
+// can interleave into the buffer before restore, and fragment matching keeps
+// those lines from causing false positives.
+func captureLogOutput(t *testing.T) (*bytes.Buffer, func()) {
 	t.Helper()
 
 	var buf bytes.Buffer
@@ -290,9 +309,9 @@ func captureLogOutput(t *testing.T) *bytes.Buffer {
 
 	log.SetOutput(&buf)
 
-	t.Cleanup(func() { log.SetOutput(prev) })
+	var once sync.Once
 
-	return &buf
+	return &buf, func() { once.Do(func() { log.SetOutput(prev) }) }
 }
 
 // TestResolveBinaryTarget_MiseShim verifies the shim case: a symlink named
@@ -390,19 +409,74 @@ func TestExecValidatedBinary_Argv0(t *testing.T) {
 	}
 }
 
-// TestLocalTransportRun_MiseShim verifies the full exec path works through a
-// real shim symlink: the transport resolves limactl → mise dispatcher, warns
-// about the dispatch, and execs it. The dispatcher is a shell script, so it
-// echoes fixed output (argv[0] is not observable from a shebang script — see
-// createMiseShim); argv[0] preservation itself is pinned by
+// TestShimWarningLogCapture pins the shim-warning detection mechanism at the
+// transport level: the warning IS emitted (exactly once) when the transport
+// execs through a mise shim, and is NOT emitted for a regular binary (no
+// false positive). The SSH transport's wiring of the same mechanism is the
+// third subtest.
+//
+// The three scenarios are subtests of one parent so they share a mutex — a
+// function-local variable captured by the subtest closures. Each scenario
+// swaps the process-global logger (captureLogOutput); overlapping swap
+// windows leak one scenario's warning into another's buffer — a real flake
+// source under scheduler jitter (reproduced with -race -count=20 before the
+// windows were serialized: warnings landed in the wrong buffers, counts of
+// 0 and 2 instead of 1). The mutex serializes the capture+Run+assert+restore
+// sequences so the windows cannot interleave. The subtests still call
+// t.Parallel() — the paralleltest linter requires it of subtests — and block
+// on the mutex instead. A package-level mutex is not an option:
+// gochecknoglobals rejects every package-level variable except fixed
+// exceptions, and //nolint / .golangci.yaml edits are prohibited.
+//
+// The mutex isolates the scenarios from each other only: other tests in the
+// package log concurrently (e.g., Service.StopInstance's log.Printf), and
+// reading a captured buffer while the logger is installed races with those
+// writes — race-detector-visible, and the serialization makes each scenario's
+// window intact (no sibling SetOutput cuts it short), so every scenario must
+// restore before reading its buffer (captureLogOutput rule 2).
+func TestShimWarningLogCapture(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var captureMu sync.Mutex
+
+	t.Run("LocalTransportRun_MiseShim", func(t *testing.T) {
+		t.Parallel()
+
+		testLocalMiseShimWarning(t, &captureMu)
+	})
+
+	t.Run("LocalTransportRun_NoShimWarning", func(t *testing.T) {
+		t.Parallel()
+
+		testNoShimWarning(t, &captureMu)
+	})
+
+	t.Run("SSHTransportRun_MiseShim", func(t *testing.T) {
+		t.Parallel()
+
+		testSSHMiseShimWarning(t, &captureMu)
+	})
+}
+
+// testLocalMiseShimWarning runs the local-transport mise-shim scenario under
+// the shared capture mutex: the transport resolves limactl → mise dispatcher,
+// warns about the dispatch, and execs it. The dispatcher is a shell script,
+// so it echoes fixed output (argv[0] is not observable from a shebang script
+// — see createMiseShim); argv[0] preservation itself is pinned by
 // TestResolveBinaryTarget_MiseShim and TestExecValidatedBinary_Argv0.
 //
 // The warning assertions pin the detection mechanism end to end: the
 // transport emits the warning exactly once in the dispatcher case. Run is
 // called twice to prove the per-transport-instance once-guard holds.
-func TestLocalTransportRun_MiseShim(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
+//
+// The deferred restore runs before the deferred unlock (LIFO), so the
+// logger swap is always closed before the mutex is released.
+func testLocalMiseShimWarning(t *testing.T, captureMu *sync.Mutex) {
+	t.Helper()
+
+	captureMu.Lock()
+	defer captureMu.Unlock()
 
 	tmpDir := t.TempDir()
 
@@ -415,7 +489,8 @@ func TestLocalTransportRun_MiseShim(t *testing.T) {
 		WaitDelay:   30 * time.Second,
 	})
 
-	logged := captureLogOutput(t)
+	logged, restore := captureLogOutput(t)
+	defer restore()
 
 	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
 	if err != nil {
@@ -437,19 +512,24 @@ func TestLocalTransportRun_MiseShim(t *testing.T) {
 		t.Errorf("second Run output = %q, want %q", out, testShimDispatchOutput+"\n")
 	}
 
+	// Close the swap window before reading the buffer (captureLogOutput rule 2).
+	restore()
+
 	if got := strings.Count(logged.String(), testShimWarningFragment); got != 1 {
 		t.Errorf("shim warning count = %d, want 1 (emitted once per transport instance); captured log: %q",
 			got, logged.String())
 	}
 }
 
-// TestLocalTransportRun_NoShimWarning pins the no-false-positive side of the
-// detection mechanism: a transport exec'ing a regular (non-shim) binary must
-// not emit the shim warning — argv[0] equals the exec path, so the
-// transport's dispatcher-case check stays silent.
-func TestLocalTransportRun_NoShimWarning(t *testing.T) {
-	helpers.SkipTestUnit(t)
-	t.Parallel()
+// testNoShimWarning runs the no-false-positive scenario under the shared
+// capture mutex: a transport exec'ing a regular (non-shim) binary must not
+// emit the shim warning — argv[0] equals the exec path, so the transport's
+// dispatcher-case check stays silent.
+func testNoShimWarning(t *testing.T, captureMu *sync.Mutex) {
+	t.Helper()
+
+	captureMu.Lock()
+	defer captureMu.Unlock()
 
 	tmpDir := t.TempDir()
 
@@ -462,7 +542,8 @@ func TestLocalTransportRun_NoShimWarning(t *testing.T) {
 		WaitDelay:   30 * time.Second,
 	})
 
-	logged := captureLogOutput(t)
+	logged, restore := captureLogOutput(t)
+	defer restore()
 
 	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
 	if err != nil {
@@ -473,8 +554,68 @@ func TestLocalTransportRun_NoShimWarning(t *testing.T) {
 		t.Errorf("Run output = %q, want %q", out, "ok\n")
 	}
 
+	// Close the swap window before reading the buffer (captureLogOutput rule 2).
+	restore()
+
 	if strings.Contains(logged.String(), testShimWarningFragment) {
 		t.Errorf("shim warning emitted for a non-shim binary; captured log: %q", logged.String())
+	}
+}
+
+// testSSHMiseShimWarning runs the SSH-transport mise-shim scenario under the
+// shared capture mutex: an ssh resolved through a real shim symlink (named
+// ssh → mise dispatcher) triggers the dispatch warning exactly once, like
+// the local transport. The dispatcher is a shell script, so argv[0] is not
+// observable from it (the kernel replaces argv for shebang scripts); the
+// warning emission is this transport's proof that the detection mechanism is
+// wired into runRemote.
+func testSSHMiseShimWarning(t *testing.T, captureMu *sync.Mutex) {
+	t.Helper()
+
+	captureMu.Lock()
+	defer captureMu.Unlock()
+
+	tmpDir := t.TempDir()
+
+	dispatcher := helpers.CreateFakeScriptCommand(t, tmpDir, testShimDispatcherName,
+		"echo "+testShimDispatchOutput+"\n")
+
+	fakeSSH := filepath.Join(tmpDir, testSSHBinary)
+
+	symErr := os.Symlink(dispatcher, fakeSSH)
+	if symErr != nil {
+		t.Fatalf("failed to create ssh shim symlink: %v", symErr)
+	}
+
+	opts := testSSHTransportOptions()
+	opts.SSHPath = fakeSSH
+	opts.Target = testSSHTarget
+	opts.LimactlPath = testRemoteLimactlPath
+	opts.WaitDelay = time.Second
+
+	transport, err := lima.NewSSHTransport(opts)
+	if err != nil {
+		t.Fatalf("NewSSHTransport() error = %v", err)
+	}
+
+	logged, restore := captureLogOutput(t)
+	defer restore()
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	if out != testShimDispatchOutput+"\n" {
+		t.Errorf("Run output = %q, want %q", out, testShimDispatchOutput+"\n")
+	}
+
+	// Close the swap window before reading the buffer (captureLogOutput rule 2).
+	restore()
+
+	if got := strings.Count(logged.String(), testShimWarningFragment); got != 1 {
+		t.Errorf("shim warning count = %d, want 1 (emitted once per transport instance); captured log: %q",
+			got, logged.String())
 	}
 }
 
