@@ -193,3 +193,19 @@ jobs:
             -Dsonar.organization=${{ steps.auth.outputs.organization }}
             -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
             -Dsonar.go.coverage.reportPaths=coverage/.coverage.out,coverage-acc/*/.coverage.out
+
+  docs-check:
+    name: Docs check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Release gate: docs drift matters at the release boundary, not on every
+    # dev push (tfplugindocs regeneration is not free).
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Docs check
+        run: make docs-check
