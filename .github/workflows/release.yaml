@@ -9,8 +9,6 @@
 # .releaserc.json. The `staging -> master` promotion merge, followed by a
 # workflow_dispatch on `master`, publishes the final `X.Y.Z`.
 #
-# push: [master] is gated: the first final release is a deliberate operator
-# act — the operator enables the trigger once the first cycle is verified.
 # Prerequisite: the v0.0.0 baseline tag must be an ancestor of `staging`
 # before the first staging push, else the first rc computes v1.0.0-rc.1.
 
@@ -18,7 +16,7 @@ name: release
 
 on:
   push:
-    branches: [master,staging]
+    branches: [staging]
     paths:
       - "**.go"
       - go.mod
