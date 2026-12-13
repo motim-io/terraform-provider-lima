@@ -2,9 +2,9 @@
 
 [!License: MIT](https://img.shields.io/badge/License-MIT-green.svg)  [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=motim-io_terraform-provider-lima&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=motim-io_terraform-provider-lima)
 
-An [OpenTofu](https://opentofu.org) / [Terraform](https://www.terraform.io) provider for managing [Lima](https://lima-vm.io) virtual machines, disks, networks, and snapshots on macOS hosts.
+An [OpenTofu](https://opentofu.org) / [Terraform](https://www.terraform.io) provider for managing [Lima](https://lima-vm.io) virtual machines, disks, networks, and snapshots on macOS, Linux, and Windows hosts.
 
-Lima runs lightweight Linux virtual machines on macOS using [Virtualization.framework](https://developer.apple.com/documentation/virtualization) (Apple Silicon) or [QEMU](https://www.qemu.org/) (Intel). This provider lets you manage Lima resources declaratively with Infrastructure-as-Code.
+Lima runs lightweight Linux virtual machines on macOS, Linux, and Windows — using [Virtualization.framework](https://developer.apple.com/documentation/virtualization) (Apple Silicon) or [QEMU](https://www.qemu.org/) (Intel) on macOS, and [QEMU](https://www.qemu.org/) on Linux and Windows. This provider lets you manage Lima resources declaratively with Infrastructure-as-Code.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ Lima runs lightweight Linux virtual machines on macOS using [Virtualization.fram
 | Lima                 | 2.3.0 (tested up to 2.3.1) |
 
 
-The provider is built for macOS hosts. Lima primarily targets macOS.
+The provider is built for macOS, Linux, and Windows hosts. Lima primarily targets macOS.
 
 ## Quick Start
 
