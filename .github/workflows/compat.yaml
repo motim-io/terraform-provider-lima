@@ -18,6 +18,8 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/compat.yaml
+      - scripts/**
+      - Makefile
   pull_request:
     branches: [master, staging]
     paths:
@@ -26,6 +28,8 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/compat.yaml
+      - scripts/**
+      - Makefile
   workflow_dispatch:
 
 permissions:

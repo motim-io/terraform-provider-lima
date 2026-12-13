@@ -8,6 +8,8 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/ci.yaml
+      - Makefile
+      - mise.toml
   pull_request:
     branches: [master, staging]
     paths:
@@ -15,6 +17,10 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/ci.yaml
+      - Makefile
+      - mise.toml
+      - templates/**
+      - docs/**
   workflow_dispatch:
 
 permissions:
@@ -49,6 +55,12 @@ jobs:
         run: golangci-lint config verify
       - name: Lint
         run: make lint
+      - name: Windows cross-compile check
+        run: |
+          for arch in amd64 arm64; do
+            GOOS=windows GOARCH="$arch" go build ./...
+            GOOS=windows GOARCH="$arch" go vet ./...
+          done
 
   unit:
     name: Unit tests
@@ -62,18 +74,150 @@ jobs:
       # Fake-based suite (race detector + coverage); no Lima installation needed.
       - name: Unit tests
         run: make test_unit
+      - name: Upload coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-unit
+          path: .coverage.out
+          if-no-files-found: error
 
   acc:
-    name: Acceptance tests
-    # Real Lima VMs need macOS; run weekly and on demand, not on every push.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    name: Acceptance tests (${{ matrix.os }}, Lima ${{ matrix.lima }})
+    # Release gate (PRs to master/staging) + on demand: real Lima VMs are
+    # heavy and do not run on every dev push.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # Windows cells are best-effort: hosted Windows runners lack nested
+    # virtualization, so VM-backed tests fail as an environment constant.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      # A failing optional cell must never cancel the blocking ones.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        lima: ["2.3.0", "2.3.1"]
+        experimental: [false]
+        include:
+          - os: windows-latest
+            lima: "2.3.0"
+            experimental: true
+          - os: windows-latest
+            lima: "2.3.1"
+            experimental: true
+    env:
+      # Mise setting (not an action input): install only go + lima here.
+      MISE_ENABLE_TOOLS: go,lima
     steps:
       - uses: actions/checkout@v5
+      # mise.toml is the single source of truth: go + lima at the pinned
+      # versions. The matrix cell installs its own lima version below.
       - uses: jdx/mise-action@v5
-      # qemu backs the snapshot acceptance tests; tests skip gracefully when absent.
-      - name: Install QEMU
+        with:
+          cache_key_prefix: mise-v1-go-lima
+      - name: Install Lima ${{ matrix.lima }}
+        run: mise install "lima@${{ matrix.lima }}"
+      - name: Install QEMU (macOS)
+        if: runner.os == 'macOS'
         run: brew install qemu
-      - name: Acceptance tests
-        run: make test_acc
+      - name: Install QEMU (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-utils qemu-system-x86
+      - name: Probe KVM (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ls -l /dev/kvm 2>/dev/null || echo "no KVM: Lima falls back to TCG (slow)"
+      - name: Acceptance tests (macOS, Linux)
+        if: runner.os != 'Windows'
+        # mise x pins the cell's lima version for the test run (Step 1
+        # verified the override; fallback: CI-local mise.toml edit).
+        run: mise x "lima@${{ matrix.lima }}" -- make test_acc
+      - name: Acceptance tests (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TF_TEST_TARGET: acc
+        run: mise x "lima@${{ matrix.lima }}" -- go test -race -coverprofile .coverage.out ./internal/... -timeout 10m
+      # Windows cells do not upload coverage: the cells fail on VM tests by
+      # design (no nested virtualization), so their coverage is partial.
+      - name: Upload coverage
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-acc-${{ matrix.os }}-lima-${{ matrix.lima }}
+          path: .coverage.out
+          if-no-files-found: error
+
+  sonarqube:
+    name: SonarQube Cloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Dev pushes (unit-only coverage — acc is release-gated) + release PRs
+    # (full coverage) + dispatch. Fork PRs are excluded: GitHub does not
+    # grant id-token: write to fork workflows, and the exchange must fail
+    # closed there.
+    # always() is required, not decorative: on dev pushes `acc` is skipped,
+    # and a skipped need skips the dependent job by default (GitHub docs: "If
+    # a job fails or is skipped, all jobs that need it are skipped unless the
+    # jobs use a conditional expression that causes the job to continue").
+    # !cancelled() keeps a cancelled run from scanning. needs.unit.result
+    # gates on the coverage producer (a failed unit job uploads no artifact).
+    # acc's result is deliberately NOT checked: partial coverage from the
+    # cells that passed is still worth scanning.
+    if: >-
+      ${{ always() && !cancelled() &&
+      needs.unit.result == 'success' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: [unit, acc]
+    permissions:
+      id-token: write # lets the job request a GitHub OIDC token
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for analysis relevancy
+          persist-credentials: false
+      - name: Download unit coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-unit
+          path: coverage
+      - name: Download acceptance coverage
+        # acc is skipped on dev pushes (release-gated): no acc artifacts exist.
+        if: github.event_name != 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-acc-*
+          path: coverage-acc
+      # Secretless OIDC: exchange the GitHub OIDC token for a short-lived,
+      # project-scoped SonarQube token. Right before the scan (the token is
+      # short-lived); the job no longer runs tests, so there is no slow step
+      # between auth and scan.
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+        id: auth
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=${{ steps.auth.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
+            -Dsonar.go.coverage.reportPaths=coverage/.coverage.out,coverage-acc/*/.coverage.out
+
+  docs-check:
+    name: Docs check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Release gate: docs drift matters at the release boundary, not on every
+    # dev push (tfplugindocs regeneration is not free).
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Docs check
+        run: make docs-check

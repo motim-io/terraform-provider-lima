@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
+	"sync"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -43,6 +43,11 @@ type LocalTransport struct {
 	Home        string
 	Environment map[string]string
 	WaitDelay   time.Duration
+
+	// shimWarn guards the once-per-instance mise shim warning (see
+	// warnShimDispatch): the binary is resolved on every Run, so a per-call
+	// warning would be noise.
+	shimWarn sync.Once
 }
 
 // NewLocalTransport creates a LocalTransport from options.
@@ -52,6 +57,7 @@ func NewLocalTransport(opts LocalTransportOptions) *LocalTransport {
 		Home:        opts.Home,
 		Environment: opts.Environment,
 		WaitDelay:   opts.WaitDelay,
+		shimWarn:    sync.Once{},
 	}
 }
 
@@ -69,14 +75,22 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 		}
 	}
 
-	resolvedPath, err := verifyBinarySafe(path)
+	execPath, argv0, err := resolveBinaryTarget(path, defaultLimactlBinary)
 	if err != nil {
 		return "", err
 	}
 
+	// argv[0] differs from the exec path only in the shim case: the
+	// validated target is the mise multi-call dispatcher, exec'd with
+	// argv[0] set to the invoked name so it dispatches to the correct CLI.
+	// Warn once per transport instance.
+	if argv0 != execPath {
+		warnShimDispatch(&t.shimWarn, path, execPath, argv0)
+	}
+
 	var stdout, stderr bytes.Buffer
 
-	cmd := execValidatedBinary(ctx, resolvedPath, args)
+	cmd := execValidatedBinary(ctx, execPath, argv0, args)
 
 	// Explicit configuration wins over the inherited environment: os/exec
 	// keeps the last value for duplicate keys, so the inherited environment
@@ -95,7 +109,7 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 	cmd.Stderr = &stderr
 	// Prevent Lima from reading from a terminal, which would hang Terraform.
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = newSysProcAttr()
 	cmd.WaitDelay = t.WaitDelay
 
 	runErr := cmd.Run()
@@ -108,15 +122,18 @@ func (t *LocalTransport) Run(ctx context.Context, args []string, stdin io.Reader
 
 // execValidatedBinary builds a process for an already-validated binary path
 // (limactl for LocalTransport, ssh for SSHTransport). The binary path is fully
-// resolved and validated by verifyBinarySafe(Named) before this is called;
-// args is the complete argument vector, built from internal values by the
-// caller (never from raw user input). The binary path arrives as a parameter
-// so the exec call never sees a call-derived variable (gosec G204). io/exec's
-// default argument handling is reproduced explicitly on cmd.Args (the same
-// argv exec.Command would produce).
-func execValidatedBinary(ctx context.Context, binary string, args []string) *exec.Cmd {
+// resolved and validated by resolveBinaryTarget before this is called; args is
+// the complete argument vector, built from internal values by the caller
+// (never from raw user input). The binary path arrives as a parameter so the
+// exec call never sees a call-derived variable (gosec G204). argv0 is what the
+// child sees as argv[0]: the resolved path normally, or the invoked binary
+// name when the validated target is the mise dispatcher (multi-call dispatch).
+// io/exec's default argument handling is reproduced explicitly on cmd.Args
+// (the same argv exec.Command would produce).
+func execValidatedBinary(ctx context.Context, binary, argv0 string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, binary)
-	cmd.Args = append([]string{binary}, args...)
+
+	cmd.Args = append([]string{argv0}, args...)
 
 	return cmd
 }

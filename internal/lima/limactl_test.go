@@ -1,9 +1,11 @@
 package lima_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,7 +217,9 @@ func TestVerifyBinarySafe_SymlinkRelativeTarget(t *testing.T) {
 
 	tmpDir := t.TempDir()
 
-	target := filepath.Join(tmpDir, "target")
+	// Named "limactl": symlink targets must be the expected binary name (or
+	// the mise dispatcher) — resolveBinaryTarget rejects other names.
+	target := filepath.Join(tmpDir, testLimactlBinary)
 
 	writeErr := os.WriteFile(target, []byte(testVMName), 0o600)
 	if writeErr != nil {
@@ -225,7 +229,7 @@ func TestVerifyBinarySafe_SymlinkRelativeTarget(t *testing.T) {
 	symlink := filepath.Join(tmpDir, "symlink")
 
 	// Create symlink with RELATIVE target to cover the relative branch in resolveSymlink
-	symErr := os.Symlink("target", symlink)
+	symErr := os.Symlink(testLimactlBinary, symlink)
 	if symErr != nil {
 		t.Fatalf("failed to create relative symlink: %v", symErr)
 	}
@@ -237,6 +241,456 @@ func TestVerifyBinarySafe_SymlinkRelativeTarget(t *testing.T) {
 
 	if resolved != target {
 		t.Errorf("VerifyBinarySafe() resolved path = %q, want %q", resolved, target)
+	}
+}
+
+// ── ResolveBinaryTarget (mise shim dispatch) ─────────────────────────────────
+
+// createMiseShim creates a fake mise dispatcher named "mise" plus a symlink
+// named "limactl" pointing at it, mirroring how mise installs limactl as a
+// shim (a symlink to the multi-call dispatcher binary). Returns the
+// dispatcher path and the shim path.
+//
+// The dispatcher is a shell script, so it cannot observe argv[0]: for
+// shebang scripts the kernel replaces argv with
+// [interpreter, scriptPath, args...], dropping the original argv[0].
+// argv[0] preservation is therefore asserted at the helper level
+// (TestResolveBinaryTarget_MiseShim) and at the exec-construction level
+// (TestExecValidatedBinary_Argv0 — os/exec guarantees cmd.Args[0] becomes the
+// child's argv[0]); the clean acceptance run with the real mise binary is the
+// end-to-end proof.
+func createMiseShim(t *testing.T, tmpDir string) (string, string) {
+	t.Helper()
+
+	dispatcher := helpers.CreateFakeScriptCommand(t, tmpDir, testShimDispatcherName,
+		"echo "+testShimDispatchOutput+"\n")
+
+	shim := filepath.Join(tmpDir, testLimactlBinary)
+
+	symErr := os.Symlink(dispatcher, shim)
+	if symErr != nil {
+		t.Fatalf("failed to create shim symlink: %v", symErr)
+	}
+
+	return dispatcher, shim
+}
+
+// captureLogOutput redirects the standard logger's output to a buffer and
+// returns the buffer plus an idempotent restore function. The logger is
+// process-global, so two rules keep captures isolated from each other and
+// from the rest of the package:
+//
+//  1. Swap windows must not overlap: callers serialize them with a shared
+//     mutex (see TestShimWarningLogCapture). Overlapping windows leak one
+//     test's log output into another's buffer — reproduced as a flake with
+//     -race -count=20 before the windows were serialized.
+//  2. Restore before reading the buffer: while the logger is installed,
+//     concurrent tests' log.Printf can still write to it, and reading the
+//     buffer concurrently is a data race (race-detector-visible; reproduced
+//     on the pre-fix code by running a capture test concurrently with a
+//     log-emitting test). The log package serializes writes with an internal
+//     mutex that SetOutput also takes, and reads the writer under that mutex
+//     at write time, so once restore returns no further writes to the buffer
+//     can occur.
+//
+// Defer restore as well so failure paths close the window — t.Fatalf unwinds
+// via runtime.Goexit, which still runs deferred calls — and call it
+// explicitly before reading the buffer; the double call is safe because
+// restore is idempotent. Assertions on the captured output must still be
+// content-specific (testShimWarningFragment): log output from other tests
+// can interleave into the buffer before restore, and fragment matching keeps
+// those lines from causing false positives.
+func captureLogOutput(t *testing.T) (*bytes.Buffer, func()) {
+	t.Helper()
+
+	var buf bytes.Buffer
+
+	prev := log.Writer()
+
+	log.SetOutput(&buf)
+
+	var once sync.Once
+
+	return &buf, func() { once.Do(func() { log.SetOutput(prev) }) }
+}
+
+// TestResolveBinaryTarget_MiseShim verifies the shim case: a symlink named
+// limactl pointing at the mise dispatcher resolves to the dispatcher, and the
+// returned argv[0] is the invoked binary name (limactl) — not the
+// dispatcher's own path — so the dispatcher runs the correct CLI.
+func TestResolveBinaryTarget_MiseShim(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	dispatcher, shim := createMiseShim(t, tmpDir)
+
+	execPath, argv0, err := lima.ResolveBinaryTargetFunc(shim, lima.DefaultLimactlBinary)
+	if err != nil {
+		t.Fatalf("ResolveBinaryTarget() error = %v", err)
+	}
+
+	if execPath != dispatcher {
+		t.Errorf("ResolveBinaryTarget() exec path = %q, want %q", execPath, dispatcher)
+	}
+
+	if argv0 != testLimactlBinary {
+		t.Errorf("ResolveBinaryTarget() argv[0] = %q, want %q (the invoked name, not the dispatcher path)",
+			argv0, testLimactlBinary)
+	}
+}
+
+// TestResolveBinaryTarget_SymlinkCycle verifies a symlink cycle is rejected
+// instead of spinning forever: iterative symlink resolution is bounded by a
+// hop limit.
+func TestResolveBinaryTarget_SymlinkCycle(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	linkA := filepath.Join(tmpDir, "link-a")
+	linkB := filepath.Join(tmpDir, "link-b")
+
+	symErr := os.Symlink(linkB, linkA)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	symErr = os.Symlink(linkA, linkB)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	_, _, err := lima.ResolveBinaryTargetFunc(linkA, lima.DefaultLimactlBinary)
+	if !errors.Is(err, lima.ErrSymlinkChainTooDeep) {
+		t.Errorf("ResolveBinaryTarget() error = %v, want ErrSymlinkChainTooDeep", err)
+	}
+}
+
+// TestShimDispatchWarning verifies the warning message for the shim case
+// names the shim path, the dispatcher target, and the invoked binary name.
+// The once-per-transport-instance guard around the emission (warnShimDispatch)
+// is exercised at the transport level by TestLocalTransportRun_MiseShim; the
+// message construction is what this test pins.
+func TestShimDispatchWarning(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	msg := lima.ShimDispatchWarningFunc("/shims/limactl", "/bin/mise", testLimactlBinary)
+
+	for _, want := range []string{"/shims/limactl", "/bin/mise", testLimactlBinary, testShimDispatcherName} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("ShimDispatchWarning() = %q, want it to contain %q", msg, want)
+		}
+	}
+}
+
+// TestExecValidatedBinary_Argv0 verifies the exec construction: cmd.Path is
+// exactly the validated target (the exec'd binary is the validated one — no
+// TOCTOU swap window) and cmd.Args[0] is the argv[0] parameter. os/exec
+// guarantees cmd.Args[0] becomes the child's argv[0] — this is how the mise
+// dispatcher receives the invoked name.
+func TestExecValidatedBinary_Argv0(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cmd := lima.ExecValidatedBinaryFunc(t.Context(), "/validated/limactl", testLimactlBinary,
+		[]string{testListCommand})
+
+	if cmd.Path != "/validated/limactl" {
+		t.Errorf("cmd.Path = %q, want %q", cmd.Path, "/validated/limactl")
+	}
+
+	wantArgs := []string{testLimactlBinary, testListCommand}
+	if !slices.Equal(cmd.Args, wantArgs) {
+		t.Errorf("cmd.Args = %v, want %v", cmd.Args, wantArgs)
+	}
+}
+
+// TestShimWarningLogCapture pins the shim-warning detection mechanism at the
+// transport level: the warning IS emitted (exactly once) when the transport
+// execs through a mise shim, and is NOT emitted for a regular binary (no
+// false positive). The SSH transport's wiring of the same mechanism is the
+// third subtest.
+//
+// The three scenarios are subtests of one parent so they share a mutex — a
+// function-local variable captured by the subtest closures. Each scenario
+// swaps the process-global logger (captureLogOutput); overlapping swap
+// windows leak one scenario's warning into another's buffer — a real flake
+// source under scheduler jitter (reproduced with -race -count=20 before the
+// windows were serialized: warnings landed in the wrong buffers, counts of
+// 0 and 2 instead of 1). The mutex serializes the capture+Run+assert+restore
+// sequences so the windows cannot interleave. The subtests still call
+// t.Parallel() — the paralleltest linter requires it of subtests — and block
+// on the mutex instead. A package-level mutex is not an option:
+// gochecknoglobals rejects every package-level variable except fixed
+// exceptions, and //nolint / .golangci.yaml edits are prohibited.
+//
+// The mutex isolates the scenarios from each other only: other tests in the
+// package log concurrently (e.g., Service.StopInstance's log.Printf), and
+// reading a captured buffer while the logger is installed races with those
+// writes — race-detector-visible, and the serialization makes each scenario's
+// window intact (no sibling SetOutput cuts it short), so every scenario must
+// restore before reading its buffer (captureLogOutput rule 2).
+func TestShimWarningLogCapture(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var captureMu sync.Mutex
+
+	t.Run("LocalTransportRun_MiseShim", func(t *testing.T) {
+		t.Parallel()
+
+		testLocalMiseShimWarning(t, &captureMu)
+	})
+
+	t.Run("LocalTransportRun_NoShimWarning", func(t *testing.T) {
+		t.Parallel()
+
+		testNoShimWarning(t, &captureMu)
+	})
+
+	t.Run("SSHTransportRun_MiseShim", func(t *testing.T) {
+		t.Parallel()
+
+		testSSHMiseShimWarning(t, &captureMu)
+	})
+}
+
+// testLocalMiseShimWarning runs the local-transport mise-shim scenario under
+// the shared capture mutex: the transport resolves limactl → mise dispatcher,
+// warns about the dispatch, and execs it. The dispatcher is a shell script,
+// so it echoes fixed output (argv[0] is not observable from a shebang script
+// — see createMiseShim); argv[0] preservation itself is pinned by
+// TestResolveBinaryTarget_MiseShim and TestExecValidatedBinary_Argv0.
+//
+// The warning assertions pin the detection mechanism end to end: the
+// transport emits the warning exactly once in the dispatcher case. Run is
+// called twice to prove the per-transport-instance once-guard holds.
+//
+// The deferred restore runs before the deferred unlock (LIFO), so the
+// logger swap is always closed before the mutex is released.
+func testLocalMiseShimWarning(t *testing.T, captureMu *sync.Mutex) {
+	t.Helper()
+
+	captureMu.Lock()
+	defer captureMu.Unlock()
+
+	tmpDir := t.TempDir()
+
+	_, shim := createMiseShim(t, tmpDir)
+
+	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
+		Path:        shim,
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
+	})
+
+	logged, restore := captureLogOutput(t)
+	defer restore()
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	if out != testShimDispatchOutput+"\n" {
+		t.Errorf("Run output = %q, want %q", out, testShimDispatchOutput+"\n")
+	}
+
+	// Second Run through the same transport: the once-guard must hold —
+	// the warning is emitted exactly once, not per call.
+	out, err = transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("second Run error = %v", err)
+	}
+
+	if out != testShimDispatchOutput+"\n" {
+		t.Errorf("second Run output = %q, want %q", out, testShimDispatchOutput+"\n")
+	}
+
+	// Close the swap window before reading the buffer (captureLogOutput rule 2).
+	restore()
+
+	if got := strings.Count(logged.String(), testShimWarningFragment); got != 1 {
+		t.Errorf("shim warning count = %d, want 1 (emitted once per transport instance); captured log: %q",
+			got, logged.String())
+	}
+}
+
+// testNoShimWarning runs the no-false-positive scenario under the shared
+// capture mutex: a transport exec'ing a regular (non-shim) binary must not
+// emit the shim warning — argv[0] equals the exec path, so the transport's
+// dispatcher-case check stays silent.
+func testNoShimWarning(t *testing.T, captureMu *sync.Mutex) {
+	t.Helper()
+
+	captureMu.Lock()
+	defer captureMu.Unlock()
+
+	tmpDir := t.TempDir()
+
+	regular := helpers.CreateFakeScriptCommand(t, tmpDir, testLimactlBinary, "echo ok\n")
+
+	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
+		Path:        regular,
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
+	})
+
+	logged, restore := captureLogOutput(t)
+	defer restore()
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	if out != "ok\n" {
+		t.Errorf("Run output = %q, want %q", out, "ok\n")
+	}
+
+	// Close the swap window before reading the buffer (captureLogOutput rule 2).
+	restore()
+
+	if strings.Contains(logged.String(), testShimWarningFragment) {
+		t.Errorf("shim warning emitted for a non-shim binary; captured log: %q", logged.String())
+	}
+}
+
+// testSSHMiseShimWarning runs the SSH-transport mise-shim scenario under the
+// shared capture mutex: an ssh resolved through a real shim symlink (named
+// ssh → mise dispatcher) triggers the dispatch warning exactly once, like
+// the local transport. The dispatcher is a shell script, so argv[0] is not
+// observable from it (the kernel replaces argv for shebang scripts); the
+// warning emission is this transport's proof that the detection mechanism is
+// wired into runRemote.
+func testSSHMiseShimWarning(t *testing.T, captureMu *sync.Mutex) {
+	t.Helper()
+
+	captureMu.Lock()
+	defer captureMu.Unlock()
+
+	tmpDir := t.TempDir()
+
+	dispatcher := helpers.CreateFakeScriptCommand(t, tmpDir, testShimDispatcherName,
+		"echo "+testShimDispatchOutput+"\n")
+
+	fakeSSH := filepath.Join(tmpDir, testSSHBinary)
+
+	symErr := os.Symlink(dispatcher, fakeSSH)
+	if symErr != nil {
+		t.Fatalf("failed to create ssh shim symlink: %v", symErr)
+	}
+
+	opts := testSSHTransportOptions()
+	opts.SSHPath = fakeSSH
+	opts.Target = testSSHTarget
+	opts.LimactlPath = testRemoteLimactlPath
+	opts.WaitDelay = time.Second
+
+	transport, err := lima.NewSSHTransport(opts)
+	if err != nil {
+		t.Fatalf("NewSSHTransport() error = %v", err)
+	}
+
+	logged, restore := captureLogOutput(t)
+	defer restore()
+
+	out, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+
+	if out != testShimDispatchOutput+"\n" {
+		t.Errorf("Run output = %q, want %q", out, testShimDispatchOutput+"\n")
+	}
+
+	// Close the swap window before reading the buffer (captureLogOutput rule 2).
+	restore()
+
+	if got := strings.Count(logged.String(), testShimWarningFragment); got != 1 {
+		t.Errorf("shim warning count = %d, want 1 (emitted once per transport instance); captured log: %q",
+			got, logged.String())
+	}
+}
+
+// TestLocalTransportRun_SymlinkUnexpectedTarget verifies name validation: a
+// symlink named limactl pointing at a binary with an unrelated name is
+// rejected with a distinct error — not ErrWorldWritableBinary.
+func TestLocalTransportRun_SymlinkUnexpectedTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	evil := helpers.CreateFakeScriptCommand(t, tmpDir, "evil", "echo evil\n")
+
+	shim := filepath.Join(tmpDir, testLimactlBinary)
+
+	symErr := os.Symlink(evil, shim)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
+		Path:        shim,
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
+	})
+
+	_, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if !errors.Is(err, lima.ErrUnexpectedBinaryTarget) {
+		t.Errorf("Run error = %v, want ErrUnexpectedBinaryTarget", err)
+	}
+
+	if errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("Run error = %v, want a distinct error, not ErrWorldWritableBinary", err)
+	}
+}
+
+// TestLocalTransportRun_SymlinkWorldWritableTarget verifies the existing
+// invariant survives the shim fix: a symlink whose target is world-writable
+// is still rejected with ErrWorldWritableBinary.
+func TestLocalTransportRun_SymlinkWorldWritableTarget(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	target := helpers.CreateFakeScriptCommand(t, tmpDir, testLimactlBinary, "echo ok\n")
+
+	// Intentional world-writable perm: this test verifies that the transport
+	// rejects world-writable symlink targets (ErrWorldWritableBinary). The
+	// perm is the test's subject, and gosec's file-permission rule targets
+	// production code.
+	chmodErr := os.Chmod(target, testWorldWritableFilePerm) // #nosec G302
+	if chmodErr != nil {
+		t.Fatalf("failed to chmod target: %v", chmodErr)
+	}
+
+	shim := filepath.Join(tmpDir, "shim")
+
+	symErr := os.Symlink(target, shim)
+	if symErr != nil {
+		t.Fatalf("failed to create symlink: %v", symErr)
+	}
+
+	transport := lima.NewLocalTransport(lima.LocalTransportOptions{
+		Path:        shim,
+		Home:        "",
+		Environment: nil,
+		WaitDelay:   30 * time.Second,
+	})
+
+	_, err := transport.Run(t.Context(), []string{testListCommand}, nil)
+	if !errors.Is(err, lima.ErrWorldWritableBinary) {
+		t.Errorf("Run error = %v, want ErrWorldWritableBinary", err)
 	}
 }
 
@@ -252,7 +706,9 @@ func setupVerifyBinarySafe(t *testing.T) verifyBinaryPaths {
 
 	tmpDir := t.TempDir()
 
-	regular := filepath.Join(tmpDir, "regular")
+	// Named "limactl": symlink targets must be the expected binary name (or
+	// the mise dispatcher) — resolveBinaryTarget rejects other names.
+	regular := filepath.Join(tmpDir, testLimactlBinary)
 
 	writeErr := os.WriteFile(regular, []byte(testVMName), 0o600)
 	if writeErr != nil {

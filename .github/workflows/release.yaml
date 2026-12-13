@@ -9,8 +9,6 @@
 # .releaserc.json. The `staging -> master` promotion merge, followed by a
 # workflow_dispatch on `master`, publishes the final `X.Y.Z`.
 #
-# push: [master] is gated: the first final release is a deliberate operator
-# act — the operator enables the trigger once the first cycle is verified.
 # Prerequisite: the v0.0.0 baseline tag must be an ancestor of `staging`
 # before the first staging push, else the first rc computes v1.0.0-rc.1.
 
@@ -18,12 +16,13 @@ name: release
 
 on:
   push:
-    branches: [master,staging]
+    branches: [staging]
     paths:
       - "**.go"
       - go.mod
       - go.sum
       - .github/workflows/release.yaml
+      - .releaserc.json
   workflow_dispatch:
 
 permissions:
@@ -62,6 +61,16 @@ jobs:
           # `goreleaser release` during the publish step.
           install-only: true
 
+      - name: Import GPG key
+        # SHA-pinned (v7.0.0) per the repo's third-party-action convention.
+        # The keyring must be ready before semantic-release invokes
+        # `goreleaser release`, whose signs block signs the checksums.
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        id: import_gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+
       - name: semantic-release
         # The exec plugin is not bundled with semantic-release: -p installs it
         # alongside so the plugin resolves (plain `npx semantic-release` fails
@@ -71,3 +80,6 @@ jobs:
           # semantic-release pushes the tag; GoReleaser (child of the exec
           # plugin) inherits it to create the GitHub Release.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GoReleaser's signs block signs the checksums with the imported
+          # key; goreleaser inherits this env from the parent step.
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

@@ -123,16 +123,15 @@ func buildLinkedResourcesController(path, home string) lima.Controller {
 }
 
 func buildLinkedResourcesYAML(suffix string) string {
-	imageURL := lima.TestAlpineImageURL
-	imageDigest := lima.TestAlpineImageDigest
+	image := testImage()
 
 	return "cpus: 2\n" +
 		"memory: 4GiB\n" +
 		"disk: 50GiB\n" +
 		"networks:\n  - lima: tf-lima-network-" + suffix + "\n" +
-		"images:\n  - location: " + imageURL + "\n" +
-		"    arch: aarch64\n" +
-		"    digest: " + imageDigest + "\n"
+		"images:\n  - location: " + image.Location + "\n" +
+		"    arch: " + string(image.Arch) + "\n" +
+		"    digest: " + image.Digest + "\n"
 }
 
 // verifyInstanceExists checks that an instance exists by name.

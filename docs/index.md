@@ -1,8 +1,8 @@
 ---
 page_title: "Provider: Lima"
 description: |-
-  Manages Lima virtual machines, disks, networks, and snapshots on macOS hosts
-  through the limactl CLI.
+  Manages Lima virtual machines, disks, networks, and snapshots on macOS,
+  Linux, and Windows hosts through the limactl CLI.
 ---
 <!--
   docs/index.md is generated from templates/index.md.tmpl plus the provider
@@ -17,18 +17,31 @@ description: |-
 # Lima Provider
 
 Manages [Lima](https://lima-vm.io) virtual machines, disks, networks, and
-snapshots declaratively on macOS hosts — the local machine plus any number of
-remote hosts reached over SSH.
+snapshots declaratively on macOS, Linux, and Windows hosts — the local machine
+plus any number of remote hosts reached over SSH.
 
-Lima runs lightweight Linux virtual machines on macOS using
-[Virtualization.framework](https://developer.apple.com/documentation/virtualization)
-(`vz`, Apple Silicon) or [QEMU](https://www.qemu.org/) (`qemu`). This provider
+Lima runs lightweight Linux virtual machines on macOS, Linux, and Windows —
+using [Virtualization.framework](https://developer.apple.com/documentation/virtualization)
+(`vz`, Apple Silicon) or [QEMU](https://www.qemu.org/) (`qemu`) on macOS, and
+[QEMU](https://www.qemu.org/) (`qemu`) on Linux and Windows. This provider
 orchestrates Lima exclusively through the supported `limactl` CLI lifecycle:
 it never writes to `~/.lima/`, never imports Lima's Go packages, and never
 parses human-oriented CLI tables.
 
 > **Unofficial.** Not affiliated with, endorsed by, or supported by the Lima
 > project or HashiCorp.
+
+## Supported platforms
+
+The provider manages Lima on macOS, Linux, and Windows hosts:
+
+- **macOS** — [Virtualization.framework](https://developer.apple.com/documentation/virtualization)
+  (`vz`, Apple Silicon) or [QEMU](https://www.qemu.org/) (`qemu`).
+- **Linux** — [QEMU](https://www.qemu.org/) (`qemu`).
+- **Windows** — [QEMU](https://www.qemu.org/) (`qemu`); no WSL required. The
+  provider ships `windows/amd64` and `windows/arm64` artifacts.
+
+Lima 2.3.0 or later is required.
 
 ## Example Usage
 
@@ -131,7 +144,8 @@ Each resource also accepts a `timeouts` block (`create`, `read`, `update`,
 | OpenTofu / Terraform | 1.x |
 | Lima | 2.3.0 (tested up to 2.3.1) |
 
-The provider is built for macOS hosts; Lima primarily targets macOS.
+The provider is built for macOS, Linux, and Windows hosts; Lima primarily
+targets macOS.
 
 ## Snapshot Support Caveat
 

@@ -26,6 +26,15 @@ const (
 	// (qemu-system-aarch64, not qemu-system-arm64).
 	testArchAARCH64 = "aarch64"
 
+	// testGoArchAMD64 and testGoArchARM64 are the Go architecture names
+	// (runtime.GOARCH values) used by the arch-mapping helpers and tests.
+	testGoArchAMD64 = "amd64"
+	testGoArchARM64 = "arm64"
+
+	// testGoOSDarwin is the Go OS name (runtime.GOOS value) for macOS hosts,
+	// used by the VZ skip guard and the host-edit VM/mount type helpers.
+	testGoOSDarwin = "darwin"
+
 	// testVMTypeQEMU and testVMTypeVZ are VM backend types used in test data.
 	testVMTypeQEMU = "qemu"
 	testVMTypeVZ   = "vz"
@@ -175,6 +184,18 @@ const (
 	testListCommand = "list"
 	testListOutput  = "list-output"
 
+	// testShimDispatcherName and testShimDispatchOutput are the fake mise
+	// dispatcher's name and stdout used in the shim dispatch tests.
+	testShimDispatcherName = "mise"
+	testShimDispatchOutput = "shim-dispatched"
+
+	// testShimWarningFragment is the distinctive substring of the mise shim
+	// dispatch warning. Transport-level tests assert its presence (dispatcher
+	// case) or absence (non-dispatcher case) in captured log output; matching
+	// on the fragment keeps assertions immune to other parallel tests' log
+	// output interleaving into the shared logger buffer.
+	testShimWarningFragment = "mise multi-call dispatcher"
+
 	// Remote host names used across SSH transport tests.
 	testRemoteHost = "host"
 
@@ -185,6 +206,9 @@ const (
 
 	// testMissingBinary is a binary name that never resolves via PATH.
 	testMissingBinary = "definitely-not-a-real-binary-xyz"
+
+	// testSSHBinary is the fake ssh binary name used across SSH transport tests.
+	testSSHBinary = "ssh"
 
 	// SSH arguments asserted in recorded argv.
 	testSSHBatchMode = "BatchMode=yes"

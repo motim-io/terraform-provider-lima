@@ -45,6 +45,20 @@ esac
 PLATFORM="${os}_${arch}"
 log "platform: ${PLATFORM}"
 
+# --- language guard (English-only examples) ------------------------------------
+# User-facing examples must be English (AGENTS.md). Runs before any CLI
+# download: the cheapest check first.
+set +e
+LC_ALL=C grep -rn '[^ -~]' "${REPO_ROOT}/examples/" --include='*.tf'
+guard_code=$?
+set -e
+if [ "${guard_code}" -gt 1 ]; then
+  die "language guard failed to run (grep exit ${guard_code})"
+fi
+if [ "${guard_code}" -eq 0 ]; then
+  die "non-ASCII characters found in examples/ — user-facing docs must be English (AGENTS.md)"
+fi
+
 # --- CLI resolution ---------------------------------------------------------------
 #
 # resolve_cli TOOL VERSION sets RESOLVED_CLI to the cached binary path (and
@@ -134,12 +148,11 @@ make -C "${REPO_ROOT}" build
 
 # --- dev_overrides CLI config (no init, ever) --------------------------------------------
 #
-# Same shape as the examples CI job: dev_overrides points the motim/lima
-# provider at the repo's bin/ directory, direct {} keeps everything else on
-# the default installation path. With dev_overrides the provider binary is
-# used directly and init would fail for a provider not published in the
-# registry, so no init is ever run; validate resolves the schema from the
-# dev override without it.
+# dev_overrides points the motim/lima provider at the repo's bin/ directory,
+# direct {} keeps everything else on the default installation path. With
+# dev_overrides the provider binary is used directly and init would fail for
+# a provider not published in the registry, so no init is ever run; validate
+# resolves the schema from the dev override without it.
 
 TF_RC="$(mktemp)"
 trap 'rm -f "${TF_RC}"' EXIT
