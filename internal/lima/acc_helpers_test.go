@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -204,4 +205,15 @@ func registerInstanceCleanupWithUnprotect(t *testing.T, svc *lima.Service, name 
 			t.Errorf("cleanup: DeleteInstance(%s) error = %v", resourceName, err)
 		}
 	})
+}
+
+// requireVZ skips the test unless the Virtualization.framework driver is
+// available. VZ is macOS-only; Linux hosts run Lima through QEMU, so a VZ
+// scenario cannot exist there.
+func requireVZ(t *testing.T) {
+	t.Helper()
+
+	if runtime.GOOS != "darwin" {
+		t.Skip("skipping VZ test (Virtualization.framework is macOS-only)")
+	}
 }

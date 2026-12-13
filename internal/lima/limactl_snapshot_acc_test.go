@@ -190,6 +190,7 @@ func deleteSnapshotAndVerify(t *testing.T, svc *lima.Service, instanceName, snap
 // sentinel error with a QEMU hint.
 func TestAccSnapshotUnsupportedOnVZ(t *testing.T) {
 	helpers.SkipTestAcc(t)
+	requireVZ(t)
 	t.Parallel()
 
 	svc := accService(t)
