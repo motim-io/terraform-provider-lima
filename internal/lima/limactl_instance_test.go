@@ -1801,6 +1801,7 @@ func TestTestImageForArch(t *testing.T) {
 // ── Host Edit Helpers ────────────────────────────────────────────────────────
 
 func TestHostEditVMType(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	if got := hostEditVMType("darwin"); got != lima.InstanceTypeVZ {
@@ -1813,6 +1814,7 @@ func TestHostEditVMType(t *testing.T) {
 }
 
 func TestHostEditMountType(t *testing.T) {
+	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	if got := hostEditMountType("darwin"); got != lima.MountTypeReverseSSHFS {
