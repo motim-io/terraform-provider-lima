@@ -14,8 +14,9 @@ import (
 // Per-test Lima home, cleanup, skip-guard, and host-type helpers shared by the acceptance tests.
 //
 // Every acceptance test builds its Service through accService(), which binds
-// the test to a private LIMA_HOME (a short /tmp/lima-test-* directory). Nothing
-// created through a Service from accService() is ever stored in the real ~/.lima.
+// the test to a private LIMA_HOME (a short lima-test-* directory under /tmp on
+// Unix hosts, or under the per-user temp dir on Windows). Nothing created
+// through a Service from accService() is ever stored in the real ~/.lima.
 //
 // Cleanup is registered immediately after each resource creation and never
 // swallows errors: a resource that failed to delete during cleanup is
@@ -28,11 +29,14 @@ const (
 	cleanupTimeout = 2 * time.Minute
 )
 
-// accHome returns a short private per-test Lima home under /tmp. t.TempDir()
-// is too long for Lima's socket path limit (UNIX_PATH_MAX=104): the socket
-// path is <home>/<instance-name>/ssh.sock.<random>, and Lima resolves the
-// default t.TempDir() path through the macOS symlink /tmp -> /private/tmp,
-// so no instance name could fit and every instance creation would fail.
+// accHome returns a short private per-test Lima home: under /tmp on Unix
+// hosts, under the per-user temp dir (os.TempDir()) on Windows. On Unix,
+// t.TempDir() is too long for Lima's socket path limit (UNIX_PATH_MAX=104):
+// the socket path is <home>/<instance-name>/ssh.sock.<random>, and Lima
+// resolves the default t.TempDir() path through the macOS symlink
+// /tmp -> /private/tmp, so no instance name could fit and every instance
+// creation would fail. Windows has no /tmp, and Lima uses no UNIX socket
+// paths there, so the limit does not apply and os.TempDir() is fine.
 // The directory is removed when the test ends; leftovers are swept by
 // TestMain.
 func accHome(t *testing.T) string {
@@ -41,7 +45,15 @@ func accHome(t *testing.T) string {
 	// A lint rule (usetesting) requires t.TempDir() in tests; it is exempted
 	// for the acceptance test files only. See the exclusions section in
 	// .golangci.yaml.
-	home, err := os.MkdirTemp("/tmp", "lima-test-")
+	dir := "/tmp"
+	if runtime.GOOS == "windows" {
+		// Windows has no /tmp. The UNIX socket path limit that forces /tmp on
+		// macOS does not apply there (Lima uses no UNIX sockets on Windows),
+		// so the per-user temp dir is fine.
+		dir = os.TempDir()
+	}
+
+	home, err := os.MkdirTemp(dir, "lima-test-")
 	if err != nil {
 		t.Fatalf("create per-test Lima home: %v", err)
 	}
