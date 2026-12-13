@@ -1,12 +1,12 @@
-# 4 instâncias em 1 rede, com 3 discos (um por instância Alpine+k0s).
+# 4 instances on 1 network, with 3 disks (one per Alpine+k0s instance).
 #
-#   - rede "network 1" (user-v2): tf-lima-network-1
-#   - instâncias 1–3: Alpine + k0s single-node na network 1, cada uma com um disco adicional
-#   - instância 4: Alpine puro na network 1
+#   - network "network 1" (user-v2): tf-lima-network-1
+#   - instances 1-3: Alpine + k0s single-node on network 1, each with an additional disk
+#   - instance 4: plain Alpine on network 1
 #
-# Requer limactl instalado e autenticado com o host macOS. Instâncias 1–3
-# recebem containerd desativado pelo template oficial "alpine" (k0s gerencia
-# o containerd), e recebem um provision que instala e inicia o k0s.
+# Requires limactl installed and authenticated with the macOS host. Instances 1-3
+# get containerd disabled by the official "alpine" template (k0s manages
+# containerd), and receive a provision that installs and starts k0s.
 
 terraform {
   required_providers {
@@ -19,16 +19,17 @@ terraform {
 provider "lima" {}
 
 # ---------------------------------------------------------------------------
-# Redes
+# Networks
 # ---------------------------------------------------------------------------
 
 resource "lima_network" "network_1" {
-  name = "tf-lima-network-1"
-  mode = "user-v2"
+  name    = "tf-lima-network-1"
+  mode    = "user-v2"
+  gateway = "192.168.42.1/24"
 }
 
 # ---------------------------------------------------------------------------
-# Discos adicionais (um por instância k0s)
+# Additional disks (one per k0s instance)
 # ---------------------------------------------------------------------------
 
 resource "lima_disk" "instance_1_disk" {
@@ -47,11 +48,11 @@ resource "lima_disk" "instance_3_disk" {
 }
 
 # ---------------------------------------------------------------------------
-# Instância 1: Alpine + k0s (single-node) na network 1
+# Instance 1: Alpine + k0s (single-node) on network 1
 #
-# O containerd fica desativado pelo template "alpine" (k0s traz o próprio,
-# e Alpine não tem systemd). provision/probes/networks/additional_disks/
-# copy_to_host/message são atributos tipados de primeira classe.
+# containerd stays disabled by the "alpine" template (k0s brings its own,
+# and Alpine has no systemd). provision/probes/networks/additional_disks/
+# copy_to_host/message are first-class typed attributes.
 # ---------------------------------------------------------------------------
 
 resource "lima_instance" "instance_1" {
@@ -125,7 +126,7 @@ resource "lima_instance" "instance_1" {
 }
 
 # ---------------------------------------------------------------------------
-# Instância 2: Alpine + k0s (single-node) na network 1
+# Instance 2: Alpine + k0s (single-node) on network 1
 # ---------------------------------------------------------------------------
 
 resource "lima_instance" "instance_2" {
@@ -199,7 +200,7 @@ resource "lima_instance" "instance_2" {
 }
 
 # ---------------------------------------------------------------------------
-# Instância 3: Alpine + k0s (single-node) na network 1
+# Instance 3: Alpine + k0s (single-node) on network 1
 # ---------------------------------------------------------------------------
 
 resource "lima_instance" "instance_3" {
@@ -273,7 +274,7 @@ resource "lima_instance" "instance_3" {
 }
 
 # ---------------------------------------------------------------------------
-# Instância 4: Alpine puro na network 1
+# Instance 4: plain Alpine on network 1
 # ---------------------------------------------------------------------------
 
 resource "lima_instance" "instance_4" {

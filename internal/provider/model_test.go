@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -435,6 +436,7 @@ func diskModelWithFormat(format types.String) limaProvider.DiskModel {
 		InstanceDir:  types.StringNull(),
 		MountPoint:   types.StringNull(),
 		FSType:       types.StringNull(),
+		Timeouts:     timeouts.Value{},
 	}
 }
 

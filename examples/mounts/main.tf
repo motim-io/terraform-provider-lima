@@ -1,11 +1,11 @@
-# Exemplo de mounts e port_forwards.
+# Mounts and port_forwards example.
 #
-#   - monta um diretório do host dentro do guest (reverse-sshfs por padrão)
-#   - monta outro em modo somente leitura
-#   - encaminha portas individuais e faixas de portas do guest para o host
+#   - mounts a host directory inside the guest (reverse-sshfs by default)
+#   - mounts another one in read-only mode
+#   - forwards individual ports and port ranges from the guest to the host
 #
-# Os mounts são aplicados via `limactl edit` quando a instância está parada;
-# a resource orquestra stop → edit → restore do estado de energia.
+# Mounts are applied via `limactl edit` when the instance is stopped;
+# the resource orchestrates stop -> edit -> restore of the power state.
 
 terraform {
   required_providers {
@@ -28,14 +28,14 @@ resource "lima_instance" "mounts_demo" {
 
   mounts = [
     {
-      # Montagem padrão (reverse-sshfs): caminho do host e ponto de montagem.
+      # Default mount (reverse-sshfs): host path and mount point.
       location    = "~/projects"
       mount_point = "/host-projects"
       writable    = true
     },
     {
-      # Montagem somente leitura, sem ponto de montagem explícito
-      # (Lima escolhe o padrão sob /mnt).
+      # Read-only mount, without an explicit mount point
+      # (Lima picks the default under /mnt).
       location = "/Users"
     },
   ]
@@ -47,7 +47,7 @@ resource "lima_instance" "mounts_demo" {
       proto      = "tcp"
     },
     {
-      # Faixa de portas: guest 3000-3010 → host 3000-3010.
+      # Port range: guest 3000-3010 -> host 3000-3010.
       guest_port_range = [3000, 3010]
       host_port_range  = [3000, 3010]
       proto            = "tcp"
@@ -55,13 +55,13 @@ resource "lima_instance" "mounts_demo" {
   ]
 
   message = <<-EOT
-    Os diretórios do host estão montados em /host-projects.
-    A aplicação de exemplo na porta 8080 do guest está acessível
-    em http://localhost:8080 no host.
+    The host directories are mounted at /host-projects.
+    The example application on guest port 8080 is reachable
+    at http://localhost:8080 on the host.
   EOT
 }
 
 output "mounts_demo_mount_point" {
-  description = "Ponto de montagem do diretório do host."
+  description = "Mount point of the host directory."
   value       = "/host-projects"
 }

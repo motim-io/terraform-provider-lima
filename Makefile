@@ -1,5 +1,5 @@
 BINARY := terraform-provider-lima
-VERSION := 0.1.0
+VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null || echo 0.1.0)
 HOSTNAME := motim
 ADDRESS := registry.opentofu.org/$(HOSTNAME)/lima
 TARGET := $(shell go env GOOS)_$(shell go env GOARCH)
@@ -19,6 +19,12 @@ lint:
 	fi
 	golangci-lint run ./...
 
+# Vulnerability scanning is a separate concern from lint (style/quality
+# gating), so it gets its own target instead of being folded into lint.
+.PHONY: vulncheck
+vulncheck: ## Scan for known vulnerabilities (govulncheck)
+	@govulncheck ./...
+
 .PHONY: fix
 fix:
 	go mod tidy
@@ -37,7 +43,11 @@ docs: ## Regenerate docs/ from templates/ and the provider schema
 	@#
 	@# tfplugindocs is pinned as a tool dependency in go.mod, so this runs the
 	@# same version everywhere and its checksum is in go.sum.
+	@#
+	@# cmd/docgen then injects the schema-derived mutability table into every
+	@# page, so docs/ stays fully generated end to end.
 	go tool tfplugindocs generate --provider-name lima
+	go run ./cmd/docgen
 
 .PHONY: docs-check
 docs-check: ## Fail if docs/ is not what templates/ and the schema produce
@@ -67,6 +77,34 @@ docs-check: ## Fail if docs/ is not what templates/ and the schema produce
 	echo "docs/ is up to date"; \
 	rm -f /tmp/docs-drift.diff
 
+# Local Terraform/OpenTofu compatibility matrix: validates examples/*/ against
+# every CLI version pinned in scripts/compat-versions.txt using dev_overrides
+# (no init, ever). compat-update is informational only: it prints the latest
+# stable releases next to the pinned versions and never edits the versions file.
+.PHONY: compat
+compat: ## Validate examples against pinned Terraform/OpenTofu versions
+	@bash scripts/compat.sh
+
+.PHONY: compat-update
+compat-update: ## Show latest stable Terraform/OpenTofu vs the pinned versions
+	@set -e; \
+	versions_file=scripts/compat-versions.txt; \
+	[ -f "$$versions_file" ] || { echo "compat-update: missing versions file: $$versions_file" >&2; exit 1; }; \
+	tofu_latest=$$(curl -s https://api.github.com/repos/opentofu/opentofu/releases/latest | grep '"tag_name"' | head -1 | sed 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/' | sed 's/^v//'); \
+	tf_latest=$$(curl -s https://api.github.com/repos/hashicorp/terraform/releases/latest | grep '"tag_name"' | head -1 | sed 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/' | sed 's/^v//'); \
+	tofu_pinned=$$(grep '^tofu ' "$$versions_file" | sed 's/^tofu //' | paste -sd ' ' -); \
+	tf_pinned=$$(grep '^terraform ' "$$versions_file" | sed 's/^terraform //' | paste -sd ' ' -); \
+	echo "compat-update: latest stable releases vs pinned versions"; \
+	echo "  informational only - edit $$versions_file to change the pins"; \
+	echo; \
+	echo "opentofu/opentofu:"; \
+	echo "  latest: $${tofu_latest:-<unavailable>}"; \
+	echo "  pinned: $${tofu_pinned:-<none>}"; \
+	echo; \
+	echo "hashicorp/terraform:"; \
+	echo "  latest: $${tf_latest:-<unavailable>}"; \
+	echo "  pinned: $${tf_pinned:-<none>}"
+
 .PHONY: update-go
 update-go:
 	go get -u ./...
@@ -74,7 +112,7 @@ update-go:
 .PHONY: update-mise
 update-mise:
 	mise trust ./mise.toml
-	mise upgrade
+	mise upgrade --bump
 
 .PHONY: update-brew
 update-brew:
@@ -117,45 +155,6 @@ version-sync-submodules:
 
 .PHONY: version-sync
 version-sync: version-sync-go version-sync-lima version-sync-submodules
-
-# --- Automation: daily "Update & test provider" job ---
-# All automation-* targets run from the main repo checkout; the project
-# operations inside the worktree are invoked as make -C $(AUTOMATION_WORKTREE) <target>.
-AUTOMATION_WORKTREE := automation-tf-lima-update
-AUTOMATION_COMMIT_MSG := chore: auto-update deps, maxTestedLimactlVersion e submodule tags
-
-.PHONY: automation-worktree-clean
-automation-worktree-clean:
-	git worktree remove --force $(AUTOMATION_WORKTREE) 2>/dev/null || true
-
-.PHONY: automation-worktree-add
-automation-worktree-add:
-	git worktree add $(AUTOMATION_WORKTREE) HEAD
-
-.PHONY: automation-commit
-automation-commit:
-	@git -C $(AUTOMATION_WORKTREE) add -A
-	@if git -C $(AUTOMATION_WORKTREE) diff --cached --quiet; then \
-		echo "automation-commit: nothing to commit"; \
-	else \
-		git -C $(AUTOMATION_WORKTREE) commit -m "$(AUTOMATION_COMMIT_MSG)"; \
-	fi
-
-.PHONY: automation-merge
-automation-merge:
-	@H=$$(git -C $(AUTOMATION_WORKTREE) rev-parse HEAD 2>/dev/null); \
-	if [ -z "$$H" ]; then \
-		echo "automation-merge: worktree $(AUTOMATION_WORKTREE) not found"; exit 1; \
-	fi; \
-	git merge $$H --no-edit
-
-.PHONY: automation-sync-main
-automation-sync-main:
-	git submodule update --init --recursive
-
-.PHONY: automation-worktree-remove
-automation-worktree-remove:
-	git worktree remove --force $(AUTOMATION_WORKTREE)
 
 .PHONY: test_unit
 test_unit: clean_coverage
@@ -202,7 +201,6 @@ clean_coverage:
 .PHONY: clean_misc
 clean_misc:
 	rm -fr *.test
-	rm -fr .superpowers
 
 .PHONY: clean_cache
 clean_cache:
@@ -211,17 +209,30 @@ clean_cache:
 .PHONY: clean
 clean: clean_bin clean_lima clean_coverage clean_cache clean_misc
 
+# --- Inspect: list tf-lima-* resources via limactl JSON output (jq) ---
+# Uses the same JSON forms the provider decodes (list / disk list / network
+# list --json, one JSON object per line); never parses the human-oriented
+# table. Requires jq (see Brewfile).
+
 .PHONY: inspect_instance
 inspect_instance:
-	limactl list | grep -E 'tf-lima-|NAME' || true
+	limactl list --json | jq -r 'select(.name | startswith("tf-lima-")) | .name'
 
 .PHONY: inspect_disk
 inspect_disk:
-	limactl disk list | grep -E 'tf-lima-|NAME'|| true
+	limactl disk list --json | jq -r 'select(.name | startswith("tf-lima-")) | .name'
 
 .PHONY: inspect_network
 inspect_network:
-	limactl network list | grep -E 'tf-lima-|NAME' || true
+	limactl network list --json | jq -r 'select(.name | startswith("tf-lima-")) | .name'
 
 .PHONY: inspect
 inspect: inspect_instance inspect_disk inspect_network
+
+.PHONY: cloc
+cloc:
+	printf "Go Test\n    filter remove_matches ^\s*//\n    filter call_regexp_common C\n    extension go_test_custom\n    3rd_gen_scale 2.50\n" > /tmp/cloc_def.txt && \
+	cloc --quiet --vcs=git --read-lang-def=/tmp/cloc_def.txt --match-f='_test\.go$$' --force-lang="Go Test,go" --report-file=/tmp/cloc_t.txt . && \
+	cloc --quiet --vcs=git --not-match-f='_test\.go$$' --report-file=/tmp/cloc_p.txt . && \
+	cloc --quiet --read-lang-def=/tmp/cloc_def.txt --sum-reports /tmp/cloc_p.txt /tmp/cloc_t.txt && \
+	rm -f /tmp/cloc_*

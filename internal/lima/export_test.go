@@ -3,6 +3,7 @@ package lima
 import (
 	"context"
 	"io"
+	"os/exec"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -45,6 +46,10 @@ func DeepCopyFunc(input any) any {
 	return helpers.DeepCopy(input)
 }
 
+func DefaultLimaHomeFunc() string {
+	return defaultLimaHome()
+}
+
 func DocImagesFunc(doc map[string]any) []any {
 	return docImages(doc)
 }
@@ -85,6 +90,14 @@ func ParseVersionOutputFunc(factory abi.VersionFactory, out string) (abi.GoVersi
 	return parseVersionOutput(factory, out)
 }
 
+func MustParseVersionFunc(factory abi.VersionFactory, version string) abi.GoVersion {
+	return mustParseVersion(factory, version)
+}
+
+func MustNewConfigRouterFunc(opts ConfigRouterOptions) *ConfigRouter {
+	return mustNewConfigRouter(opts)
+}
+
 func RedactArgsFunc(args []string) []string {
 	return redactArgs(args)
 }
@@ -113,6 +126,18 @@ func ResolveSymlinkFunc(path string) (string, error) {
 	return resolveSymlink(path)
 }
 
+func ResolveBinaryTargetFunc(path, name string) (string, string, error) {
+	return resolveBinaryTarget(path, name)
+}
+
+func ExecValidatedBinaryFunc(ctx context.Context, binary, argv0 string, args []string) *exec.Cmd {
+	return execValidatedBinary(ctx, binary, argv0, args)
+}
+
+func ShimDispatchWarningFunc(path, target, invoked string) string {
+	return shimDispatchWarning(path, target, invoked)
+}
+
 func VerifyBinarySafeFunc(path string) (string, error) {
 	return verifyBinarySafe(path)
 }
@@ -129,8 +154,20 @@ func IsDiskShrinkFunc(err error) bool {
 	return isDiskShrink(err)
 }
 
+func IsDiskInUseFunc(err error) bool {
+	return isDiskInUse(err)
+}
+
 func IsInstanceProtectedFunc(err error) bool {
 	return isInstanceProtected(err)
+}
+
+func IsInstanceExistsFunc(err error) bool {
+	return isInstanceExists(err)
+}
+
+func IsNetworkExistsFunc(err error) bool {
+	return isNetworkExists(err)
 }
 
 func LockHomeInstanceFunc(km *KeyedLock, home, instance string) {
@@ -203,12 +240,12 @@ func UnsupportedLimactlVersionErr(installed, minimum string) error {
 // ── Constants exported for testing ──────────────────────────────────────────
 
 const (
-	DefaultSSHSockSuffix        = defaultSSHSockSuffix
-	DefaultSSHSockRandomLen     = defaultSSHSockRandomLen
+	DefaultSSHSockSuffix        = helpers.SSHSockSuffix
+	DefaultSSHSockRandomLen     = helpers.SSHSockRandomLen
 	DefaultTtyFalseFlag         = defaultTtyFalseFlag
 	DefaultSubCommandCreate     = defaultSubCommandCreate
 	DefaultSubCommandClone      = defaultSubCommandClone
-	DefaultUnixPathMax          = defaultUnixPathMax
+	DefaultUnixPathMax          = helpers.UnixPathMax
 	DefaultYAMLIndent           = defaultYAMLIndent
 	DefaultLimactlBinary        = defaultLimactlBinary
 	DefaultSSHBinary            = defaultSSHBinary

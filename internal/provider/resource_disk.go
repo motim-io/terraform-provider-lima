@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
@@ -29,10 +31,11 @@ func (r *diskResource) Metadata(_ context.Context, req resource.MetadataRequest,
 }
 
 // Schema defines the disk attributes.
-func (r *diskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *diskResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	attrs := diskIdentityAttributes()
 	maps.Copy(attrs, diskCreateAttributes())
 	maps.Copy(attrs, diskComputedAttributes())
+	attrs[attrTimeouts] = timeouts.AttributesAll(ctx)
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima disk.\n\n" +
@@ -56,9 +59,7 @@ func (r *diskResource) Configure(_ context.Context, req resource.ConfigureReques
 // Create creates the disk via the lima library, or imports it from the
 // create-only `source` attribute when one is set.
 func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -70,6 +71,9 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -92,9 +96,7 @@ func (r *diskResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 // Read refreshes the Terraform state from the live disk.
 func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -107,25 +109,13 @@ func (r *diskResource) Read(ctx context.Context, _ resource.ReadRequest, resp *r
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
-	if !ok {
-		return
-	}
-
-	listHostResource(ctx, resp.State, model.Name.ValueString(), services.Disk.ListDisk,
-		domain.ErrDiskNotFound, "Unable to Read Disk",
-		func(live domain.Disk) {
-			model.ApplyDisk(live)
-			resp.State.Set(ctx, &model)
-		},
-		&resp.Diagnostics)
+	readHostResource(ctx, r.client, resp, &model, model.Timeouts.Read, model.Host, model.Name.ValueString(),
+		diskListFrom, domain.ErrDiskNotFound, "Unable to Read Disk", applyDiskModel)
 }
 
 // Update resizes the disk when the size changed in the plan.
 func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -144,6 +134,9 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, plan.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, plan.Host, &resp.Diagnostics)
 	if !ok {
@@ -182,9 +175,7 @@ func (r *diskResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 // Delete removes the disk from Lima.
 func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -196,6 +187,9 @@ func (r *diskResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -242,6 +236,11 @@ func diskModelName(model *DiskModel) string { return model.Name.ValueString() }
 // applyDiskModel applies the live disk state to the model.
 func applyDiskModel(model *DiskModel, disk domain.Disk) { model.ApplyDisk(disk) }
 
+// diskListFrom extracts the disk list function from the host's services.
+func diskListFrom(services HostServices) func(context.Context, string) (domain.Disk, error) {
+	return services.Disk.ListDisk
+}
+
 // diskCreateInput is the validated create input for a lima_disk resource.
 type diskCreateInput struct {
 	name      string
@@ -264,6 +263,10 @@ func diskCreateInputFromModel(model *DiskModel) (diskCreateInput, error) {
 	sizeBytes, err := helpers.ParseSize(model.Size.ValueString())
 	if err != nil {
 		return cfg, fmt.Errorf("invalid disk size %q: %w", model.Size.ValueString(), err)
+	}
+
+	if sizeBytes <= 0 {
+		return cfg, fmt.Errorf("invalid disk size %q: %w", model.Size.ValueString(), errNonPositiveDiskSize)
 	}
 
 	cfg.name = model.Name.ValueString()
@@ -337,6 +340,43 @@ func validateDiskSourceExclusivity(model *DiskModel, diags *diag.Diagnostics) {
 	}
 }
 
+// diskFormatValidator restricts the disk format at plan time to the values
+// Lima accepts: `limactl disk create --format` validates the same set and
+// would reject anything else only at apply time.
+type diskFormatValidator struct{}
+
+var _ validator.String = diskFormatValidator{}
+
+// Description implements the validator describer.
+func (diskFormatValidator) Description(context.Context) string {
+	return "format must be `qcow2` or `raw`"
+}
+
+// MarkdownDescription implements the validator describer.
+func (diskFormatValidator) MarkdownDescription(context.Context) string {
+	return "format must be `qcow2` or `raw`"
+}
+
+// ValidateString rejects formats outside the set Lima accepts. Null and
+// unknown values pass through: format is optional and defaults to qcow2.
+func (diskFormatValidator) ValidateString(
+	_ context.Context, req validator.StringRequest, resp *validator.StringResponse,
+) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	value := req.ConfigValue.ValueString()
+	if value != string(domain.DiskFormatQcow2) && value != string(domain.DiskFormatRaw) {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Disk Format",
+			fmt.Sprintf("Invalid disk format %q: format must be %q or %q.",
+				value, domain.DiskFormatQcow2, domain.DiskFormatRaw),
+		)
+	}
+}
+
 // diskIdentityAttributes returns the identity attributes of a lima_disk.
 func diskIdentityAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
@@ -378,6 +418,7 @@ func diskCreateAttributes() map[string]schema.Attribute {
 		attrFormat: schema.StringAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
+			Validators:    []validator.String{diskFormatValidator{}},
 			Description: "Disk format (`qcow2` or `raw`). Defaults to `qcow2`. " +
 				"Lima may store a different format than requested (the vz driver requires " +
 				"raw images); see `actual_format` for what Lima reports. " +

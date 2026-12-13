@@ -195,3 +195,38 @@ func TestInt64OrEnvInvalid(t *testing.T) {
 		}
 	})
 }
+
+func TestInt64OrEnvNegative(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	// Not parallel: uses t.Setenv.
+
+	t.Run("negative attribute errors", func(t *testing.T) {
+		t.Setenv(envTimeoutSeconds, "")
+
+		_, err := limaProvider.Int64OrEnv(types.Int64Value(-5), envTimeoutSeconds)
+		if err == nil {
+			t.Fatal("Int64OrEnv() expected error for negative attribute, got none")
+		}
+
+		if !strings.Contains(err.Error(), "-5") {
+			t.Errorf("error = %q, want it to name the negative attribute value", err.Error())
+		}
+
+		if !strings.Contains(err.Error(), "must not be negative") {
+			t.Errorf("error = %q, want it to report the negative value", err.Error())
+		}
+	})
+
+	t.Run("negative env errors", func(t *testing.T) {
+		t.Setenv(envStartTimeoutSeconds, "-5")
+
+		_, err := limaProvider.Int64OrEnv(types.Int64Null(), envStartTimeoutSeconds)
+		if err == nil {
+			t.Fatal("Int64OrEnv() expected error for negative env value, got none")
+		}
+
+		if !strings.Contains(err.Error(), envStartTimeoutSeconds) {
+			t.Errorf("error = %q, want it to name the env key %q", err.Error(), envStartTimeoutSeconds)
+		}
+	})
+}

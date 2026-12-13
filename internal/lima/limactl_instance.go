@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
-
-	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // validateYAMLConfig checks that the YAML config is valid.
@@ -32,7 +33,8 @@ func validateYAMLConfig(yamlData []byte) error {
 	return nil
 }
 
-// CreateInstance runs `Limactl create` for a new instance.
+// CreateInstance runs `Limactl create` for a new instance. A name collision
+// is wrapped with ErrInstanceExists; a disk-in-use refusal with ErrDiskInUse.
 func (l Controller) CreateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
 	err := validateSocketPath(name, l.Home)
 	if err != nil {
@@ -52,14 +54,58 @@ func (l Controller) CreateInstance(ctx context.Context, name string, resolved *R
 		cmdArgs = append(cmdArgs, "-")
 
 		_, err := l.RunWithStdin(ctx, cmdArgs, bytes.NewReader(resolved.YAML))
-		if err != nil {
-			return err
+		if err != nil && isInstanceExists(err) {
+			return fmt.Errorf("%w: %w", ErrInstanceExists, err)
 		}
 
-		return nil
+		if err != nil && isDiskInUse(err) {
+			return fmt.Errorf("%w: %w", ErrDiskInUse, err)
+		}
+
+		return err
 	}
 
 	return ErrCreateInstanceRequiresConfig
+}
+
+// ValidateInstance runs `Limactl validate` on the resolved config — Lima's
+// authoritative template validation (full limayaml load + validate + VM type
+// resolution). Lima reads a config from a file path and derives the instance
+// name from that file name, so the YAML is written to a private temp directory
+// first. The name is used only for error context: the provider does not
+// constrain name shape, so it is not safe to embed in a file path.
+func (l Controller) ValidateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error {
+	if resolved == nil || len(resolved.YAML) == 0 {
+		return nil
+	}
+
+	dir, err := os.MkdirTemp("", validateTempDirPattern)
+	if err != nil {
+		// coverage: MkdirTemp fails only when the system temp dir is unwritable.
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	configPath := filepath.Join(dir, validateTempFileName)
+
+	err = os.WriteFile(configPath, resolved.YAML, validateTempFilePerm)
+	if err != nil {
+		// coverage: WriteFile on a fresh file in a private dir never fails.
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	_, err = l.Run(ctx, defaultSubCommandValidate, defaultTtyFalseFlag, configPath)
+	if err != nil {
+		return fmt.Errorf("validate instance %q: %w", name, err)
+	}
+
+	return nil
+}
+
+// isInstanceExists reports whether err indicates an instance name collision.
+func isInstanceExists(err error) bool {
+	return isErrorReason(err, ErrInstanceExists, "already exists")
 }
 
 // isInstanceProtected reports whether err indicates a protected instance.
@@ -67,10 +113,27 @@ func isInstanceProtected(err error) bool {
 	return isErrorReason(err, ErrInstanceProtected, "protected")
 }
 
-// StartInstance runs `Limactl start`.
-// The timeout is applied by the Service via withStartTimeout.
-func (l Controller) StartInstance(ctx context.Context, name string) error {
-	_, err := l.Run(ctx, "start", name)
+// StartInstance runs `Limactl start` with the given start timeout passed via
+// --timeout: Lima waits for the instance to reach Running and exits
+// gracefully when the timeout expires (its default is 10 minutes). A
+// non-positive timeout omits the flag and keeps Lima's own default. A name
+// collision is wrapped with ErrInstanceExists; a disk-in-use refusal — an
+// additional disk locked by another instance — is wrapped with ErrDiskInUse.
+func (l Controller) StartInstance(ctx context.Context, name string, timeout time.Duration) error {
+	cmdArgs := []string{"start", name}
+
+	if timeout > 0 {
+		cmdArgs = append(cmdArgs, "--timeout="+timeout.String())
+	}
+
+	_, err := l.Run(ctx, cmdArgs...)
+	if err != nil && isInstanceExists(err) {
+		return fmt.Errorf("%w: %w", ErrInstanceExists, err)
+	}
+
+	if err != nil && isDiskInUse(err) {
+		return fmt.Errorf("%w: %w", ErrDiskInUse, err)
+	}
 
 	return err
 }
@@ -114,26 +177,40 @@ func (l Controller) EditInstance(ctx context.Context, name string, resolved *Res
 	return err
 }
 
-// DeleteInstance runs `Limactl delete`.
+// DeleteInstance runs `Limactl delete`. The CLI refuses to delete a protected
+// instance; that refusal is wrapped with ErrInstanceProtected.
 func (l Controller) DeleteInstance(ctx context.Context, name string) error {
 	_, err := l.Run(ctx, "delete", "--force", defaultTtyFalseFlag, name)
+	if err != nil && isInstanceProtected(err) {
+		return fmt.Errorf("%w: %w", ErrInstanceProtected, err)
+	}
 
 	return err
 }
 
 // EnableAutostart runs `Limactl autostart enable` with the declarative
-// flags: `--condition=<condition>` and `--keep-alive=<keepAlive>` (autostart.go:
-// condition defaults to "login", keep-alive to true). An empty condition falls
-// back to Lima's default.
-func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
+// flags: `--condition=<condition>`, `--keep-alive=<keepAlive>`, and (when
+// non-empty) `--user=<user>` (autostart.go: condition defaults to "login",
+// keep-alive to true, user to $USER). An empty condition falls back to Lima's
+// default; the user flag is only honored by Lima with the "boot" condition.
+func (l Controller) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error {
 	if condition == "" {
 		condition = defaultAutostartCondition
 	}
 
-	_, err := l.Run(ctx, "autostart", "enable",
-		"--condition="+condition,
+	args := []string{
+		"autostart", "enable",
+		"--condition=" + condition,
 		fmt.Sprintf("--keep-alive=%t", keepAlive),
-		name)
+	}
+
+	if user != "" {
+		args = append(args, "--user="+user)
+	}
+
+	args = append(args, name)
+
+	_, err := l.Run(ctx, args...)
 
 	return err
 }
@@ -212,21 +289,7 @@ func (l Controller) ListInstance(ctx context.Context, name string) (Instance, er
 
 // ListAllInstances returns all Lima instances via `limactl list --json`.
 func (l Controller) ListAllInstances(ctx context.Context) ([]Instance, error) {
-	out, err := l.Run(ctx, "list", "--json")
-	if err != nil {
-		return nil, err
-	}
-
-	instances, err := helpers.ParseJSONLines[Instance](out)
-	if err != nil {
-		return nil, fmt.Errorf("parse Limactl list output: %w", err)
-	}
-
-	if instances == nil {
-		return []Instance{}, nil
-	}
-
-	return instances, nil
+	return l.listJSONLines[Instance](ctx, "list", "list", "--json")
 }
 
 // ResolveTemplate expands a template reference into its effective YAML configuration.
@@ -292,7 +355,7 @@ func verifyTemplate(ctx context.Context, client TemplateClient, ref string, inst
 // ExecInInstance runs a command inside the guest VM via `limactl shell`.
 // The command is executed non-interactively using `sh -c`.
 func (l Controller) ExecInInstance(ctx context.Context, name string, command string) error {
-	_, err := l.Run(ctx, "shell", "--tty=false", name, "--", "sh", "-c", command)
+	_, err := l.Run(ctx, "shell", defaultTtyFalseFlag, name, "--", "sh", "-c", command)
 
 	return err
 }

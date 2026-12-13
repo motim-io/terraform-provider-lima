@@ -3,6 +3,7 @@ package provider_test
 import (
 	"context"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -1035,5 +1036,35 @@ func TestSnapshotModifyPlanUnknownHost(t *testing.T) {
 
 	if resp.Diagnostics.HasError() {
 		t.Errorf("ModifyPlan() diagnostics = %v, want none (best-effort skip)", resp.Diagnostics)
+	}
+}
+
+// TestSnapshotOrphanDiagnostic pins the F16 orphan-aware diagnostic: when
+// the snapshot WAS created in Lima but the tag resolution fails, the
+// diagnostic must say so and give the reconcile remedy (list, then delete
+// by id).
+func TestSnapshotOrphanDiagnostic(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeSnapshotService()
+	svc.findErr = domain.ErrSnapshotTagAmbiguous
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[3]()
+	configureResource(t, res, newSnapshotClient(svc, nil))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, snapshotAttrs(nil)), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("Create() expected error diagnostic, got none")
+	}
+
+	detail := resp.Diagnostics[0].Detail()
+
+	for _, want := range []string{"created", instanceName, snapshotTag,
+		"limactl snapshot list", "limactl snapshot delete"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("Create() diagnostic detail = %q, want substring %q", detail, want)
+		}
 	}
 }

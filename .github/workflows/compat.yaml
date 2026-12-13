@@ -1,0 +1,59 @@
+# Compatibility matrix: validates every examples/*/ directory against every
+# Terraform/OpenTofu CLI version pinned in scripts/compat-versions.txt — the
+# single source of truth for the pinned versions. The workflow does not
+# duplicate the version list; scripts/compat.sh reads the file and runs the
+# full versions x examples grid in one invocation.
+#
+# Active: the repository is published on GitHub, so the matrix runs on pull
+# requests and on demand.
+
+name: compatibility
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "**.tf"
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/compat.yaml
+      - scripts/**
+      - Makefile
+  pull_request:
+    branches: [master, staging]
+    paths:
+      - "**.tf"
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/compat.yaml
+      - scripts/**
+      - Makefile
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Compatibility matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The script detects the platform (ubuntu runners are linux_amd64),
+      # downloads the pinned CLI binaries, builds the provider (make build),
+      # and validates every example against every pinned version. It never
+      # runs init: dev_overrides (configured inside the script) resolve the
+      # provider binary directly.
+      - name: Run compatibility matrix
+        run: bash scripts/compat.sh

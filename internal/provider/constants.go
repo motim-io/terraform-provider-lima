@@ -1,6 +1,11 @@
 package provider
 
-import "time"
+import (
+	"regexp"
+	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
+)
 
 // Schema attribute names shared across resources and data sources.
 const (
@@ -142,12 +147,16 @@ const (
 	attrNestedVirtualization  = "nested_virtualization"
 	attrPlain                 = "plain"
 	attrMessage               = "message"
+	attrErrors                = "errors"
 	attrProtected             = "protected"
 	attrAutostart             = "autostart"
 	attrAutostartCondition    = "autostart_condition"
 	attrAutostartKeepAlive    = "autostart_keep_alive"
+	attrAutostartUser         = "autostart_user"
 	attrRunning               = "running"
 	attrStatus                = "status"
+	attrRawStatus             = "raw_status"
+	attrConfigHash            = "config_hash"
 	attrHostname              = "hostname"
 	attrDir                   = "dir"
 	attrSSHAddress            = "ssh_address"
@@ -209,18 +218,17 @@ const (
 	attrIdentityFile     = "identity_file"
 	attrStartTimeoutSecs = "start_timeout_seconds"
 	attrTimeoutSecs      = "timeout_seconds"
+	attrDefaultTimeout   = "default_timeout"
+	attrTimeouts         = "timeouts"
 	attrEnvironment      = "environment"
 	// snapshot resource.
 	attrTag       = "tag"
 	attrCreatedAt = "created_at"
 )
 
-// statusRunning is the Lima instance status value reported while the VM is up.
-const statusRunning = "Running"
-
-// statusStopped is the Lima instance status value reported while the VM is
-// down. Both settled statuses allow list reconciliation.
-const statusStopped = "Stopped"
+// statusRunning is the Lima instance status value reported while the VM is up,
+// owned by domain (single source of truth for the wire vocabulary).
+const statusRunning = domain.StatusRunning
 
 // templateExprMarker marks Go template expressions in declared string fields
 // (e.g. mount locations). Lima executes them at load, so comparing the
@@ -240,6 +248,17 @@ const summaryInvalidDiskConfig = "Invalid Disk Configuration"
 // lima_network configuration (mode/gateway/interface cross-validation).
 const summaryInvalidNetworkConfig = "Invalid Network Configuration"
 
+// summaryInvalidInstanceConfig is the diagnostic summary for invalid
+// lima_instance configuration (cross-attribute validation).
+const summaryInvalidInstanceConfig = "Invalid Instance Configuration"
+
+// instanceNameMaxLen is the maximum length Lima accepts for an instance name.
+const instanceNameMaxLen = 76
+
+// instanceNameRe is Lima's instance name pattern: alphanumeric segments
+// joined by single ., _ or - separators.
+var instanceNameRe = regexp.MustCompile(`^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`)
+
 // defaults applied to provider configuration when the user does not set them.
 const (
 	defaultTimeout      = 20 * time.Minute
@@ -256,4 +275,16 @@ const (
 	// hostQueryDescription is the shared schema description of the host
 	// attribute on host-aware data sources.
 	hostQueryDescription = "Host to query. Defaults to the implicit local host."
+
+	// instanceHostnameDescription is the shared schema description of an
+	// instance's hostname attribute.
+	instanceHostnameDescription = "Instance hostname."
+
+	// instanceLimaVersionDescription is the shared schema description of the
+	// Lima version that created an instance.
+	instanceLimaVersionDescription = "Lima version that created the instance."
+
+	// autostartConditionBoot is Lima's boot autostart condition. It is the
+	// only condition under which autostart_user (limactl --user) is honored.
+	autostartConditionBoot = "boot"
 )

@@ -17,7 +17,7 @@ Manages a Lima VM instance.
 
 ### Required
 
-- `name` (String) Lima instance name.
+- `name` (String) Lima instance name. Changes rename the instance in place (`limactl rename`).
 
 ### Optional
 
@@ -27,10 +27,11 @@ Manages a Lima VM instance.
 - `autostart` (Boolean) Start the instance at boot.
 - `autostart_condition` (String) Autostart trigger: `login` starts the instance when a user session opens; `boot` starts it at system boot (headless). Only relevant when `autostart = true`.
 - `autostart_keep_alive` (Boolean) Let Lima restart the instance when the host agent exits unexpectedly. Only relevant when `autostart = true`.
+- `autostart_user` (String) macOS-only: the username the instance runs as when `autostart_condition = "boot"`. Defaults to the current user (`$USER`). Lima ignores it under any other condition.
 - `block_devices` (List of String) Host block devices to attach to the instance (e.g. `/dev/disk4`); Lima attaches them to the guest rather than excluding them. Editable in place. Requires the `vz` backend and a privileged sudoers helper — generate it with `limactl sudoers --block-device=<device>` and install it under `/etc/sudoers.d/`; without it, starting the instance fails.
 - `ca_certs` (Attributes) CA certificate configuration. (see [below for nested schema](#nestedatt--ca_certs))
 - `clone_from` (String) Source Lima instance name to clone from. Mutually exclusive with `template`, `config`, and `images`. Uses `limactl clone` under the hood.
-- `config` (String) Full Lima YAML document. Overlays on top of `template` when both are set.
+- `config` (String) Full Lima YAML document. Overlays on top of `template` when both are set. An explicit `null` removes a key the template contributed (e.g. `mounts: null` drops the template's mounts); a typed attribute set for the same key wins.
 - `containerd` (Attributes) Built-in containerd installer configuration. (see [below for nested schema](#nestedatt--containerd))
 - `copy_to_host` (Attributes List) Copy-to-host entries. (see [below for nested schema](#nestedatt--copy_to_host))
 - `cpus` (Number) Number of virtual CPUs.
@@ -56,7 +57,7 @@ Manages a Lima VM instance.
 - `os` (String) Guest OS (e.g. `macOS`, `Linux`, `Windows`).
 - `os_opts` (Attributes) OS-specific options (macOS/Windows). (see [below for nested schema](#nestedatt--os_opts))
 - `param` (Map of String) Guest-side parameters. Editable in place; the declared map replaces the live one wholesale.
-- `plain` (Boolean) Disable Lima extra features (containerd, DNS, etc.).
+- `plain` (Boolean) Disable Lima extra features (containerd, DNS, etc.). Mounts and port forwards are ignored when plain mode is enabled.
 - `port_forwards` (Attributes List) Host-guest port forwards. Editable in place; entries contributed by Lima templates are preserved across edits; changes made outside Terraform are reconciled into state on refresh. (see [below for nested schema](#nestedatt--port_forwards))
 - `probes` (Attributes List) Guest readiness probes. (see [below for nested schema](#nestedatt--probes))
 - `propagate_proxy_env` (Boolean) Propagate proxy environment variables into the guest.
@@ -65,6 +66,7 @@ Manages a Lima VM instance.
 - `running` (Boolean) Desired power state. `true` starts the VM so `on_create` runs on a booted guest; `false` stops it. A failed graceful stop is retried once with `limactl stop --force`.
 - `ssh` (Attributes) SSH configuration. Editable in place; the declared block replaces the live one wholesale. (see [below for nested schema](#nestedatt--ssh))
 - `template` (String) Lima template reference (e.g. `template:ubuntu`) or a local template file path. Mutually exclusive with `images`.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 - `timezone` (String) Timezone (e.g. `America/Sao_Paulo`).
 - `tpm` (Boolean) Enable /dev/tpm in the guest.
 - `upgrade_packages` (Boolean) Upgrade installed packages during the first boot.
@@ -75,15 +77,18 @@ Manages a Lima VM instance.
 
 ### Read-Only
 
+- `config_hash` (String) SHA-256 hash of the resolved deterministic Lima configuration; changes when the effective config drifts.
 - `dir` (String) Lima instance directory.
+- `errors` (List of String) Guest errors reported by Lima for this instance.
 - `hostname` (String) Instance hostname.
 - `id` (String) Host-qualified instance identifier <host>/<name>. This is the resource identifier.
 - `lima_version` (String) Lima version that created the instance.
+- `raw_status` (String) Raw Lima instance status before normalization (e.g. `Running`, `Broken`).
 - `ssh_address` (String) SSH address for the instance.
 - `ssh_config_file` (String) SSH config file for the instance.
 - `ssh_local_port` (Number) Local port for the SSH connection.
 - `ssh_user` (String) Guest SSH user reported by Lima (config `user.name`).
-- `status` (String) Current Lima instance status (e.g. `Running`, `Stopped`).
+- `status` (String) Normalized instance status: `running`, `stopped`, `creating`, `broken`, or `unknown`.
 
 <a id="nestedatt--additional_disks"></a>
 ### Nested Schema for `additional_disks`
@@ -297,15 +302,12 @@ Optional:
 <a id="nestedatt--networks"></a>
 ### Nested Schema for `networks`
 
-Required:
-
-- `name` (String) Name of the network (a managed lima_network resource reference).
-
 Optional:
 
 - `interface` (String) Interface name.
 - `mac_address` (String) MAC address.
 - `metric` (Number) Routing metric.
+- `name` (String) Name of the network (a managed lima_network resource reference). Mutually exclusive with `socket`.
 - `socket` (String) QEMU socket — mutually exclusive with `name`.
 - `vz_nat` (Boolean) Attach via vzNAT (VZ only, no root privilege required).
 
@@ -436,6 +438,17 @@ Optional:
 - `over_vsock` (Boolean) Serve SSH over vsock.
 
 
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Read operations occur during any refresh or planning operation when refresh is enabled.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+
 <a id="nestedatt--user"></a>
 ### Nested Schema for `user`
 
@@ -498,3 +511,74 @@ Optional:
 
 - `binfmt` (Boolean) Enable binfmt.
 - `enabled` (Boolean) Enable Rosetta.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| additional_disks | Editable in place |
+| arch | Replaces on real change |
+| audio | Replaces on real change |
+| autostart | Editable in place |
+| autostart_condition | Editable in place |
+| autostart_keep_alive | Editable in place |
+| autostart_user | Editable in place |
+| block_devices | Editable in place |
+| ca_certs | Replaces on real change |
+| clone_from | Replaces on real change |
+| config | Replaces on real change |
+| config_hash | Computed |
+| containerd | Replaces on real change |
+| copy_to_host | Replaces on real change |
+| cpus | Editable in place |
+| dir | Computed |
+| disk | Grow-only (shrinking blocked) |
+| dns | Editable in place |
+| env | Replaces on real change |
+| errors | Computed |
+| firmware | Replaces on real change |
+| guest_install_prefix | Replaces on real change |
+| host | Requires replacement |
+| host_resolver | Replaces on real change |
+| hostname | Computed |
+| id | Computed |
+| images | Replaces on real change |
+| lifecycle_command | Editable in place |
+| lima_version | Computed |
+| memory | Editable in place |
+| message | Requires replacement |
+| minimum_lima_version | Replaces on real change |
+| mount_inotify | Editable in place |
+| mount_type | Editable in place |
+| mount_types_unsupported | Replaces on real change |
+| mounts | Editable in place |
+| name | Editable in place |
+| nested_virtualization | Editable in place |
+| network_opts | Replaces on real change |
+| networks | Editable in place |
+| os | Replaces on real change |
+| os_opts | Replaces on real change |
+| param | Editable in place |
+| plain | Replaces on real change |
+| port_forwards | Editable in place |
+| probes | Replaces on real change |
+| propagate_proxy_env | Replaces on real change |
+| protected | Requires replacement |
+| provision | Replaces on real change |
+| raw_status | Computed |
+| running | Requires replacement |
+| ssh | Editable in place |
+| ssh_address | Computed |
+| ssh_config_file | Computed |
+| ssh_local_port | Computed |
+| ssh_user | Computed |
+| status | Computed |
+| template | Replaces on real change |
+| timeouts | Editable in place |
+| timezone | Replaces on real change |
+| tpm | Replaces on real change |
+| upgrade_packages | Replaces on real change |
+| user | Replaces on real change |
+| video | Editable in place |
+| vm_opts | Editable in place |
+| vm_type | Editable in place |

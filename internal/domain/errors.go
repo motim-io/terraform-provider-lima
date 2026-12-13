@@ -7,8 +7,16 @@ import "errors"
 var (
 	// ErrInstanceNotFound is returned when a Lima instance is not found.
 	ErrInstanceNotFound = errors.New("lima instance not found")
+	// ErrInstanceExists is returned when an instance with the given name
+	// already exists. The controller wraps the limactl collision error with it.
+	ErrInstanceExists = errors.New("lima instance already exists")
 	// ErrInstanceProtected is returned when trying to delete a protected instance.
 	ErrInstanceProtected = errors.New("instance is protected")
+	// ErrInstanceBroken is returned when an instance is in the broken state:
+	// Lima registered it but the VM failed to come up, so it is unusable and
+	// waiting for it to settle would spin forever. Consumers match it with
+	// errors.Is to abort polling and surface a dedicated diagnostic.
+	ErrInstanceBroken = errors.New("lima instance is in the broken state")
 	// ErrPostCreateFailure is returned when an instance was created but a
 	// post-create step (protection or autostart) failed. Consumers match it
 	// with errors.Is to recover partial state; the underlying cause stays
@@ -23,9 +31,17 @@ var (
 	// ErrDiskShrink is returned when trying to shrink a disk. The controller
 	// wraps the limactl shrink refusal with it.
 	ErrDiskShrink = errors.New("lima disk shrinking is not supported")
+	// ErrDiskInUse is returned when Lima refuses because a disk is held:
+	// resizing a disk used by a running instance, or starting an instance
+	// whose additional disk is locked by another instance. The controller
+	// wraps the limactl refusal with it.
+	ErrDiskInUse = errors.New("lima disk is in use")
 
 	// ErrNetworkNotFound is returned when a Lima network is not found.
 	ErrNetworkNotFound = errors.New("lima network not found")
+	// ErrNetworkExists is returned when a network with the given name already
+	// exists. The controller wraps the limactl collision error with it.
+	ErrNetworkExists = errors.New("lima network already exists")
 
 	// ErrSnapshotNotFound is returned when a Lima snapshot is not found.
 	ErrSnapshotNotFound = errors.New("lima snapshot not found")

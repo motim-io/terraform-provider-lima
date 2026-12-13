@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // Lima version constraints.
@@ -14,8 +16,9 @@ const (
 	// DefaultSSHBinary is the default ssh binary name.
 	defaultSSHBinary = "ssh"
 
-	// MinLimactlVersion is the minimum supported Lima version.
-	minLimactlVersion = "2.3.0"
+	// minLimactlVersion is the minimum supported Lima version, owned by
+	// domain.MinLimactlVersion so user-facing messages render the same floor.
+	minLimactlVersion = domain.MinLimactlVersion
 
 	// MaxTestedLimactlVersion is the maximum tested Lima version.
 	maxTestedLimactlVersion = "2.3.1"
@@ -28,23 +31,37 @@ const (
 	sshTransportExitCode = 255
 )
 
+// Binary resolution constants.
+const (
+	// miseDispatcherName is the name of the multi-call dispatcher mise
+	// installs shims for: a shim is a symlink to the mise binary, which
+	// dispatches to the requested CLI by argv[0].
+	miseDispatcherName = "mise"
+
+	// maxSymlinkHops bounds iterative symlink resolution so a symlink cycle
+	// cannot spin forever.
+	maxSymlinkHops = 255
+)
+
 // defaultLimaHome is Lima's default home directory, resolved from ~/.lima.
-// Evaluated lazily so it reflects the HOME environment at call time.
+// Evaluated lazily so it reflects the HOME environment at call time. It
+// resolves via os.UserHomeDir — the same source helpers.ResolveHome uses —
+// so both degrade identically when HOME is unset: UserHomeDir fails and
+// this returns "", which the service leaves unset and Lima surfaces as its
+// own home-directory error.
 func defaultLimaHome() string {
-	return filepath.Join(os.Getenv("HOME"), ".lima")
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	return filepath.Join(homeDir, ".lima")
 }
 
 // Lima subprocess defaults.
 const (
 	// LimactlWaitDelay is the timeout for cmd.Wait() to handle orphaned subprocess pipes.
 	limactlWaitDelay = 30 * time.Second
-
-	// DefaultSSHSockSuffix is the fixed prefix of Lima's SSH socket path.
-	defaultSSHSockSuffix = "/ssh.sock."
-
-	// DefaultSSHSockRandomLen is the length of the random suffix appended to
-	// Lima's SSH socket path (e.g. ssh.sock.1a2b3c4d5e6f7g8h).
-	defaultSSHSockRandomLen = 16
 )
 
 // Service behavior defaults.
@@ -52,8 +69,18 @@ const (
 	// DefaultServiceTimeout is the default timeout for service operations.
 	defaultServiceTimeout = 20 * time.Minute
 
-	// DefaultStartInstanceTimeout is the default timeout for StartInstance operations.
-	defaultStartInstanceTimeout = 5 * time.Minute
+	// DefaultStartInstanceTimeout is the default timeout for StartInstance
+	// operations. Aligned with Lima's own start timeout
+	// (instance.DefaultWatchHostAgentEventsTimeout, 10 minutes), which
+	// limactl receives via --timeout and handles gracefully.
+	defaultStartInstanceTimeout = 10 * time.Minute
+
+	// startTimeoutGraceDivisor extends the hard context deadline of
+	// StartInstance beyond the --timeout handed to limactl by 10%
+	// (StartTimeout + StartTimeout/startTimeoutGraceDivisor): limactl's own
+	// graceful timeout handling fires first (its watch starts seconds after
+	// launch), and the context remains a safety net for a hung limactl.
+	startTimeoutGraceDivisor = 10
 
 	// DefaultPollTimeout is the default polling timeout.
 	defaultPollTimeout = 2 * time.Minute
@@ -80,6 +107,13 @@ const (
 	statusPresent = "present"
 )
 
+// Lima instance status values, owned by domain (single source of truth for
+// the wire vocabulary).
+const (
+	// statusRunning is the instance status Lima reports while the VM is up.
+	statusRunning = domain.StatusRunning
+)
+
 // YAML rendering defaults.
 const (
 	// DefaultYAMLIndent is the default indentation for YAML output.
@@ -97,15 +131,28 @@ const (
 	// DefaultSubCommandClone is the Limactl subcommand for cloning instances.
 	defaultSubCommandClone = "clone"
 
+	// DefaultSubCommandValidate is the Limactl subcommand for validating an
+	// instance config (template validate: full limayaml load + validate).
+	defaultSubCommandValidate = "validate"
+
 	// defaultAutostartCondition is Lima's default `autostart enable
 	// --condition` value ("login": start on user session).
 	defaultAutostartCondition = "login"
 )
 
-// System limits.
+// ValidateInstance temp-file constants. Lima reads a config from a file path
+// (deriving the instance name from the file name), so validation writes the
+// resolved YAML to a private temp file. The file mode keeps the config — which
+// may embed provisioning scripts — unreadable to other users.
 const (
-	// DefaultUnixPathMax is the macOS limit for Unix socket paths.
-	defaultUnixPathMax = 104
+	// validateTempDirPattern is the os.MkdirTemp pattern for the private dir.
+	validateTempDirPattern = "terraform-provider-lima-validate-*"
+
+	// validateTempFileName is the config file name inside the private dir.
+	validateTempFileName = "config.yaml"
+
+	// validateTempFilePerm is the config file mode (owner read/write only).
+	validateTempFilePerm = 0o600
 )
 
 // Argument parsing constants.

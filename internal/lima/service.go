@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
@@ -25,17 +26,18 @@ type (
 		EditInstance(ctx context.Context, name string, resolved *ResolvedConfig) error
 		DeleteInstance(ctx context.Context, name string) error
 		RenameInstance(ctx context.Context, oldName, newName string) error
+		ValidateInstance(ctx context.Context, name string, resolved *ResolvedConfig) error
 	}
 	// CLIInstanceControl is the autostart/protection slice of the concrete Controller.
 	CLIInstanceControl interface {
-		EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error
+		EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error
 		DisableAutostart(ctx context.Context, name string) error
 		ProtectInstance(ctx context.Context, name string) error
 		UnprotectInstance(ctx context.Context, name string) error
 	}
 	// CLIInstanceStarter is the start/stop slice of the concrete Controller.
 	CLIInstanceStarter interface {
-		StartInstance(ctx context.Context, name string) error
+		StartInstance(ctx context.Context, name string, timeout time.Duration) error
 		StopInstance(ctx context.Context, name string) error
 		ForceStopInstance(ctx context.Context, name string) error
 	}
@@ -182,6 +184,11 @@ type NewDefaultServiceOptions struct {
 	// attribute). Ignored when Transport is set: a remote transport carries
 	// its own environment.
 	Environment map[string]string
+	// NamePrefix is the provider's instance name prefix. The provider applies
+	// it to instance names before calling the domain services, so the
+	// Controller receives real Lima names; it stores the prefix for reference
+	// and does not apply it itself.
+	NamePrefix string
 	// Transport, when non-nil, executes limactl through it (e.g. an
 	// SSHTransport for a remote host) instead of the default local exec.
 	// Path/Home still configure the Controller; the transport owns exec.
@@ -212,14 +219,18 @@ func normalizeDefaultServiceOptions(opts NewDefaultServiceOptions) NewDefaultSer
 // newDefaultController builds a Controller from the normalized options.
 func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 	versionFactory := abi.VersionFactory{GoVersion: abi.GoVersion{}}
-	minVer, _ := versionFactory.Parse(minLimactlVersion)
-	maxVer, _ := versionFactory.Parse(maxTestedLimactlVersion)
+
+	// The version constants are compile-time inputs: a parse failure is a
+	// programming error, so fail loudly instead of silently degrading the
+	// controller's version bounds.
+	minVer := mustParseVersion(versionFactory, minLimactlVersion)
+	maxVer := mustParseVersion(versionFactory, maxTestedLimactlVersion)
 
 	optsController := ControllerOptions{
 		Path:          opts.Path,
 		Home:          opts.Home,
 		Environment:   opts.Environment,
-		NamePrefix:    "",
+		NamePrefix:    opts.NamePrefix,
 		WaitDelay:     limactlWaitDelay,
 		MinVersion:    minVer,
 		MaxVersion:    maxVer,
@@ -228,6 +239,17 @@ func newDefaultController(opts NewDefaultServiceOptions) *Controller {
 	}
 
 	return NewController(optsController)
+}
+
+// mustParseVersion parses a compile-time version constant, failing loudly on a
+// programming error instead of silently degrading the caller's version bounds.
+func mustParseVersion(factory abi.VersionFactory, version string) abi.GoVersion {
+	parsed, err := factory.Parse(version)
+	if err != nil {
+		panic(fmt.Sprintf("invalid limactl version constant %q: %v", version, err))
+	}
+
+	return parsed
 }
 
 // newDefaultPollerOptions returns the default polling configuration.
@@ -250,13 +272,13 @@ func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 
 	controller := newDefaultController(opts)
 
-	optsConfigRouter := ConfigRouterOptions{
+	// Controller and YAML are both set here: a failure is a programming
+	// error, so fail loudly instead of returning a nil router.
+	configRouter := mustNewConfigRouter(ConfigRouterOptions{
 		Controller: controller,
 		YAML:       abi.GoYAML{},
 		Indent:     defaultYAMLIndent,
-	}
-
-	configRouter, _ := NewConfigRouter(optsConfigRouter)
+	})
 
 	optsKeyedLock := KeyedLockOptions{
 		DefaultSharedSetupKey: defaultSharedSetupKey,
@@ -279,10 +301,72 @@ func NewDefaultServiceWith(opts NewDefaultServiceOptions) *Service {
 	)
 }
 
+// mustNewConfigRouter builds a ConfigRouter, failing loudly on a programming
+// error instead of returning a nil router.
+func mustNewConfigRouter(opts ConfigRouterOptions) *ConfigRouter {
+	router, err := NewConfigRouter(opts)
+	if err != nil {
+		panic(fmt.Sprintf("building the config router: %v", err))
+	}
+
+	return router
+}
+
 // CreateInstance creates a new Lima instance with concurrency, timeout, and config resolution.
 // After a successful create it applies the instance protection and autostart side
-// effects from the config.
-func (s *Service) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+// effects from the config. Returns the resolved config whenever resolution
+// succeeded — even on a post-create failure, where the VM exists with that
+// config — and nil only when resolution failed.
+func (s *Service) CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) (*ResolvedConfig, error) {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	resolved, err := s.resolveConfig(ctx, cfg, "instance")
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.withLock(name, func() error {
+		return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
+	})
+	if err != nil {
+		return resolved, err
+	}
+
+	err = s.applyCreateControls(ctx, name, cfg)
+	if err != nil {
+		return resolved, fmt.Errorf("%w: %w", ErrPostCreateFailure, err)
+	}
+
+	return resolved, nil
+}
+
+// CloneInstance clones an existing instance with concurrency, timeout, and
+// config resolution. Returns the resolved config whenever resolution
+// succeeded, nil only when it failed.
+func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) (*ResolvedConfig, error) {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	resolved, err := s.resolveConfig(ctx, cfg, "clone")
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.withLock(name, func() error {
+		return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
+	})
+	if err != nil {
+		return resolved, err
+	}
+
+	return resolved, nil
+}
+
+// ValidateInstance validates the config resolved from cfg with Lima's
+// authoritative template validation (plan time). Validation does not mutate
+// state, so it takes no lock.
+func (s *Service) ValidateInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
@@ -291,34 +375,7 @@ func (s *Service) CreateInstance(ctx context.Context, name string, cfg *Instance
 		return err
 	}
 
-	err = s.withLock(name, func() error {
-		return s.wrap(s.Controller.CreateInstance(ctx, name, resolved), "create instance")
-	})
-	if err != nil {
-		return err
-	}
-
-	err = s.applyCreateControls(ctx, name, cfg)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrPostCreateFailure, err)
-	}
-
-	return nil
-}
-
-// CloneInstance clones an existing instance with concurrency, timeout, and config resolution.
-func (s *Service) CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error {
-	ctx, cancel := s.withTimeout(ctx)
-	defer cancel()
-
-	resolved, err := s.resolveConfig(ctx, cfg, "clone")
-	if err != nil {
-		return err
-	}
-
-	return s.withLock(name, func() error {
-		return s.wrap(s.Controller.CloneInstance(ctx, from, name, resolved), "clone instance")
-	})
+	return s.wrap(s.Controller.ValidateInstance(ctx, name, resolved), "validate instance")
 }
 
 // DeleteInstance deletes a Lima instance and waits for it to disappear.
@@ -350,12 +407,34 @@ func (s *Service) ListAllInstances(ctx context.Context) ([]Instance, error) {
 	return instances, s.wrap(err, "list all instances")
 }
 
-// StartInstance starts a Lima instance with timeout.
+// StartInstance starts a Lima instance with timeout. The start timeout is
+// passed to limactl via --timeout so Lima waits for the instance to run and
+// exits gracefully when it expires; the context deadline is a hard safety net
+// beyond it. On timeout the real instance state is re-inspected before
+// recording failure: the hostagent is decoupled from limactl, so the VM keeps
+// booting after limactl exits, and a timed-out start must not record failure
+// while the VM is actually running (state divergence).
 func (s *Service) StartInstance(ctx context.Context, name string) error {
 	ctx, cancel := s.withStartTimeout(ctx)
 	defer cancel()
 
-	return s.wrap(s.Controller.StartInstance(ctx, name), "start instance")
+	err := s.wrap(s.Controller.StartInstance(ctx, name, s.StartTimeout), "start instance")
+	if err == nil {
+		return nil
+	}
+
+	if !isStartTimeoutError(err) {
+		return err
+	}
+
+	if s.instanceRunningAfterStartTimeout(ctx, name) {
+		log.Printf("lima: start of instance %q timed out but the instance is running; "+
+			"treating as success", name)
+
+		return nil
+	}
+
+	return err
 }
 
 // StopInstance stops a Lima instance with timeout. A failed graceful stop is
@@ -415,34 +494,65 @@ func (s *Service) CreateDisk(ctx context.Context, name string, sizeBytes int64, 
 	})
 }
 
-// ResizeDisk resizes a Lima disk with drift correction.
+// ResizeDisk resizes a Lima disk with drift correction under the keyed lock.
+// Lima may round disk sizes to MiB boundaries: when the size Lima reports
+// after the resize differs from the requested one, the operation retries with
+// the reported size and re-verifies the result instead of trusting a blind
+// retry. A retry that would shrink the disk is rejected up front with a clear
+// diagnostic, because Lima refuses shrinks.
 func (s *Service) ResizeDisk(ctx context.Context, name string, sizeBytes int64) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
-	err := s.Controller.ResizeDisk(ctx, name, sizeBytes)
-	if err != nil {
-		return fmt.Errorf("resize disk %q to %d bytes: %w", name, sizeBytes, err)
-	}
+	return s.withLock(name, func() error {
+		err := s.Controller.ResizeDisk(ctx, name, sizeBytes)
+		if err != nil {
+			return fmt.Errorf("resize disk %q to %d bytes: %w", name, sizeBytes, err)
+		}
 
-	// Verify drift: Lima may round disk sizes to MiB boundaries.
-	actual, err := s.Controller.ListDisk(ctx, name)
-	if err != nil {
-		return fmt.Errorf("resize disk %q: verify actual size: %w", name, err)
-	}
+		// Verify drift: Lima may round disk sizes to MiB boundaries.
+		actual, err := s.Controller.ListDisk(ctx, name)
+		if err != nil {
+			return fmt.Errorf("resize disk %q: verify actual size: %w", name, err)
+		}
 
-	if actual.Size != sizeBytes {
-		// Lima rounded the size. Retry with the actual size.
-		err := s.Controller.ResizeDisk(ctx, name, actual.Size)
+		if actual.Size == sizeBytes {
+			return nil
+		}
+
+		if actual.Size < sizeBytes {
+			// Correcting the drift would shrink the disk, which Lima
+			// refuses. Report the drift instead of a confusing shrink error.
+			return fmt.Errorf(
+				"resize disk %q: Lima reports %d bytes after resizing to %d bytes: %w",
+				name, actual.Size, sizeBytes, ErrDiskShrinkDrift,
+			)
+		}
+
+		// Lima rounded the size up. Retry with the reported size, then
+		// re-verify that the correction took effect.
+		err = s.Controller.ResizeDisk(ctx, name, actual.Size)
 		if err != nil {
 			return fmt.Errorf(
 				"resize disk %q: drift-corrected %d→%d bytes: resize: %w",
 				name, sizeBytes, actual.Size, err,
 			)
 		}
-	}
 
-	return nil
+		rechecked, err := s.Controller.ListDisk(ctx, name)
+		if err != nil {
+			return fmt.Errorf("resize disk %q: re-verify actual size: %w", name, err)
+		}
+
+		if rechecked.Size != actual.Size {
+			return fmt.Errorf(
+				"resize disk %q: retried %d bytes, Lima reports %d bytes: %w",
+				name, actual.Size, rechecked.Size, ErrDiskDriftUnsettled,
+			)
+		}
+
+		return nil
+	})
 }
 
 // DeleteDisk deletes a Lima disk and waits for it to disappear.
@@ -507,9 +617,9 @@ func (s *Service) UnprotectInstance(ctx context.Context, name string) error {
 }
 
 // EnableAutostart enables autostart for an instance with the given
-// condition and keep-alive behavior.
-func (s *Service) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error {
-	return s.wrap(s.Controller.EnableAutostart(ctx, name, condition, keepAlive), "enable autostart")
+// condition, keep-alive behavior, and macOS user.
+func (s *Service) EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error {
+	return s.wrap(s.Controller.EnableAutostart(ctx, name, condition, keepAlive, user), "enable autostart")
 }
 
 // DisableAutostart disables autostart for an instance.
@@ -517,17 +627,24 @@ func (s *Service) DisableAutostart(ctx context.Context, name string) error {
 	return s.wrap(s.Controller.DisableAutostart(ctx, name), "disable autostart")
 }
 
-// EditInstance edits an existing instance configuration with config resolution.
-func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error {
+// EditInstance edits an existing instance configuration with config
+// resolution. Returns the resolved config whenever resolution succeeded,
+// nil only when it failed.
+func (s *Service) EditInstance(ctx context.Context, name string, cfg *InstanceConfig) (*ResolvedConfig, error) {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 
 	resolved, err := s.resolveConfig(ctx, cfg, "edit")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
+	err = s.wrap(s.Controller.EditInstance(ctx, name, resolved), "edit instance")
+	if err != nil {
+		return resolved, err
+	}
+
+	return resolved, nil
 }
 
 // Version returns the installed Lima version as a string.
@@ -727,7 +844,7 @@ func (s *Service) applyCreateControls(ctx context.Context, name string, cfg *Ins
 	if cfg.Autostart {
 		keepAlive := cfg.AutostartKeepAlive == nil || *cfg.AutostartKeepAlive
 
-		err := s.EnableAutostart(ctx, name, cfg.AutostartCondition, keepAlive)
+		err := s.EnableAutostart(ctx, name, cfg.AutostartCondition, keepAlive, cfg.AutostartUser)
 		if err != nil {
 			return fmt.Errorf("enable autostart: %w", err)
 		}
@@ -743,11 +860,44 @@ func (s *Service) withTimeout(parent context.Context) (context.Context, context.
 	return ctx, cancel
 }
 
-// withStartTimeout creates a context with the configured start timeout.
+// withStartTimeout creates the StartInstance context: the hard safety net
+// beyond the --timeout handed to limactl (see startTimeoutGraceDivisor), so
+// Lima's graceful timeout handling fires first.
 func (s *Service) withStartTimeout(parent context.Context) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithTimeout(parent, s.StartTimeout)
+	ctx, cancel := context.WithTimeout(parent, s.StartTimeout+s.StartTimeout/startTimeoutGraceDivisor)
 
 	return ctx, cancel
+}
+
+// isStartTimeoutError reports whether err represents a start timeout: either
+// the provider's hard context deadline fired, or limactl's own --timeout
+// expired. On --timeout expiry the hostagent watch ends without a running
+// event and limactl exits with "did not receive an event with the `running`
+// status" on stderr (pkg/instance/start.go in Lima); the substring also
+// matches the analogous stop-path wording, which is harmless here because
+// the re-inspection only converts to success when the instance is actually
+// running.
+func isStartTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+
+	return hasCommandErrorReason(err, "did not receive an event")
+}
+
+// instanceRunningAfterStartTimeout re-inspects the real instance state after
+// a timed-out start. The parent context may already be expired, so the
+// re-inspection runs on a fresh context bounded by the service timeout.
+func (s *Service) instanceRunningAfterStartTimeout(parent context.Context, name string) bool {
+	ctx, cancel := s.withTimeout(context.WithoutCancel(parent))
+	defer cancel()
+
+	inst, err := s.Controller.ListInstance(ctx, name)
+	if err != nil {
+		return false
+	}
+
+	return strings.EqualFold(inst.Status, statusRunning)
 }
 
 // withLock runs fn under the home-wide shared-setup lock when a KeyedLock is
@@ -790,13 +940,16 @@ func wrapWaitFor(err error) error {
 // waitForResource polls until the named resource reaches the desired existence
 // state: present waits for it to appear, absent for it to disappear. listFn
 // reports notFound when the resource is gone; kind names the resource in list
-// errors.
+// errors. abortFn, when non-nil, inspects each listed resource and aborts the
+// poll with its error (used to fail fast on a broken instance instead of
+// spinning until the timeout).
 func waitForResource[L any](
 	ctx context.Context, svc *Service, name, kind string, present bool,
 	notFound error, listFn func(context.Context, string) (L, error),
+	abortFn func(L) error,
 ) error {
 	return wrapWaitFor(svc.Poller.Poll(ctx, func(ctx context.Context) (bool, string, error) {
-		_, listErr := listFn(ctx, name)
+		res, listErr := listFn(ctx, name)
 		if listErr != nil {
 			if errors.Is(listErr, notFound) {
 				return !present, statusAbsent, nil
@@ -805,28 +958,48 @@ func waitForResource[L any](
 			return false, "", fmt.Errorf("list %s %q: %w", kind, name, listErr)
 		}
 
+		if abortFn != nil {
+			abortErr := abortFn(res)
+			if abortErr != nil {
+				return false, "", abortErr
+			}
+		}
+
 		return present, statusPresent, nil
 	}))
 }
 
+// abortInstanceBroken aborts polling when the listed instance is in the broken
+// state: Lima registered it but the VM failed to come up, so waiting for it to
+// settle would spin until the timeout.
+func abortInstanceBroken(inst domain.Instance) error {
+	if strings.EqualFold(inst.Status, domain.StatusBroken) {
+		return fmt.Errorf("%w (instance %q)", ErrInstanceBroken, inst.Name)
+	}
+
+	return nil
+}
+
 // waitForAbsence polls until the instance no longer exists.
 func (s *Service) waitForAbsence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "instance", false, ErrInstanceNotFound, s.Controller.ListInstance)
+	return waitForResource(ctx, s, name, "instance", false, ErrInstanceNotFound,
+		s.Controller.ListInstance, abortInstanceBroken)
 }
 
 // waitForDiskAbsence polls until the disk no longer exists.
 func (s *Service) waitForDiskAbsence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "disk", false, ErrDiskNotFound, s.Controller.ListDisk)
+	return waitForResource(ctx, s, name, "disk", false, ErrDiskNotFound, s.Controller.ListDisk, nil)
 }
 
 // waitForDiskPresence polls until the disk exists.
 func (s *Service) waitForDiskPresence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "disk", true, ErrDiskNotFound, s.Controller.ListDisk)
+	return waitForResource(ctx, s, name, "disk", true, ErrDiskNotFound, s.Controller.ListDisk, nil)
 }
 
 // waitForNetworkAbsence polls until the network no longer exists.
 func (s *Service) waitForNetworkAbsence(ctx context.Context, name string) error {
-	return waitForResource(ctx, s, name, "network", false, ErrNetworkNotFound, s.Controller.ListNetwork)
+	return waitForResource(ctx, s, name, "network", false, ErrNetworkNotFound,
+		s.Controller.ListNetwork, nil)
 }
 
 // wrap wraps an error with an operation label for consistent error context.

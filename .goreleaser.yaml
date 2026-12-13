@@ -1,57 +1,42 @@
-# GoReleaser configuration following the Terraform Registry's publishing
-# requirements: binaries named terraform-provider-{NAME}_v{VERSION}, zipped per
-# platform, with a GPG-signed SHA256SUMS manifest.
+# GoReleaser configuration for the release flow. semantic-release determines
+# the version from conventional commits and pushes the tag; GoReleaser builds
+# the provider binaries and owns the GitHub Release (release notes are
+# supplied by semantic-release via --release-notes).
 version: 2
 
-before:
-  hooks:
-    - go mod tidy
-
 builds:
-  - id: terraform-provider-lima
-    main: ./
-    binary: "{{ .ProjectName }}_v{{ .Version }}"
-    env:
-      - CGO_ENABLED=0
-    flags:
-      - -trimpath
+  # Registry contract: the in-archive binary is named
+  # terraform-provider-lima_v{VERSION} (.exe on Windows).
+  - binary: '{{ .ProjectName }}_v{{ .Version }}'
+    main: .
     ldflags:
-      - -s -w -X main.version={{ .Version }}
-    # Lima only runs on macOS as a host, with QEMU or Virtualization.framework.
-    # Windows is kept for WSL2 support (untested but uninstallable is worse than
-    # untested). Linux is included so CI can cross-compile and verify builds.
-    #
-    # Dropped: freebsd (not supported), 386 (Lima requires 64-bit), arm v7
-    # (same), since the registry would then report a compatible provider that
-    # cannot install a working binary.
+      - "-X main.version={{.Version}}"
     goos:
-      - darwin
       - linux
+      - darwin
       - windows
     goarch:
       - amd64
       - arm64
 
 archives:
+  # zip is the registry-friendly archive format.
   - formats: [zip]
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    files:
-      # GoReleaser's defaults already pick up LICENSE, README and CHANGELOG.
-      # THIRD-PARTY-NOTICES.md must be named explicitly: the binary statically
-      # links dependencies whose copyright notices must accompany redistribution.
-      - src: THIRD-PARTY-NOTICES.md
-      - src: LICENSE
-      - src: README.md
-      - src: CHANGELOG.md
+    name_template: "terraform-provider-lima_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
-  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  # Registry contract: sha256 sums per release, covering every archive and
+  # the manifest asset.
+  name_template: '{{ .ProjectName }}_{{ .Version }}_SHA256SUMS'
   algorithm: sha256
   extra_files:
-    - glob: terraform-registry-manifest.json
-      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+    - glob: 'terraform-registry-manifest.json'
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
 
 signs:
+  # Registry contract: GPG binary (not ASCII-armored) signature of the
+  # checksums file. GPG_FINGERPRINT comes from the release workflow's
+  # GPG import step; the keyring is imported there.
   - artifacts: checksum
     args:
       - "--batch"
@@ -63,12 +48,18 @@ signs:
       - "${artifact}"
 
 release:
-  # Releases start as drafts so the changelog can be reviewed before publishing.
-  draft: true
+  # Enabled (the default): GoReleaser creates the GitHub Release for the tag
+  # and uploads the archives, the SHA256SUMS file (+ its .sig signature) and
+  # the manifest asset.
+  disable: false
+  # rc tags (semver prereleases) are marked as GitHub prereleases
+  # automatically; final releases are unaffected.
   prerelease: auto
   extra_files:
-    - glob: terraform-registry-manifest.json
-      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+    - glob: 'terraform-registry-manifest.json'
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
 
 changelog:
-  use: github-native
+  # semantic-release supplies the release notes via --release-notes, so
+  # GoReleaser's own changelog generation is disabled.
+  disable: true

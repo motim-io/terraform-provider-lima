@@ -101,8 +101,13 @@ type fakeInstanceService struct {
 	// postCreateErr simulates a post-create step failure (protect/autostart
 	// in the real service): the instance IS registered, then this error is
 	// returned by CreateInstance.
-	postCreateErr       error
-	editErr             error
+	postCreateErr error
+	editErr       error
+	// renameErr simulates a rename failure; renameFrom/renameTo record the
+	// names passed to the most recent RenameInstance call.
+	renameErr           error
+	renameFrom          string
+	renameTo            string
 	deleteErr           error
 	protectErr          error
 	unprotectErr        error
@@ -113,12 +118,20 @@ type fakeInstanceService struct {
 	listErr             error
 	listAllErr          error
 	execErr             error
-	calls               []string
-	createCfg           *domain.InstanceConfig
-	editCfg             *domain.InstanceConfig
+	// validateErr simulates a plan-time validation failure (F17):
+	// ValidateInstance returns this error. validateCfg records the config
+	// passed to the most recent ValidateInstance call.
+	validateErr error
+	validateCfg *domain.InstanceConfig
+	calls       []string
+	createCfg   *domain.InstanceConfig
+	editCfg     *domain.InstanceConfig
 	// createStatus overrides the status of instances registered by
 	// CreateInstance (empty keeps the default Running status).
 	createStatus string
+	// resolvedHash is the ConfigHash the fake reports from the resolved
+	// config of Create/Clone/Edit operations (F14); empty by default.
+	resolvedHash string
 	// startDegraded simulates a degraded start: StartInstance returns
 	// startErr but the instance ends up Running.
 	startDegraded bool
@@ -127,10 +140,11 @@ type fakeInstanceService struct {
 	// failure mid-orchestration; listCalls counts the successful calls.
 	listErrAfterCalls int
 	listCalls         int
-	// autostartCondition/autostartKeepAlive record the declarative flags the
-	// most recent EnableAutostart call carried.
+	// autostartCondition/autostartKeepAlive/autostartUser record the
+	// declarative flags the most recent EnableAutostart call carried.
 	autostartCondition string
 	autostartKeepAlive bool
+	autostartUser      string
 }
 
 func newFakeInstanceService() *fakeInstanceService {
@@ -139,6 +153,9 @@ func newFakeInstanceService() *fakeInstanceService {
 		createErr:           nil,
 		postCreateErr:       nil,
 		editErr:             nil,
+		renameErr:           nil,
+		renameFrom:          "",
+		renameTo:            "",
 		deleteErr:           nil,
 		protectErr:          nil,
 		unprotectErr:        nil,
@@ -149,23 +166,31 @@ func newFakeInstanceService() *fakeInstanceService {
 		listErr:             nil,
 		listAllErr:          nil,
 		execErr:             nil,
+		validateErr:         nil,
+		validateCfg:         nil,
 		calls:               nil,
 		createCfg:           nil,
 		editCfg:             nil,
 		createStatus:        "",
+		resolvedHash:        "",
 		startDegraded:       false,
 		listErrAfterCalls:   0,
 		listCalls:           0,
 		autostartCondition:  "",
 		autostartKeepAlive:  false,
+		autostartUser:       "",
 	}
 }
 
-func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg *domain.InstanceConfig) error {
+func (f *fakeInstanceService) CreateInstance(
+	_ context.Context, name string, cfg *domain.InstanceConfig,
+) (*domain.ResolvedConfig, error) {
 	f.record("CreateInstance")
 
+	resolved := f.resolvedConfig()
+
 	if f.createErr != nil {
-		return f.createErr
+		return resolved, f.createErr
 	}
 
 	f.createCfg = cfg
@@ -181,36 +206,61 @@ func (f *fakeInstanceService) CreateInstance(_ context.Context, name string, cfg
 	f.instances[name] = inst
 
 	if f.postCreateErr != nil {
-		return f.postCreateErr
+		return resolved, f.postCreateErr
 	}
 
-	return nil
+	return resolved, nil
 }
 
-func (f *fakeInstanceService) CloneInstance(_ context.Context, _, _ string, _ *domain.InstanceConfig) error {
+func (f *fakeInstanceService) CloneInstance(
+	_ context.Context, _, _ string, _ *domain.InstanceConfig,
+) (*domain.ResolvedConfig, error) {
 	f.record("CloneInstance")
 
+	return f.resolvedConfig(), nil
+}
+
+// RenameInstance records the call and moves the instance to the new name,
+// mirroring Lima: after a rename, lookups use the new name.
+func (f *fakeInstanceService) RenameInstance(_ context.Context, oldName, newName string) error {
+	f.record("RenameInstance")
+	f.renameFrom, f.renameTo = oldName, newName
+
+	if f.renameErr != nil {
+		return f.renameErr
+	}
+
+	inst, ok := f.instances[oldName]
+	if !ok {
+		return domain.ErrInstanceNotFound
+	}
+
+	delete(f.instances, oldName)
+
+	inst.Name = newName
+	f.instances[newName] = inst
+
 	return nil
 }
 
-func (f *fakeInstanceService) RenameInstance(_ context.Context, _, _ string) error {
-	return nil
-}
-
-func (f *fakeInstanceService) EditInstance(_ context.Context, name string, cfg *domain.InstanceConfig) error {
+func (f *fakeInstanceService) EditInstance(
+	_ context.Context, name string, cfg *domain.InstanceConfig,
+) (*domain.ResolvedConfig, error) {
 	f.record("EditInstance")
 
+	resolved := f.resolvedConfig()
+
 	if f.editErr != nil {
-		return f.editErr
+		return resolved, f.editErr
 	}
 
 	if inst, ok := f.instances[name]; ok && inst.Status == instanceStatus {
-		return errEditRunning
+		return resolved, errEditRunning
 	}
 
 	f.editCfg = cfg
 
-	return nil
+	return resolved, nil
 }
 
 func (f *fakeInstanceService) DeleteInstance(_ context.Context, name string) error {
@@ -257,7 +307,9 @@ func (f *fakeInstanceService) UnprotectInstance(_ context.Context, name string) 
 	return nil
 }
 
-func (f *fakeInstanceService) EnableAutostart(_ context.Context, _, condition string, keepAlive bool) error {
+func (f *fakeInstanceService) EnableAutostart(
+	_ context.Context, _, condition string, keepAlive bool, user string,
+) error {
 	f.record("EnableAutostart")
 
 	if f.enableAutostartErr != nil {
@@ -266,6 +318,7 @@ func (f *fakeInstanceService) EnableAutostart(_ context.Context, _, condition st
 
 	f.autostartCondition = condition
 	f.autostartKeepAlive = keepAlive
+	f.autostartUser = user
 
 	return nil
 }
@@ -368,6 +421,31 @@ func (f *fakeInstanceService) ExecInInstance(_ context.Context, _ string, _ stri
 	f.record("ExecInInstance")
 
 	return f.execErr
+}
+
+func (f *fakeInstanceService) ValidateInstance(
+	_ context.Context, _ string, cfg *domain.InstanceConfig,
+) error {
+	f.record("ValidateInstance")
+
+	if f.validateErr != nil {
+		return f.validateErr
+	}
+
+	f.validateCfg = cfg
+
+	return nil
+}
+
+// resolvedConfig builds the ResolvedConfig the fake reports for mutator
+// operations: only ConfigHash carries meaning to the provider (F14).
+func (f *fakeInstanceService) resolvedConfig() *domain.ResolvedConfig {
+	return &domain.ResolvedConfig{
+		YAML:           nil,
+		ConfigHash:     f.resolvedHash,
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
 }
 
 func (f *fakeInstanceService) record(name string) {
@@ -768,8 +846,10 @@ func (f *fakeSnapshotService) FindSnapshotByTag(_ context.Context, instance, tag
 
 func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: svc, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }
 
@@ -777,7 +857,9 @@ func newInstanceClient(svc *fakeInstanceService) *limaProvider.Client {
 // instances from remoteSvc; the local host serves from localSvc.
 func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local: limaProvider.HostServices{Host: nil, Instance: localSvc, Disk: nil, Network: nil, Snapshot: nil},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: localSvc, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: remoteSvc, Disk: nil, Network: nil, Snapshot: nil},
 		},
@@ -788,8 +870,10 @@ func newInstanceClientWithRemote(localSvc, remoteSvc *fakeInstanceService, remot
 // instances and host info (template catalogue validation tests).
 func newInstanceClientWithHost(instSvc *fakeInstanceService, hostSvc *fakeHostService) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: hostSvc, Instance: instSvc, Disk: nil, Network: nil, Snapshot: nil},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: hostSvc, Instance: instSvc, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }
 
@@ -802,7 +886,11 @@ func newSnapshotClientWithRemote(
 	remoteSvc *fakeSnapshotService, remoteName string,
 ) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local: limaProvider.HostServices{Host: nil, Instance: localInst, Disk: nil, Network: nil, Snapshot: localSvc},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local: limaProvider.HostServices{
+			Host: nil, Instance: localInst, Disk: nil, Network: nil, Snapshot: localSvc,
+		},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: remoteSvc},
 		},
@@ -811,16 +899,20 @@ func newSnapshotClientWithRemote(
 
 func newDiskClient(svc *fakeDiskService) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: svc, Network: nil, Snapshot: nil},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }
 
 // newNetworkClient builds a client serving networks from svc.
 func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: svc, Snapshot: nil},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }
 
@@ -828,7 +920,9 @@ func newNetworkClient(svc *fakeNetworkService) *limaProvider.Client {
 // from remoteSvc; the local host serves from localSvc.
 func newDiskClientWithRemote(localSvc, remoteSvc *fakeDiskService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local: limaProvider.HostServices{Host: nil, Instance: nil, Disk: localSvc, Network: nil, Snapshot: nil},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: localSvc, Network: nil, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: nil, Disk: remoteSvc, Network: nil, Snapshot: nil},
 		},
@@ -839,7 +933,9 @@ func newDiskClientWithRemote(localSvc, remoteSvc *fakeDiskService, remoteName st
 // networks from remoteSvc; the local host serves from localSvc.
 func newNetworkClientWithRemote(localSvc, remoteSvc *fakeNetworkService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local: limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: localSvc, Snapshot: nil},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: localSvc, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: nil, Instance: nil, Disk: nil, Network: remoteSvc, Snapshot: nil},
 		},
@@ -848,8 +944,10 @@ func newNetworkClientWithRemote(localSvc, remoteSvc *fakeNetworkService, remoteN
 
 func newHostClient(svc *fakeHostService) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: svc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: svc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }
 
@@ -857,7 +955,9 @@ func newHostClient(svc *fakeHostService) *limaProvider.Client {
 // info from remoteSvc; the local host serves from localSvc.
 func newHostClientWithRemote(localSvc, remoteSvc *fakeHostService, remoteName string) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local: limaProvider.HostServices{Host: localSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: localSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		Remotes: map[string]limaProvider.HostServices{
 			remoteName: {Host: remoteSvc, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
 		},
@@ -873,8 +973,10 @@ func newHostsClient(remoteNames ...string) *limaProvider.Client {
 	}
 
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
-		Remotes: remotes,
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: nil, Disk: nil, Network: nil, Snapshot: nil},
+		Remotes:        remotes,
 	}
 }
 
@@ -883,7 +985,9 @@ func newHostsClient(remoteNames ...string) *limaProvider.Client {
 // pass nil only for tests that never reach those paths.
 func newSnapshotClient(svc *fakeSnapshotService, inst *fakeInstanceService) *limaProvider.Client {
 	return &limaProvider.Client{
-		Local:   limaProvider.HostServices{Host: nil, Instance: inst, Disk: nil, Network: nil, Snapshot: svc},
-		Remotes: map[string]limaProvider.HostServices{},
+		DefaultTimeout: 0,
+		NamePrefix:     "",
+		Local:          limaProvider.HostServices{Host: nil, Instance: inst, Disk: nil, Network: nil, Snapshot: svc},
+		Remotes:        map[string]limaProvider.HostServices{},
 	}
 }

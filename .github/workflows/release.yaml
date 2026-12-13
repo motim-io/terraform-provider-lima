@@ -1,0 +1,85 @@
+# Release: semantic-release derives the version from conventional commits and
+# pushes the tag; GoReleaser (invoked by semantic-release's exec plugin) builds
+# the provider binaries and creates the GitHub Release.
+#
+# Staging flow: pushes to `staging` (dev merges, and the branch-creation push
+# that first puts the branch on origin — semantic-release matches configured
+# branches against the remote) run semantic-release with the checkout on
+# `staging` and publish `vX.Y.Z-rc.N` GitHub prereleases per the rc config in
+# .releaserc.json. The `staging -> master` promotion merge, followed by a
+# workflow_dispatch on `master`, publishes the final `X.Y.Z`.
+#
+# Prerequisite: the v0.0.0 baseline tag must be an ancestor of `staging`
+# before the first staging push, else the first rc computes v1.0.0-rc.1.
+
+name: release
+
+on:
+  push:
+    branches: [staging]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - .github/workflows/release.yaml
+      - .releaserc.json
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the release tag + create the GitHub Release
+
+concurrency:
+  group: release-${{ github.ref }}
+  # Never cancel a run mid-release: a cancelled run could leave a pushed tag
+  # without its GitHub Release. Queue behind it instead.
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history + tags: semantic-release analyzes every commit since
+          # the last release to compute the next version.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          # semantic-release requires Node >= 26.13; 26 is the current LTS.
+          node-version: 26
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          # Install only: semantic-release's exec plugin invokes
+          # `goreleaser release` during the publish step.
+          install-only: true
+
+      - name: Import GPG key
+        # SHA-pinned (v7.0.0) per the repo's third-party-action convention.
+        # The keyring must be ready before semantic-release invokes
+        # `goreleaser release`, whose signs block signs the checksums.
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        id: import_gpg
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+
+      - name: semantic-release
+        # The exec plugin is not bundled with semantic-release: -p installs it
+        # alongside so the plugin resolves (plain `npx semantic-release` fails
+        # with MODULE_NOT_FOUND — verified locally).
+        run: npx -y -p semantic-release -p @semantic-release/exec semantic-release
+        env:
+          # semantic-release pushes the tag; GoReleaser (child of the exec
+          # plugin) inherits it to create the GitHub Release.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GoReleaser's signs block signs the checksums with the imported
+          # key; goreleaser inherits this env from the parent step.
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

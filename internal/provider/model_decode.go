@@ -10,34 +10,43 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
-// ImagesFromList unpacks a types.List of image objects into lima image configs.
-func ImagesFromList(list types.List) ([]domain.InstanceImage, error) {
+// decodeObjectList unpacks a types.List of objects into typed values, owning
+// the skeleton every *FromList decoder shares: a null/unknown list yields no
+// result, every element must be an object (a non-object element yields
+// missingErr), and decode converts each object. The decode callback owns the
+// per-element null/unknown check and the element's error vocabulary.
+func decodeObjectList[T any](list types.List, missingErr error, decode func(types.Object) (T, error)) ([]T, error) {
 	if list.IsNull() || list.IsUnknown() {
 		return nil, nil
 	}
 
 	elements := list.Elements()
-	images := make([]domain.InstanceImage, 0, len(elements))
+	out := make([]T, 0, len(elements))
 
 	for _, element := range elements {
-		image, err := imageFromElement(element)
+		obj, isObject := element.(types.Object)
+		if !isObject {
+			return nil, missingErr
+		}
+
+		item, err := decode(obj)
 		if err != nil {
 			return nil, err
 		}
 
-		images = append(images, image)
+		out = append(out, item)
 	}
 
-	return images, nil
+	return out, nil
 }
 
-// imageFromElement converts a single list element into a lima image config.
-func imageFromElement(element attr.Value) (domain.InstanceImage, error) {
-	obj, isObject := element.(types.Object)
-	if !isObject {
-		return domain.InstanceImage{}, errNotImageObject
-	}
+// ImagesFromList unpacks a types.List of image objects into lima image configs.
+func ImagesFromList(list types.List) ([]domain.InstanceImage, error) {
+	return decodeObjectList(list, errNotImageObject, imageFromObject)
+}
 
+// imageFromObject converts a single list object into a lima image config.
+func imageFromObject(obj types.Object) (domain.InstanceImage, error) {
 	if obj.IsNull() || obj.IsUnknown() {
 		return domain.InstanceImage{}, errUnknownImageObject
 	}
@@ -139,74 +148,39 @@ func nestedObjectAttrs(parent map[string]attr.Value, key string) (map[string]att
 	return obj.Attributes(), true
 }
 
-// nestedObject is the shared entry point for a single nested object attribute.
-// It returns (attrs, true) when the user configured an object, (nil, false) when not.
-func nestedObject(parent map[string]attr.Value, key string) (map[string]attr.Value, bool) {
-	return nestedObjectAttrs(parent, key)
-}
-
 // AdditionalDisksFromList unpacks a types.List of additional disk objects.
 func AdditionalDisksFromList(list types.List) ([]domain.AdditionalDisk, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	disks := make([]domain.AdditionalDisk, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingAdditionalDisk
+	return decodeObjectList(list, errMissingAdditionalDisk, func(obj types.Object) (domain.AdditionalDisk, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.AdditionalDisk{}, errMissingAdditionalDisk
 		}
 
 		attributes := obj.Attributes()
 
 		name := attributeString(attributes, attrName)
 		if strings.TrimSpace(name) == "" {
-			return nil, errMissingAdditionalDiskName
+			return domain.AdditionalDisk{}, errMissingAdditionalDiskName
 		}
 
-		disk := domain.AdditionalDisk{
+		return domain.AdditionalDisk{
 			Name:       name,
 			Format:     boolPtrFromAttrs(attributes, attrFormat),
 			FSType:     stringPtrFromAttrs(attributes, attrFSType),
 			FSArgs:     stringsFromAttrs(attributes, attrFSArgs),
 			Mount:      boolPtrFromAttrs(attributes, attrMount),
 			MountPoint: stringPtrFromAttrs(attributes, attrMountPoint),
-		}
-
-		disks = append(disks, disk)
-	}
-
-	return disks, nil
+		}, nil
+	})
 }
 
 // MountsFromList unpacks a types.List of mount objects.
 func MountsFromList(list types.List) ([]domain.MountShape, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	mounts := make([]domain.MountShape, 0, len(elements))
-
-	for _, element := range elements {
-		mount, err := mountFromElement(element)
-		if err != nil {
-			return nil, err
-		}
-
-		mounts = append(mounts, mount)
-	}
-
-	return mounts, nil
+	return decodeObjectList(list, errMissingMount, mountFromObject)
 }
 
-// mountFromElement converts a single list element into a mount shape.
-func mountFromElement(element attr.Value) (domain.MountShape, error) {
-	obj, isObject := element.(types.Object)
-	if !isObject || obj.IsNull() || obj.IsUnknown() {
+// mountFromObject converts a single list object into a mount shape.
+func mountFromObject(obj types.Object) (domain.MountShape, error) {
+	if obj.IsNull() || obj.IsUnknown() {
 		return domain.MountShape{}, errMissingMount
 	}
 
@@ -226,7 +200,7 @@ func mountFromElement(element attr.Value) (domain.MountShape, error) {
 		Virtiofs:   nil,
 	}
 
-	if sshfsAttrs, ok := nestedObject(attributes, attrSSHFS); ok {
+	if sshfsAttrs, ok := nestedObjectAttrs(attributes, attrSSHFS); ok {
 		mount.SSHFS = &domain.SSHFSShape{
 			Cache:          boolPtrFromAttrs(sshfsAttrs, attrCache),
 			FollowSymlinks: boolPtrFromAttrs(sshfsAttrs, attrFollowSymlinks),
@@ -234,7 +208,7 @@ func mountFromElement(element attr.Value) (domain.MountShape, error) {
 		}
 	}
 
-	if ninepAttrs, ok := nestedObject(attributes, attrNineP); ok {
+	if ninepAttrs, ok := nestedObjectAttrs(attributes, attrNineP); ok {
 		mount.NineP = &domain.NinePShape{
 			SecurityModel:   stringPtrFromAttrs(ninepAttrs, attrSecurityModel),
 			ProtocolVersion: stringPtrFromAttrs(ninepAttrs, attrProtocolVersion),
@@ -243,7 +217,7 @@ func mountFromElement(element attr.Value) (domain.MountShape, error) {
 		}
 	}
 
-	if virtiofsAttrs, ok := nestedObject(attributes, attrVirtiofs); ok {
+	if virtiofsAttrs, ok := nestedObjectAttrs(attributes, attrVirtiofs); ok {
 		mount.Virtiofs = &domain.VirtiofsShape{
 			QueueSize: intPtrFromAttrs(virtiofsAttrs, attrQueueSize),
 		}
@@ -285,31 +259,25 @@ func FirmwareFromObject(obj types.Object) (*domain.FirmwareShape, error) {
 
 // firmwareImagesFromList unpacks a list of firmware images (location/arch/digest/vm_type).
 func firmwareImagesFromList(list types.List) ([]domain.FirmwareImage, error) {
-	elements := list.Elements()
-	images := make([]domain.FirmwareImage, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingFirmwareImage
+	return decodeObjectList(list, errMissingFirmwareImage, func(obj types.Object) (domain.FirmwareImage, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.FirmwareImage{}, errMissingFirmwareImage
 		}
 
 		attributes := obj.Attributes()
 
 		location := attributeString(attributes, attrLocation)
 		if strings.TrimSpace(location) == "" {
-			return nil, errMissingFirmwareImageLocation
+			return domain.FirmwareImage{}, errMissingFirmwareImageLocation
 		}
 
-		images = append(images, domain.FirmwareImage{
+		return domain.FirmwareImage{
 			Location: location,
 			Arch:     attributeString(attributes, attrArch),
 			Digest:   attributeString(attributes, attrDigest),
 			VMType:   attributeString(attributes, attrVMType),
-		})
-	}
-
-	return images, nil
+		}, nil
+	})
 }
 
 // AudioFromObject converts a types.Object audio block.
@@ -340,7 +308,7 @@ func VideoFromObject(obj types.Object) *domain.VideoShape {
 		VNC:     nil,
 	}
 
-	if vncAttrs, ok := nestedObject(attributes, attrVNC); ok {
+	if vncAttrs, ok := nestedObjectAttrs(attributes, attrVNC); ok {
 		video.VNC = &domain.VNCShape{
 			Display: stringPtrFromAttrs(vncAttrs, attrDisplay),
 		}
@@ -366,17 +334,9 @@ func provisionFileFromAttrs(attrs map[string]attr.Value) *domain.LocatorWithDige
 
 // ProvisionFromList unpacks a types.List of provision objects.
 func ProvisionFromList(list types.List) ([]domain.ProvisionShape, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	provisions := make([]domain.ProvisionShape, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingProvision
+	return decodeObjectList(list, errMissingProvision, func(obj types.Object) (domain.ProvisionShape, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.ProvisionShape{}, errMissingProvision
 		}
 
 		attributes := obj.Attributes()
@@ -394,14 +354,12 @@ func ProvisionFromList(list types.List) ([]domain.ProvisionShape, error) {
 			Format:                          stringPtrFromAttrs(attributes, attrFormat),
 		}
 
-		if fileAttrs, ok := nestedObject(attributes, attrFile); ok {
+		if fileAttrs, ok := nestedObjectAttrs(attributes, attrFile); ok {
 			provision.File = provisionFileFromAttrs(fileAttrs)
 		}
 
-		provisions = append(provisions, provision)
-	}
-
-	return provisions, nil
+		return provision, nil
+	})
 }
 
 // ContainerdFromObject converts a types.Object containerd block.
@@ -434,17 +392,9 @@ func ContainerdFromObject(obj types.Object) (*domain.ContainerdConfig, error) {
 
 // ProbesFromList unpacks a types.List of probe objects.
 func ProbesFromList(list types.List) ([]domain.ProbeShape, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	probes := make([]domain.ProbeShape, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingProbe
+	return decodeObjectList(list, errMissingProbe, func(obj types.Object) (domain.ProbeShape, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.ProbeShape{}, errMissingProbe
 		}
 
 		attributes := obj.Attributes()
@@ -456,29 +406,19 @@ func ProbesFromList(list types.List) ([]domain.ProbeShape, error) {
 			Hint:        attributeString(attributes, attrHint),
 		}
 
-		if fileAttrs, ok := nestedObject(attributes, attrFile); ok {
+		if fileAttrs, ok := nestedObjectAttrs(attributes, attrFile); ok {
 			probe.File = provisionFileFromAttrs(fileAttrs)
 		}
 
-		probes = append(probes, probe)
-	}
-
-	return probes, nil
+		return probe, nil
+	})
 }
 
 // PortForwardsFromList unpacks a types.List of port forward objects.
 func PortForwardsFromList(list types.List) ([]domain.PortForwardShape, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	forwards := make([]domain.PortForwardShape, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingPortForward
+	return decodeObjectList(list, errMissingPortForward, func(obj types.Object) (domain.PortForwardShape, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.PortForwardShape{}, errMissingPortForward
 		}
 
 		attributes := obj.Attributes()
@@ -500,84 +440,60 @@ func PortForwardsFromList(list types.List) ([]domain.PortForwardShape, error) {
 
 		guestRange, err := portForwardRangeFromAttrs(attributes, attrGuestPortRange)
 		if err != nil {
-			return nil, err
+			return domain.PortForwardShape{}, err
 		}
 
 		hostRange, err := portForwardRangeFromAttrs(attributes, attrHostPortRange)
 		if err != nil {
-			return nil, err
+			return domain.PortForwardShape{}, err
 		}
 
 		forward.GuestPortRange = guestRange
 		forward.HostPortRange = hostRange
 
-		forwards = append(forwards, forward)
-	}
-
-	return forwards, nil
+		return forward, nil
+	})
 }
 
 // CopyToHostFromList unpacks a types.List of copy-to-host objects.
 func CopyToHostFromList(list types.List) ([]domain.CopyToHostShape, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	copies := make([]domain.CopyToHostShape, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingCopyToHost
+	return decodeObjectList(list, errMissingCopyToHost, func(obj types.Object) (domain.CopyToHostShape, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.CopyToHostShape{}, errMissingCopyToHost
 		}
 
 		attributes := obj.Attributes()
-		copies = append(copies, domain.CopyToHostShape{
+
+		return domain.CopyToHostShape{
 			Guest:         attributeString(attributes, attrGuest),
 			Host:          attributeString(attributes, attrHost),
 			SkipIfMissing: boolValueFromAttrs(attributes, attrSkipIfMissing),
 			DeleteOnStop:  boolValueFromAttrs(attributes, attrDeleteOnStop),
-		})
-	}
-
-	return copies, nil
+		}, nil
+	})
 }
 
 // NetworksFromList unpacks a types.List of network objects.
 // The schema attribute `name` becomes the lima network reference (YAML `lima:`).
+// The name/socket exclusivity is enforced at plan time by the instance
+// resource's ValidateConfig, so decode does not require a name here.
 func NetworksFromList(list types.List) ([]domain.InstanceNetwork, error) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-
-	elements := list.Elements()
-	networks := make([]domain.InstanceNetwork, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingNetwork
+	return decodeObjectList(list, errMissingNetwork, func(obj types.Object) (domain.InstanceNetwork, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.InstanceNetwork{}, errMissingNetwork
 		}
 
 		attributes := obj.Attributes()
 
-		name := attributeString(attributes, attrName)
-		if strings.TrimSpace(name) == "" {
-			return nil, errMissingNetworkName
-		}
-
-		networks = append(networks, domain.InstanceNetwork{
-			Lima:       name,
+		return domain.InstanceNetwork{
+			Lima:       attributeString(attributes, attrName),
 			Socket:     attributeString(attributes, attrSocket),
 			VZNAT:      boolPtrFromAttrs(attributes, attrVZNAT),
 			MACAddress: attributeString(attributes, attrMACAddress),
 			Interface:  attributeString(attributes, attrInterface),
 			Metric:     uint32PtrFromAttrs(attributes, attrMetric),
-		})
-	}
-
-	return networks, nil
+		}, nil
+	})
 }
 
 // HostResolverFromObject converts a types.Object host resolver block.
@@ -651,20 +567,20 @@ func VMOptsFromObject(obj types.Object) *domain.VMOptsShape {
 
 	vmOpts := new(domain.VMOptsShape)
 
-	if qemuAttrs, ok := nestedObject(attributes, attrQEMU); ok {
+	if qemuAttrs, ok := nestedObjectAttrs(attributes, attrQEMU); ok {
 		vmOpts.QEMU = &domain.QEMUOptsShape{
 			MinimumVersion: stringPtrFromAttrs(qemuAttrs, attrMinimumVersion),
 			CPUType:        stringMapFromAttrs(qemuAttrs, attrCPUType),
 		}
 	}
 
-	if vzAttrs, ok := nestedObject(attributes, attrVZ); ok {
+	if vzAttrs, ok := nestedObjectAttrs(attributes, attrVZ); ok {
 		vzOptions := &domain.VZOptsShape{
 			DiskImageFormat: stringPtrFromAttrs(vzAttrs, attrDiskImageFormat),
 			Rosetta:         nil,
 		}
 
-		if rosettaAttrs, ok := nestedObject(vzAttrs, attrRosetta); ok {
+		if rosettaAttrs, ok := nestedObjectAttrs(vzAttrs, attrRosetta); ok {
 			vzOptions.Rosetta = &domain.RosettaShape{
 				Enabled: boolPtrFromAttrs(rosettaAttrs, attrEnabled),
 				BinFmt:  boolPtrFromAttrs(rosettaAttrs, attrBinFmt),
@@ -691,14 +607,14 @@ func OsOptsFromObject(obj types.Object) (*domain.OsOptsShape, error) {
 
 	osOpts := new(domain.OsOptsShape)
 
-	if darwinAttrs, ok := nestedObject(attributes, attrDarwin); ok {
+	if darwinAttrs, ok := nestedObjectAttrs(attributes, attrDarwin); ok {
 		osOpts.Darwin = &domain.DarwinOptsShape{
 			SuppressFirstLoginSetup:      boolPtrFromAttrs(darwinAttrs, attrSuppressFirstLogin),
 			SuppressFirstLoginSetupPlist: stringPtrFromAttrs(darwinAttrs, attrSuppressFirstLoginPlist),
 		}
 	}
 
-	if windowsAttrs, ok := nestedObject(attributes, attrWindows); ok {
+	if windowsAttrs, ok := nestedObjectAttrs(attributes, attrWindows); ok {
 		windows := new(domain.WindowsOptsShape)
 
 		if virtioWinValue, ok := windowsAttrs[attrVirtioWin]; ok {
@@ -904,23 +820,11 @@ func stringsFromAttrs(attributes map[string]attr.Value, name string) []string {
 	}
 
 	list, isList := value.(types.List)
-	if !isList || list.IsNull() || list.IsUnknown() {
+	if !isList {
 		return nil
 	}
 
-	elements := list.Elements()
-
-	out := make([]string, 0, len(elements))
-	for _, element := range elements {
-		s, isString := element.(types.String)
-		if !isString || s.IsNull() || s.IsUnknown() {
-			return nil
-		}
-
-		out = append(out, s.ValueString())
-	}
-
-	return out
+	return stringsFromList(list)
 }
 
 // stringsFromList unpacks a types.List of strings.
@@ -990,30 +894,24 @@ func FileImageSliceFromList(value attr.Value) ([]domain.FileImage, error) {
 		return nil, nil
 	}
 
-	elements := list.Elements()
-	images := make([]domain.FileImage, 0, len(elements))
-
-	for _, element := range elements {
-		obj, isObject := element.(types.Object)
-		if !isObject || obj.IsNull() || obj.IsUnknown() {
-			return nil, errMissingFileImage
+	return decodeObjectList(list, errMissingFileImage, func(obj types.Object) (domain.FileImage, error) {
+		if obj.IsNull() || obj.IsUnknown() {
+			return domain.FileImage{}, errMissingFileImage
 		}
 
 		attributes := obj.Attributes()
 
 		location := attributeString(attributes, attrLocation)
 		if strings.TrimSpace(location) == "" {
-			return nil, errMissingFileImageLocation
+			return domain.FileImage{}, errMissingFileImageLocation
 		}
 
-		images = append(images, domain.FileImage{
+		return domain.FileImage{
 			Location: location,
 			Arch:     attributeString(attributes, attrArch),
 			Digest:   attributeString(attributes, attrDigest),
-		})
-	}
-
-	return images, nil
+		}, nil
+	})
 }
 
 // LifecycleCommand holds the on_create and on_update commands for a lifecycle_command block.

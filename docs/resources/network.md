@@ -21,12 +21,36 @@ Manages a Lima network.
 
 ### Optional
 
-- `gateway` (String) Gateway, e.g. `192.168.42.1/24`.
+- `gateway` (String) Gateway, e.g. `192.168.42.1/24`. Required for `user-v2`, `host`, and `shared` modes; rejected for `bridged`.
 - `host` (String) Host where the resource lives. Defaults to the implicit local host.
-- `interface` (String) Interface for bridged mode.
-- `mode` (String) Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`.
+- `interface` (String) Interface for bridged mode. Required for `bridged`; rejected for every other mode.
+- `mode` (String) Networking mode (`user-v2`, `host`, `shared`, `bridged`). Defaults to `user-v2`. `user-v2`, `host`, and `shared` require `gateway`; `bridged` requires `interface` and rejects `gateway`.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
 - `id` (String) Host-qualified network identifier <host>/<name>. This is the resource identifier.
 - `netmask` (String) Network netmask.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `read` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Read operations occur during any refresh or planning operation when refresh is enabled.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| gateway | Replaces on real change |
+| host | Requires replacement |
+| id | Computed |
+| interface | Replaces on real change |
+| mode | Replaces on real change |
+| name | Requires replacement |
+| netmask | Computed |
+| timeouts | Editable in place |

@@ -11,19 +11,23 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/motim/terraform-provider-lima/internal/domain"
 )
 
 // applyUpdateChanges applies the protection, autostart, and edit-or-power
-// state changes to the instance. Failures are added to resp.Diagnostics;
-// callers must check resp.Diagnostics.HasError() before continuing.
+// state changes to the instance. The plan model is a pointer: a successful
+// edit records the freshly resolved config_hash on it (the caller persists
+// the model afterwards). Failures are added to resp.Diagnostics; callers
+// must check resp.Diagnostics.HasError() before continuing.
 func (r *instanceResource) applyUpdateChanges(
 	ctx context.Context,
 	svc domain.InstanceService,
 	name string,
-	plan, state InstanceModel,
+	plan *InstanceModel,
+	state InstanceModel,
 	resp *resource.UpdateResponse,
 ) {
 	err := r.applyProtected(ctx, svc, name, plan.Protected, state.Protected)
@@ -34,7 +38,7 @@ func (r *instanceResource) applyUpdateChanges(
 		return
 	}
 
-	err = r.applyAutostart(ctx, svc, name, plan, state)
+	err = r.applyAutostart(ctx, svc, name, *plan, state)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Update Instance Autostart")
 		resp.Diagnostics.AddError(sum, detail)
@@ -42,7 +46,7 @@ func (r *instanceResource) applyUpdateChanges(
 		return
 	}
 
-	if instanceEditChanged(&plan, &state) {
+	if instanceEditChanged(plan, &state) {
 		r.applyEdit(ctx, svc, name, plan, state, resp)
 
 		return
@@ -61,6 +65,92 @@ func (r *instanceResource) applyUpdateChanges(
 	}
 }
 
+// applyRename renames the instance in place when the configured name differs
+// from the state name (F20). newName and the state name are logical names;
+// the provider name_prefix is applied to the service calls, so the domain
+// services always see real Lima names. limactl rename refuses running
+// instances, so a running VM is stopped first and restored to its prior power
+// state after the rename; the normal applyRunning delta then applies any
+// power-state change the user also configured. A failed rename best-effort
+// restores power and reports; a rename that succeeded but whose restart failed
+// records the truthful stopped state. Diagnostics are appended to resp;
+// callers must check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) applyRename(
+	ctx context.Context,
+	svc domain.InstanceService,
+	newName string,
+	plan *InstanceModel,
+	state InstanceModel,
+	resp *resource.UpdateResponse,
+) {
+	oldName := state.Name.ValueString()
+	if oldName == newName {
+		return
+	}
+
+	oldActual := effectiveName(r.client.NamePrefix, oldName)
+	newActual := effectiveName(r.client.NamePrefix, newName)
+
+	inst, err := svc.ListInstance(ctx, oldActual)
+	if err != nil {
+		sum, detail := serviceError(err, "Unable to Rename Instance")
+		resp.Diagnostics.AddError(sum, detail)
+
+		return
+	}
+
+	wasRunning := normalizeStatus(inst.Status) == normalizedRunning
+
+	if wasRunning {
+		err = svc.StopInstance(ctx, oldActual)
+		if err != nil {
+			sum, detail := serviceError(err, "Unable to Rename Instance")
+			resp.Diagnostics.AddError(sum, detail)
+
+			return
+		}
+	}
+
+	err = svc.RenameInstance(ctx, oldActual, newActual)
+	if err != nil {
+		r.reportRenameFailure(ctx, svc, inst, err, resp)
+
+		return
+	}
+
+	if !wasRunning {
+		return
+	}
+
+	degraded, err := startInstanceWithTolerance(ctx, svc, newActual)
+	if err != nil {
+		r.recoverAfterFailedRestore(ctx, svc, plan, newActual, "renamed", err, resp)
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, newActual)
+	}
+}
+
+// reportRenameFailure turns a RenameInstance failure into a diagnostic: when
+// the VM was stopped for the rename, its power state is best-effort restored
+// first and the detail says what happened. The rename did not take effect, so
+// prior state is preserved.
+func (r *instanceResource) reportRenameFailure(
+	ctx context.Context, svc domain.InstanceService, inst domain.Instance,
+	cause error, resp *resource.UpdateResponse,
+) {
+	sum, detail := serviceError(cause, "Unable to Rename Instance")
+	detail, degraded := r.restorePowerAfterFailure(ctx, svc, inst, inst.Name, detail)
+	resp.Diagnostics.AddError(sum, detail)
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, inst.Name)
+	}
+}
+
 // validateInstanceName checks that the name is valid and returns it trimmed.
 func validateInstanceName(name types.String) (string, bool) {
 	if name.IsNull() || name.IsUnknown() {
@@ -75,23 +165,49 @@ func validateInstanceName(name types.String) (string, bool) {
 	return trimmed, true
 }
 
-// createInstance creates or clones the instance based on the config.
+// effectiveName returns the real Lima instance name for a logical name under
+// the provider name_prefix. The prefix is applied by the provider only, so
+// the domain services always receive real names.
+func effectiveName(prefix, logical string) string {
+	return prefix + logical
+}
+
+// logicalName reverses effectiveName for import: import IDs are real Lima
+// names, and when one starts with the configured prefix the prefix is
+// stripped so the recorded `name` matches what the user writes in
+// configuration. A name that does not start with the prefix (or would strip
+// to empty) is returned unchanged.
+func logicalName(prefix, actual string) string {
+	if prefix != "" && strings.HasPrefix(actual, prefix) {
+		if trimmed := strings.TrimPrefix(actual, prefix); trimmed != "" {
+			return trimmed
+		}
+	}
+
+	return actual
+}
+
+// createInstance creates or clones the instance based on the config. Returns
+// the resolved config whenever the service resolved it — even on a
+// post-create failure — and nil otherwise.
 func (r *instanceResource) createInstance(
 	ctx context.Context, svc domain.InstanceService, name string, cfg *domain.InstanceConfig,
-) error {
+) (*domain.ResolvedConfig, error) {
+	var resolved *domain.ResolvedConfig
+
 	var err error
 
 	if cfg.CloneFrom != "" {
-		err = svc.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
+		resolved, err = svc.CloneInstance(ctx, cfg.CloneFrom, name, cfg)
 	} else {
-		err = svc.CreateInstance(ctx, name, cfg)
+		resolved, err = svc.CreateInstance(ctx, name, cfg)
 	}
 
 	if err != nil {
-		return fmt.Errorf("create instance: %w", err)
+		return resolved, fmt.Errorf("create instance: %w", err)
 	}
 
-	return nil
+	return resolved, nil
 }
 
 // execLifecycleOnCreate executes the on_create lifecycle command if set.
@@ -103,13 +219,7 @@ func (r *instanceResource) execLifecycleOnCreate(
 		return
 	}
 
-	err := svc.ExecInInstance(ctx, name, lc.OnCreate)
-	if err != nil {
-		resp.Diagnostics.AddWarning(
-			"Lifecycle Command Failed",
-			"Instance created but on_create command failed: "+err.Error(),
-		)
-	}
+	execLifecycleCommand(ctx, svc, name, lc.OnCreate, "created but on_create command failed", &resp.Diagnostics)
 }
 
 // execLifecycleOnUpdate executes the on_update lifecycle command if set.
@@ -121,12 +231,19 @@ func (r *instanceResource) execLifecycleOnUpdate(
 		return
 	}
 
-	err := svc.ExecInInstance(ctx, name, lc.OnUpdate)
+	execLifecycleCommand(ctx, svc, name, lc.OnUpdate, "updated but on_update command failed", &resp.Diagnostics)
+}
+
+// execLifecycleCommand runs a lifecycle command in the guest and warns on
+// failure — a failed command never fails the apply. verb carries the call-site
+// wording ("created but on_create command failed") so each diagnostic keeps
+// its distinct message.
+func execLifecycleCommand(
+	ctx context.Context, svc domain.InstanceService, name, command, verb string, diags *diag.Diagnostics,
+) {
+	err := svc.ExecInInstance(ctx, name, command)
 	if err != nil {
-		resp.Diagnostics.AddWarning(
-			"Lifecycle Command Failed",
-			"Instance updated but on_update command failed: "+err.Error(),
-		)
+		diags.AddWarning("Lifecycle Command Failed", fmt.Sprintf("Instance %s: %s", verb, err))
 	}
 }
 
@@ -135,13 +252,15 @@ func (r *instanceResource) execLifecycleOnUpdate(
 // when running, edited, and the desired power state restored. The live
 // instance is inspected once, up front; list edits go through editListEntries
 // (template preservation + no-op guards) and the whole stop/edit/restore cycle
-// is skipped when nothing would actually change. Diagnostics are appended to
+// is skipped when nothing would actually change. A successful edit records the
+// freshly resolved config_hash on the plan model. Diagnostics are appended to
 // resp; callers must check resp.Diagnostics.HasError() before continuing.
 func (r *instanceResource) applyEdit(
 	ctx context.Context,
 	svc domain.InstanceService,
 	name string,
-	plan, state InstanceModel,
+	plan *InstanceModel,
+	state InstanceModel,
 	resp *resource.UpdateResponse,
 ) {
 	inst, err := svc.ListInstance(ctx, name)
@@ -152,7 +271,7 @@ func (r *instanceResource) applyEdit(
 		return
 	}
 
-	editCfg, cfgErr := editConfigFromPlan(&plan)
+	editCfg, cfgErr := editConfigFromPlan(plan)
 	if cfgErr != nil {
 		sum, detail := serviceError(cfgErr, "Unable to Edit Instance")
 		resp.Diagnostics.AddError(sum, detail)
@@ -162,7 +281,7 @@ func (r *instanceResource) applyEdit(
 
 	editListEntries(inst, &state, editCfg)
 
-	if !editNeeded(&plan, &state, editCfg) {
+	if !editNeeded(plan, &state, editCfg) {
 		return
 	}
 
@@ -174,16 +293,20 @@ func (r *instanceResource) applyEdit(
 		return
 	}
 
-	err = svc.EditInstance(ctx, name, editCfg)
+	resolved, err := svc.EditInstance(ctx, name, editCfg)
 	if err != nil {
 		r.reportEditFailure(ctx, svc, inst, name, err, resp)
 
 		return
 	}
 
+	if resolved != nil {
+		plan.ConfigHash = types.StringValue(resolved.ConfigHash)
+	}
+
 	degraded, err := r.restoreRunning(ctx, svc, name, plan.Running, state.Running)
 	if err != nil {
-		r.recoverAfterFailedRestore(ctx, svc, &plan, name, err, resp)
+		r.recoverAfterFailedRestore(ctx, svc, plan, name, "edited", err, resp)
 
 		return
 	}
@@ -198,11 +321,14 @@ func (r *instanceResource) applyEdit(
 // refreshInstance re-reads live state and fills the model. Not fatal on failure:
 // the model already holds good config values, and the next refresh fills the rest.
 func (r *instanceResource) refreshInstance(ctx context.Context, svc domain.InstanceService, model *InstanceModel) {
-	refreshResource(ctx, model, instanceModelName, svc.ListInstance, applyInstanceModel)
+	refreshResource(ctx, model, r.instanceLookupName, svc.ListInstance, applyInstanceModel)
 }
 
-// instanceModelName extracts the instance name used for the refresh lookup.
-func instanceModelName(model *InstanceModel) string { return model.Name.ValueString() }
+// instanceLookupName returns the real Lima name for the refresh lookup: the
+// model carries the logical name, the service expects the prefixed name.
+func (r *instanceResource) instanceLookupName(model *InstanceModel) string {
+	return effectiveName(r.client.NamePrefix, model.Name.ValueString())
+}
 
 // applyInstanceModel applies the live instance state to the model.
 func applyInstanceModel(model *InstanceModel, inst domain.Instance) { model.ApplyInstance(inst) }
@@ -235,10 +361,7 @@ func (r *instanceResource) recoverPartialCreate(
 	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
 	cause error, resp *resource.CreateResponse,
 ) {
-	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
-	model.Running = types.BoolValue(false)
-	r.refreshInstance(ctx, svc, model)
-	resp.State.Set(ctx, model)
+	r.recordStoppedInstance(ctx, svc, model, name, &resp.State)
 
 	resp.Diagnostics.AddError(
 		"Instance Created but Post-Create Step Failed",
@@ -246,6 +369,19 @@ func (r *instanceResource) recoverPartialCreate(
 			"The instance is recorded in state so 'tofu destroy' removes it; "+
 			"the next apply retries the failed step.", name, cause),
 	)
+}
+
+// recordStoppedInstance records the truthful stopped state after a partial
+// failure: the model gets its qualified ID and running=false, a best-effort
+// refresh fills live values (they win when readable), and the model is written
+// to state. The framework persists state set alongside an error diagnostic.
+func (r *instanceResource) recordStoppedInstance(
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string, state *tfsdk.State,
+) {
+	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
+	model.Running = types.BoolValue(false)
+	r.refreshInstance(ctx, svc, model)
+	state.Set(ctx, model)
 }
 
 // reportEditFailure turns an EditInstance failure into a diagnostic: when the
@@ -257,7 +393,7 @@ func (r *instanceResource) reportEditFailure(
 	cause error, resp *resource.UpdateResponse,
 ) {
 	sum, detail := serviceError(cause, "Unable to Edit Instance")
-	detail, degraded := r.restorePowerAfterEditFailure(ctx, svc, inst, name, detail)
+	detail, degraded := r.restorePowerAfterFailure(ctx, svc, inst, name, detail)
 	resp.Diagnostics.AddError(sum, detail)
 
 	if degraded {
@@ -265,14 +401,15 @@ func (r *instanceResource) reportEditFailure(
 	}
 }
 
-// restorePowerAfterEditFailure best-effort returns the VM to its original
-// power state after a failed edit: the VM was stopped for the edit, so when
-// the pre-fetch showed it running, start it again. Returns the detail extended
-// with what happened to power, and degraded when the start was degraded.
-func (r *instanceResource) restorePowerAfterEditFailure(
+// restorePowerAfterFailure best-effort returns the VM to its original power
+// state after a failed in-place change (edit or rename): the VM was stopped
+// for the change, so when the pre-fetch showed it running, start it again.
+// Returns the detail extended with what happened to power, and degraded when
+// the start was degraded.
+func (r *instanceResource) restorePowerAfterFailure(
 	ctx context.Context, svc domain.InstanceService, inst domain.Instance, name, detail string,
 ) (string, bool) {
-	if !strings.EqualFold(inst.Status, statusRunning) {
+	if normalizeStatus(inst.Status) != normalizedRunning {
 		return detail, false
 	}
 
@@ -288,25 +425,23 @@ func (r *instanceResource) restorePowerAfterEditFailure(
 	}
 }
 
-// recoverAfterFailedRestore records truthful state after the edit was applied
-// but the power-state restore failed: the plan model (the config WAS applied)
-// with running=false plus a best-effort refresh (live values win when
-// readable), and a dedicated error naming the remedies. The framework
+// recoverAfterFailedRestore records truthful state after the in-place change
+// (edit or rename) was applied but the power-state restore failed: the plan
+// model (the change WAS applied) with running=false plus a best-effort refresh
+// (live values win when readable), and a dedicated error naming the remedies.
+// verb carries the call-site wording ("edited"/"renamed"). The framework
 // persists state set alongside an error diagnostic.
 func (r *instanceResource) recoverAfterFailedRestore(
-	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name string,
+	ctx context.Context, svc domain.InstanceService, model *InstanceModel, name, verb string,
 	cause error, resp *resource.UpdateResponse,
 ) {
-	model.ID = types.StringValue(qualifyResourceID(hostFromModel(model.Host), name))
-	model.Running = types.BoolValue(false)
-	r.refreshInstance(ctx, svc, model)
-	resp.State.Set(ctx, model)
+	r.recordStoppedInstance(ctx, svc, model, name, &resp.State)
 
 	resp.Diagnostics.AddError(
 		"Instance Updated but Restart Failed",
-		fmt.Sprintf("The Lima instance %q was edited, but the restart after the edit failed: %s. "+
+		fmt.Sprintf("The Lima instance %q was %s, but the restart failed: %s. "+
 			"The instance is recorded in state as stopped, so the next apply retries the start "+
-			"and 'tofu destroy' removes it.", name, cause),
+			"and 'tofu destroy' removes it.", name, verb, cause),
 	)
 }
 
@@ -363,7 +498,8 @@ func (r *instanceResource) applyAutostart(
 
 	err := svc.EnableAutostart(ctx, name,
 		plan.AutostartCondition.ValueString(),
-		knownBool(plan.AutostartKeepAlive) && plan.AutostartKeepAlive.ValueBool())
+		knownBool(plan.AutostartKeepAlive) && plan.AutostartKeepAlive.ValueBool(),
+		plan.AutostartUser.ValueString())
 	if err != nil {
 		return fmt.Errorf("enable autostart: %w", err)
 	}
@@ -375,7 +511,8 @@ func (r *instanceResource) applyAutostart(
 // equal in plan and state.
 func autostartFlagsUnchanged(plan, state InstanceModel) bool {
 	return plan.AutostartCondition.Equal(state.AutostartCondition) &&
-		plan.AutostartKeepAlive.Equal(state.AutostartKeepAlive)
+		plan.AutostartKeepAlive.Equal(state.AutostartKeepAlive) &&
+		plan.AutostartUser.Equal(state.AutostartUser)
 }
 
 // startInstanceWithTolerance starts the VM and tolerates a degraded start:
@@ -391,7 +528,7 @@ func startInstanceWithTolerance(
 	}
 
 	inst, listErr := svc.ListInstance(ctx, name)
-	if listErr == nil && strings.EqualFold(inst.Status, statusRunning) {
+	if listErr == nil && normalizeStatus(inst.Status) == normalizedRunning {
 		return true, nil
 	}
 
@@ -423,6 +560,25 @@ func (r *instanceResource) startIfRunning(
 	return startInstanceWithTolerance(ctx, svc, name)
 }
 
+// startAfterCreate starts the instance when the desired running state is true.
+// A failed start recovers the partially created instance into state (the VM
+// exists); a degraded start warns. Diagnostics are appended to resp; callers
+// must check resp.Diagnostics.HasError() before continuing.
+func (r *instanceResource) startAfterCreate(
+	ctx context.Context, svc domain.InstanceService, name string, model *InstanceModel, resp *resource.CreateResponse,
+) {
+	degraded, err := r.startIfRunning(ctx, svc, name, model.Running)
+	if err != nil {
+		r.recoverPartialCreate(ctx, svc, model, name, err, resp)
+
+		return
+	}
+
+	if degraded {
+		addDegradedStartWarning(&resp.Diagnostics, name)
+	}
+}
+
 // applyRunning applies the running state change when the plan differs.
 // Returns degraded when a start failed but the VM is running.
 func (r *instanceResource) applyRunning(
@@ -450,7 +606,7 @@ func (r *instanceResource) applyRunning(
 func (r *instanceResource) stopForEdit(
 	ctx context.Context, svc domain.InstanceService, inst domain.Instance,
 ) error {
-	if !strings.EqualFold(inst.Status, statusRunning) {
+	if normalizeStatus(inst.Status) != normalizedRunning {
 		return nil
 	}
 

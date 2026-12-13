@@ -4,20 +4,26 @@ import (
 	"context"
 	"maps"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	booldefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	boolplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	planmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	stringdefault "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	stringplanmodifier "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // Schema defines the instance attributes.
-func (r *instanceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	attrs := instanceSchemaAttributes()
+	attrs[attrTimeouts] = timeouts.AttributesAll(ctx)
+
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima VM instance.",
-		Attributes:          instanceSchemaAttributes(),
+		Attributes:          attrs,
 	}
 }
 
@@ -36,9 +42,8 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 			Description: "Host-qualified instance identifier <host>/<name>. This is the resource identifier.",
 		},
 		attrName: schema.StringAttribute{
-			Required:      true,
-			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-			Description:   "Lima instance name.",
+			Required:    true,
+			Description: "Lima instance name. Changes rename the instance in place (`limactl rename`).",
 		},
 		attrHost: schema.StringAttribute{
 			Optional: true,
@@ -58,7 +63,9 @@ func instanceIdentityAttributes() map[string]schema.Attribute {
 		attrConfig: schema.StringAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.String{replaceOnRealChangeString{}},
-			Description:   "Full Lima YAML document. Overlays on top of `template` when both are set.",
+			Description: "Full Lima YAML document. Overlays on top of `template` when both are set. " +
+				"An explicit `null` removes a key the template contributed (e.g. `mounts: null` " +
+				"drops the template's mounts); a typed attribute set for the same key wins.",
 		},
 		attrImages: schema.ListNestedAttribute{
 			Optional:      true,
@@ -94,6 +101,7 @@ func instanceEditAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		attrCPUs: schema.Int64Attribute{
 			Optional:    true,
+			Validators:  []validator.Int64{newCpusValidator()},
 			Description: "Number of virtual CPUs.",
 		},
 		attrMemory: schema.StringAttribute{
@@ -190,16 +198,19 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 		attrPlain: schema.BoolAttribute{
 			Optional:      true,
 			PlanModifiers: []planmodifier.Bool{replaceOnRealChangeBool{}},
-			Description:   "Disable Lima extra features (containerd, DNS, etc.).",
+			Description: "Disable Lima extra features (containerd, DNS, etc.). " +
+				"Mounts and port forwards are ignored when plain mode is enabled.",
 		},
 		attrProtected: schema.BoolAttribute{
-			Optional:    true,
-			Computed:    true,
-			Description: "Enable Lima deletion protection.",
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			Description:   "Enable Lima deletion protection.",
 		},
 		attrRunning: schema.BoolAttribute{
-			Optional: true,
-			Computed: true,
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			Description: "Desired power state. `true` starts the VM so `on_create` runs on a booted guest; " +
 				"`false` stops it. A failed graceful stop is retried once with `limactl stop --force`.",
 		},
@@ -207,7 +218,7 @@ func instanceScalarReplaceBoolAttributes() map[string]schema.Attribute {
 }
 
 // instanceAutostartAttributes returns the autostart attributes: the boolean
-// switch plus the declarative condition/keep-alive flags applied through
+// switch plus the declarative condition/keep-alive/user flags applied through
 // `limactl autostart enable`.
 func instanceAutostartAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
@@ -229,6 +240,12 @@ func instanceAutostartAttributes() map[string]schema.Attribute {
 			Default:  booldefault.StaticBool(true),
 			Description: "Let Lima restart the instance when the host agent exits " +
 				"unexpectedly. Only relevant when `autostart = true`.",
+		},
+		attrAutostartUser: schema.StringAttribute{
+			Optional: true,
+			Description: "macOS-only: the username the instance runs as when " +
+				"`autostart_condition = \"boot\"`. Defaults to the current user " +
+				"(`$USER`). Lima ignores it under any other condition.",
 		},
 	}
 }
@@ -330,51 +347,37 @@ func instanceNestedAttributes() map[string]schema.Attribute {
 
 func instanceComputedAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrStatus: schema.StringAttribute{
+		attrConfigHash: computedString("SHA-256 hash of the resolved deterministic Lima configuration; " +
+			"changes when the effective config drifts."),
+		attrStatus: computedString("Normalized instance status: `running`, `stopped`, `creating`, " +
+			"`broken`, or `unknown`."),
+		attrRawStatus: computedString("Raw Lima instance status before normalization (e.g. `Running`, `Broken`)."),
+		attrErrors: schema.ListAttribute{
 			Computed:    true,
-			Description: "Current Lima instance status (e.g. `Running`, `Stopped`).",
+			ElementType: types.StringType,
+			Description: "Guest errors reported by Lima for this instance.",
 		},
-		attrHostname: schema.StringAttribute{
-			Computed:    true,
-			Description: "Instance hostname.",
-		},
-		attrDir: schema.StringAttribute{
-			Computed:    true,
-			Description: "Lima instance directory.",
-		},
-		attrSSHAddress: schema.StringAttribute{
-			Computed:    true,
-			Description: "SSH address for the instance.",
-		},
-		attrSSHConfigFile: schema.StringAttribute{
-			Computed:    true,
-			Description: "SSH config file for the instance.",
-		},
+		attrHostname:      computedString("Instance hostname."),
+		attrDir:           computedString("Lima instance directory."),
+		attrSSHAddress:    computedString("SSH address for the instance."),
+		attrSSHConfigFile: computedString("SSH config file for the instance."),
 		attrSSHLocalPort: schema.Int64Attribute{
 			Computed:    true,
 			Description: "Local port for the SSH connection.",
 		},
-		attrSSHUser: schema.StringAttribute{
-			Computed:    true,
-			Description: "Guest SSH user reported by Lima (config `user.name`).",
-		},
-		attrLimaVersion: schema.StringAttribute{
-			Computed:    true,
-			Description: "Lima version that created the instance.",
-		},
+		attrSSHUser:     computedString("Guest SSH user reported by Lima (config `user.name`)."),
+		attrLimaVersion: computedString("Lima version that created the instance."),
 		attrLifecycleCommand: schema.SingleNestedAttribute{
 			Optional:    true,
 			Description: "Commands to run inside the guest VM after create or update.",
 			Attributes: map[string]schema.Attribute{
 				attrOnCreate: schema.StringAttribute{
-					Optional:      true,
-					Description:   "Command to run inside the guest after successful create.",
-					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+					Optional:    true,
+					Description: "Command to run inside the guest after successful create.",
 				},
 				attrOnUpdate: schema.StringAttribute{
-					Optional:      true,
-					Description:   "Command to run inside the guest after successful update (edit).",
-					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+					Optional:    true,
+					Description: "Command to run inside the guest after successful update (edit).",
 				},
 			},
 		},
@@ -408,6 +411,14 @@ func requiredString(desc string) schema.StringAttribute {
 	}
 }
 
+// computedString builds a plain Computed string attribute.
+func computedString(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Computed:    true,
+		Description: desc,
+	}
+}
+
 // optionalBool builds a plain Optional bool attribute.
 func optionalBool(desc string) schema.BoolAttribute {
 	return schema.BoolAttribute{
@@ -422,6 +433,15 @@ func optionalInt(desc string) schema.Int64Attribute {
 		Optional:    true,
 		Description: desc,
 	}
+}
+
+// optionalIntValidated builds an Optional int64 attribute carrying the given
+// plan-time validators.
+func optionalIntValidated(desc string, validators ...validator.Int64) schema.Int64Attribute {
+	attr := optionalInt(desc)
+	attr.Validators = validators
+
+	return attr
 }
 
 // optionalListString builds a plain Optional list-of-strings attribute.
@@ -636,8 +656,8 @@ func probeAttributes() map[string]schema.Attribute {
 
 func portForwardAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrGuestPort:       optionalInt("Guest port."),
-		attrHostPort:        optionalInt("Host port."),
+		attrGuestPort:       optionalIntValidated("Guest port.", newPortRangeValidator()),
+		attrHostPort:        optionalIntValidated("Host port.", newPortRangeValidator()),
 		attrProto:           optionalString("Protocol (`tcp`, `udp`, `any`)."),
 		attrGuestIP:         optionalString("Guest IP."),
 		attrHostIP:          optionalString("Host IP."),
@@ -663,12 +683,13 @@ func copyToHostAttributes() map[string]schema.Attribute {
 
 func networkAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
-		attrName:       requiredString("Name of the network (a managed lima_network resource reference)."),
+		attrName: optionalString("Name of the network (a managed lima_network resource reference). " +
+			"Mutually exclusive with `socket`."),
 		attrSocket:     optionalString("QEMU socket — mutually exclusive with `name`."),
 		attrVZNAT:      optionalBool("Attach via vzNAT (VZ only, no root privilege required)."),
 		attrMACAddress: optionalString("MAC address."),
 		attrInterface:  optionalString("Interface name."),
-		attrMetric:     optionalInt("Routing metric."),
+		attrMetric:     optionalIntValidated("Routing metric.", newMetricValidator()),
 	}
 }
 

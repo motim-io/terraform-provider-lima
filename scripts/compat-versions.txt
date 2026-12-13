@@ -1,0 +1,4 @@
+tofu 1.13.11
+tofu 1.12.13
+terraform 1.17.3
+terraform 1.16.7

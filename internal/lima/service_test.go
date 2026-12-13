@@ -18,7 +18,7 @@ import (
 )
 
 // errYAMLParse is a static error for testing ConfigRouter.Resolve failures.
-var errYAMLParse error = errors.New("yaml parse error")
+var errYAMLParse = errors.New("yaml parse error")
 
 // newFakeLimactl creates a fake limactl binary and returns a configured Controller.
 func newFakeLimactl(t *testing.T, tmpDir string, commands map[string]string) *lima.Controller {
@@ -168,6 +168,7 @@ func TestNewDefaultServiceWith(t *testing.T) {
 		Timeout:      0,
 		StartTimeout: 0,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 
@@ -193,6 +194,60 @@ func TestNewDefaultServiceWith(t *testing.T) {
 
 	if svc.StartTimeout == 0 {
 		t.Error("StartTimeout is zero")
+	}
+}
+
+// TestMustParseVersionPanics pins the F33 loud-failure behavior: parsing an
+// invalid version constant must panic with a message naming the constant
+// instead of silently degrading the controller's version bounds.
+func TestMustParseVersionPanics(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var panicked any
+
+	func() {
+		defer func() { panicked = recover() }()
+
+		lima.MustParseVersionFunc(testVersionFactory(), "not-a-version")
+	}()
+
+	if panicked == nil {
+		t.Fatal("MustParseVersionFunc() with an invalid version did not panic")
+	}
+
+	panicMsg := fmt.Sprint(panicked)
+	if !strings.Contains(panicMsg, "not-a-version") {
+		t.Errorf("panic message = %q, want it to name the invalid version", panicMsg)
+	}
+}
+
+// TestMustNewConfigRouterPanics pins the F34 loud-failure behavior: building a
+// ConfigRouter without the required YAML must panic with a clear message
+// instead of returning a nil router.
+func TestMustNewConfigRouterPanics(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	var panicked any
+
+	func() {
+		defer func() { panicked = recover() }()
+
+		lima.MustNewConfigRouterFunc(lima.ConfigRouterOptions{
+			Controller: nil,
+			YAML:       nil,
+			Indent:     0,
+		})
+	}()
+
+	if panicked == nil {
+		t.Fatal("MustNewConfigRouterFunc() without YAML did not panic")
+	}
+
+	panicMsg := fmt.Sprint(panicked)
+	if !strings.Contains(panicMsg, "config router") {
+		t.Errorf("panic message = %q, want it to mention the config router", panicMsg)
 	}
 }
 
@@ -260,6 +315,254 @@ func TestServiceStartInstance(t *testing.T) {
 	err := svc.StartInstance(t.Context(), "test")
 	if err != nil {
 		t.Errorf("StartInstance() error = %v", err)
+	}
+}
+
+// startTimeoutFake describes the fake limactl behavior for the start-timeout
+// tests: `start` exits with startExit (optionally writing startStderr to
+// stderr, or hanging via `exec sleep 5` when hangStart is set), and
+// `list --json` answers with listJSON (or fails when listExit != 0). Every
+// invocation appends its "$*" to the args file for argv assertions.
+type startTimeoutFake struct {
+	startExit   int
+	startStderr string
+	hangStart   bool
+	listJSON    string
+	listExit    int
+}
+
+// script renders the fake limactl shell script, recording argv into argsFile.
+func (f startTimeoutFake) script(argsFile string) string {
+	var builder strings.Builder
+
+	fmt.Fprintf(&builder, "printf '%%s\\n' \"$*\" >> %s\n", argsFile)
+
+	builder.WriteString("if [ \"$1\" = \"start\" ]; then\n")
+
+	if f.hangStart {
+		// exec keeps sleep as the process itself, so context cancellation
+		// kills it directly and cmd.Wait returns promptly.
+		builder.WriteString("\texec sleep 5\n")
+	} else {
+		if f.startStderr != "" {
+			// Single quotes keep backticks in Lima's real timeout
+			// message literal (double quotes would command-substitute).
+			fmt.Fprintf(&builder, "\techo '%s' >&2\n", f.startStderr)
+		}
+
+		fmt.Fprintf(&builder, "\texit %d\n", f.startExit)
+	}
+
+	builder.WriteString("fi\n")
+	builder.WriteString("if [ \"$1\" = \"list\" ] && [ \"$2\" = \"--json\" ]; then\n")
+
+	if f.listExit != 0 {
+		fmt.Fprintf(&builder, "\techo \"list failed\" >&2\n\texit %d\n", f.listExit)
+	} else {
+		fmt.Fprintf(&builder, "\techo '%s'\n\texit 0\n", f.listJSON)
+	}
+
+	builder.WriteString("fi\n\texit 0\n")
+
+	return builder.String()
+}
+
+// startTimeoutCase describes one TestStartTimeoutAlignsWithLima scenario.
+type startTimeoutCase struct {
+	name           string
+	fake           startTimeoutFake
+	serviceTimeout time.Duration
+	startTimeout   time.Duration
+	wantErr        bool
+	wantArgv       string
+}
+
+// TestStartTimeoutAlignsWithLima verifies the A4-2 remediation: StartInstance
+// passes --timeout to limactl (the default aligns with Lima's 10-minute start
+// timeout) and, when the start times out, re-inspects the real instance state
+// before recording failure. The hostagent is decoupled from limactl, so the
+// VM keeps booting after limactl exits; a timed-out start must not record
+// failure while the VM is actually running (state divergence).
+func TestStartTimeoutAlignsWithLima(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	if lima.DefaultStartInstanceTimeout != 10*time.Minute {
+		t.Errorf("DefaultStartInstanceTimeout = %v, want 10m (Lima's start timeout)",
+			lima.DefaultStartInstanceTimeout)
+	}
+
+	runStartTimeoutCases(t, startTimeoutSuccessTests())
+	runStartTimeoutCases(t, startTimeoutFailureTests())
+}
+
+// runStartTimeoutCases runs the given start-timeout scenarios as subtests.
+func runStartTimeoutCases(t *testing.T, cases []startTimeoutCase) {
+	t.Helper()
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			runStartTimeoutCase(t, testCase)
+		})
+	}
+}
+
+// runStartTimeoutCase builds a fake limactl and Service for one scenario,
+// runs StartInstance, and asserts the outcome.
+func runStartTimeoutCase(t *testing.T, testCase startTimeoutCase) {
+	t.Helper()
+
+	tmpDir := t.TempDir()
+	argsFile := filepath.Join(tmpDir, "argv.log")
+
+	fakePath := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testCase.fake.script(argsFile))
+
+	ctrl := &lima.Controller{
+		Path:          fakePath,
+		Home:          testLimaHome,
+		Environment:   nil,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: testVersionFactory(),
+		Transport:     nil,
+	}
+
+	svc := lima.NewService(ctrl, nil, nil, nil,
+		testCase.serviceTimeout, testCase.startTimeout, testServiceOptions())
+
+	err := svc.StartInstance(t.Context(), testVMName)
+
+	if testCase.wantErr {
+		if err == nil {
+			t.Fatal("StartInstance() expected error, got nil")
+		}
+
+		if !strings.Contains(err.Error(), "start instance") {
+			t.Errorf("StartInstance() error = %v, want 'start instance' context", err)
+		}
+
+		return
+	}
+
+	if err != nil {
+		t.Fatalf("StartInstance() error = %v", err)
+	}
+
+	if testCase.wantArgv == "" {
+		return
+	}
+
+	content, readErr := os.ReadFile(filepath.Clean(argsFile))
+	if readErr != nil {
+		t.Fatalf("read argv file: %v", readErr)
+	}
+
+	if !strings.Contains(string(content), testCase.wantArgv) {
+		t.Errorf("recorded argv = %q, want containing %q", string(content), testCase.wantArgv)
+	}
+}
+
+// startTimeoutSuccessTests returns the scenarios where the start succeeds:
+// --timeout is passed through, or the start times out but the VM is actually
+// running (the failure must not be recorded).
+func startTimeoutSuccessTests() []startTimeoutCase {
+	return []startTimeoutCase{
+		{
+			name: "passes --timeout to limactl",
+			fake: startTimeoutFake{
+				startExit:   0,
+				startStderr: "",
+				hangStart:   false,
+				listJSON:    "",
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   2 * time.Minute,
+			wantErr:        false,
+			wantArgv:       "start test --timeout=2m0s",
+		},
+		{
+			name: "limactl timeout with VM running succeeds",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: testDeadlineStderr,
+				hangStart:   false,
+				listJSON:    testInstanceRunningJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        false,
+			wantArgv:       "",
+		},
+		{
+			name: "hard deadline with VM running succeeds",
+			fake: startTimeoutFake{
+				startExit:   0,
+				startStderr: "",
+				hangStart:   true,
+				listJSON:    testInstanceRunningJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   100 * time.Millisecond,
+			wantErr:        false,
+			wantArgv:       "",
+		},
+	}
+}
+
+// startTimeoutFailureTests returns the scenarios where the failure must be
+// recorded: the VM is not running after the timeout, the failure is not a
+// timeout, or the re-inspection itself fails.
+func startTimeoutFailureTests() []startTimeoutCase {
+	return []startTimeoutCase{
+		{
+			name: "limactl timeout with VM stopped fails",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: testDeadlineStderr,
+				hangStart:   false,
+				listJSON:    testInstanceStoppedJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        true,
+			wantArgv:       "",
+		},
+		{
+			name: "non-timeout failure stands",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: "boot failed",
+				hangStart:   false,
+				listJSON:    testInstanceRunningJSON,
+				listExit:    0,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        true,
+			wantArgv:       "",
+		},
+		{
+			name: "timeout with failing re-inspection fails",
+			fake: startTimeoutFake{
+				startExit:   1,
+				startStderr: testDeadlineStderr,
+				hangStart:   false,
+				listJSON:    "",
+				listExit:    1,
+			},
+			serviceTimeout: 30 * time.Second,
+			startTimeout:   time.Second,
+			wantErr:        true,
+			wantArgv:       "",
+		},
 	}
 }
 
@@ -573,7 +876,7 @@ func TestServiceEnableAutostart(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EnableAutostart(t.Context(), "test", "login", true)
+	err := svc.EnableAutostart(t.Context(), "test", "login", true, "")
 	if err != nil {
 		t.Errorf("EnableAutostart() error = %v", err)
 	}
@@ -611,7 +914,7 @@ func TestServiceEditInstance(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EditInstance(t.Context(), "test", nil)
+	_, err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -630,7 +933,7 @@ func TestServiceCloneInstance(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -819,7 +1122,7 @@ func TestServiceCreateInstanceError(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CreateInstance(t.Context(), "test", nil)
+	_, err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error, got nil")
 	}
@@ -859,7 +1162,7 @@ func TestServiceCreateInstancePostCreateFailure(t *testing.T) {
 	cfg := newTestInstanceConfigWithImages()
 	cfg.Protected = true
 
-	err := svc.CreateInstance(t.Context(), testVMName, cfg)
+	_, err := svc.CreateInstance(t.Context(), testVMName, cfg)
 	if !errors.Is(err, lima.ErrPostCreateFailure) {
 		t.Errorf("CreateInstance() error = %v, want ErrPostCreateFailure", err)
 	}
@@ -884,7 +1187,7 @@ func TestServiceCreateInstancePostCreateFailureAutostart(t *testing.T) {
 	cfg := newTestInstanceConfigWithImages()
 	cfg.Autostart = true
 
-	err := svc.CreateInstance(t.Context(), testVMName, cfg)
+	_, err := svc.CreateInstance(t.Context(), testVMName, cfg)
 	if !errors.Is(err, lima.ErrPostCreateFailure) {
 		t.Errorf("CreateInstance() error = %v, want ErrPostCreateFailure", err)
 	}
@@ -1156,14 +1459,9 @@ func TestServiceErrorNetwork(t *testing.T) {
 func newStderrFakeController(t *testing.T, tmpDir, message string) *lima.Controller {
 	t.Helper()
 
-	binaryPath := filepath.Join(tmpDir, testLimactlBinary)
-
 	script := "#!/bin/sh\necho '" + message + "' >&2\nexit 1\n"
 
-	writeErr := os.WriteFile(binaryPath, []byte(script), testFakeBinaryPerm)
-	if writeErr != nil {
-		t.Fatalf("write fake limactl: %v", writeErr)
-	}
+	binaryPath := helpers.CreateFakeScriptCommand(t, tmpDir, testLimactlBinary, script)
 
 	return &lima.Controller{
 		Path:          binaryPath,
@@ -1582,7 +1880,7 @@ func TestServiceCreateInstanceKeyedLock(t *testing.T) {
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
 
-	err := svc.CreateInstance(t.Context(), "test", nil)
+	_, err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
 	}
@@ -1600,7 +1898,7 @@ func TestServiceCloneInstanceKeyedLock(t *testing.T) {
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -1618,7 +1916,7 @@ func TestServiceEditInstanceKeyedLock(t *testing.T) {
 
 	svc := newTestServiceWithKeyedLock(t, ctrl)
 
-	err := svc.EditInstance(t.Context(), "test", nil)
+	_, err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -1765,11 +2063,11 @@ func TestServiceResizeDiskDrift(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	// First resize to 1000, but actual size is 1048576 (MiB rounded)
-	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
+	diskLine := testDiskJSONLine1MiB
 
 	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
-		"disk resize --tty=false data --size=1000": testOutputResized,
-		testDiskListKey: diskLine,
+		testCmdDiskResizeData1000:                     testOutputResized,
+		testDiskListKey:                               diskLine,
 		"disk resize --tty=false data --size=1048576": "resized2",
 	})
 
@@ -1911,7 +2209,7 @@ func TestServiceCreateInstanceNonKeyedLockError(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CreateInstance(t.Context(), "test", nil)
+	_, err := svc.CreateInstance(t.Context(), "test", nil)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error without ConfigRouter, got nil")
 	}
@@ -1929,7 +2227,7 @@ func TestServiceCloneInstanceNonKeyedLock(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", nil)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -1947,7 +2245,7 @@ func TestServiceEditInstanceNonKeyedLock(t *testing.T) {
 
 	svc := newTestService(t, ctrl)
 
-	err := svc.EditInstance(t.Context(), "test", nil)
+	_, err := svc.EditInstance(t.Context(), "test", nil)
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -2122,12 +2420,12 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	diskLine := `{"name":"data","size":1048576,"format":"qcow2"}`
+	diskLine := testDiskJSONLine1MiB
 
 	// Create a fake that succeeds for first resize and list, but fails for second resize
 	path := helpers.CreateFakeCommandWithExit(t, tmpDir, "limactl", map[string]helpers.ExitCommand{
-		"disk resize --tty=false data --size=1000": {Output: testOutputResized, ExitCode: 0},
-		testDiskListKey: {Output: diskLine, ExitCode: 0},
+		testCmdDiskResizeData1000:                     {Output: testOutputResized, ExitCode: 0},
+		testDiskListKey:                               {Output: diskLine, ExitCode: 0},
 		"disk resize --tty=false data --size=1048576": {Output: "resize error", ExitCode: 1},
 	}, 0)
 
@@ -2149,6 +2447,169 @@ func TestServiceResizeDiskDriftError(t *testing.T) {
 	err := svc.ResizeDisk(t.Context(), "data", 1000)
 	if err == nil {
 		t.Fatal("ResizeDisk() expected error from drift-corrected resize, got nil")
+	}
+}
+
+// TestServiceResizeDiskShrinkDrift verifies ResizeDisk reports a clear
+// diagnostic when drift correction would shrink the disk (A6-A5): Lima
+// refuses shrinks, so the retry is rejected up front instead of surfacing a
+// confusing shrink error.
+func TestServiceResizeDiskShrinkDrift(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Resize to 1000, but Lima reports a smaller size (512): correcting the
+	// drift would shrink the disk.
+	diskLine := `{"name":"data","size":512,"format":"qcow2"}`
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDiskResizeData1000: testOutputResized,
+		testDiskListKey:           diskLine,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.ResizeDisk(t.Context(), "data", 1000)
+	if err == nil {
+		t.Fatal("ResizeDisk() expected error for shrink drift, got nil")
+	}
+
+	for _, fragment := range []string{"shrink", "512", "1000"} {
+		if !strings.Contains(err.Error(), fragment) {
+			t.Errorf("ResizeDisk() error = %v, want it to contain %q", err, fragment)
+		}
+	}
+}
+
+// newReverifyController builds a Controller whose `disk list` reports
+// beforeOutput on the first call and afterOutput/afterExit afterwards — the
+// shape the drift-correction re-verification tests need.
+func newReverifyController(t *testing.T, tmpDir, beforeOutput, afterOutput string, afterExit int) *lima.Controller {
+	t.Helper()
+
+	fakeLimactl := helpers.CreateStatefulFakeCommand(t, tmpDir, testLimactlBinary, []helpers.StatefulCommand{
+		{
+			Key:            testDiskListKey,
+			BeforeOutput:   beforeOutput,
+			BeforeExitCode: 0,
+			AfterOutput:    afterOutput,
+			AfterExitCode:  afterExit,
+			Transitions:    1,
+		},
+	}, 0)
+
+	return &lima.Controller{
+		Path:          fakeLimactl,
+		Home:          testLimaHome,
+		NamePrefix:    testVMName,
+		WaitDelay:     30 * time.Second,
+		MinVersion:    testParsedMinVersion(),
+		MaxVersion:    testParsedMinVersion(),
+		VersionParser: testVersionFactory(),
+		Environment:   nil,
+		Transport:     nil,
+	}
+}
+
+// TestServiceResizeDiskReverify verifies ResizeDisk re-verifies after the
+// drift-correction retry (A6-A5): it must not trust a blind retry. When the
+// re-verification reports a different size, the correction did not settle and
+// the operation fails; when the re-verification itself fails, the operation
+// reports that failure.
+func TestServiceResizeDiskReverify(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		afterOutput string
+		afterExit   int
+		wantErrFrag string
+	}{
+		{
+			name:        "size mismatch after retry",
+			afterOutput: testDiskJSONLine2MiB,
+			afterExit:   0,
+			wantErrFrag: "did not settle",
+		},
+		{
+			name:        "re-verification fails",
+			afterOutput: "re-verify failed",
+			afterExit:   1,
+			wantErrFrag: "re-verify",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			// The first `disk list` reports 1 MiB (drift up from the requested
+			// 1000); after the drift-correction retry succeeds, the second
+			// `disk list` returns the After output.
+			ctrl := newReverifyController(t, t.TempDir(),
+				testDiskJSONLine1MiB, test.afterOutput, test.afterExit)
+
+			svc := newTestService(t, ctrl)
+
+			err := svc.ResizeDisk(t.Context(), "data", 1000)
+			if err == nil {
+				t.Fatal("ResizeDisk() expected error from the re-verification path, got nil")
+			}
+
+			if !strings.Contains(err.Error(), test.wantErrFrag) {
+				t.Errorf("ResizeDisk() error = %v, want it to contain %q", err, test.wantErrFrag)
+			}
+		})
+	}
+}
+
+// recordingLock records Lock/Unlock calls to verify KeyedLock wrapping.
+type recordingLock struct {
+	locks   []string
+	unlocks []string
+}
+
+func (l *recordingLock) Lock(key string) { l.locks = append(l.locks, key) }
+
+func (l *recordingLock) Unlock(key string) { l.unlocks = append(l.unlocks, key) }
+
+// TestServiceResizeDiskKeyedLock verifies ResizeDisk runs under the KeyedLock
+// (A6-A5): the disk name is locked for the whole operation.
+func TestServiceResizeDiskKeyedLock(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDiskResizeData: testOutputResized,
+		testDiskListKey:       testDiskJSONLine,
+	})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     1 * time.Second,
+	})
+
+	lock := &recordingLock{locks: nil, unlocks: nil}
+	svc := lima.NewService(ctrl, nil, lock, poller,
+		30*time.Second, 60*time.Second, testServiceOptions())
+
+	err := svc.ResizeDisk(t.Context(), "data", 1073741824)
+	if err != nil {
+		t.Fatalf("ResizeDisk() unexpected error: %v", err)
+	}
+
+	if !slices.Contains(lock.locks, "data") {
+		t.Errorf("ResizeDisk() locks = %v, want it to lock the disk name", lock.locks)
+	}
+
+	if !slices.Contains(lock.unlocks, "data") {
+		t.Errorf("ResizeDisk() unlocks = %v, want it to unlock the disk name", lock.unlocks)
 	}
 }
 
@@ -2200,7 +2661,7 @@ func TestServiceCreateInstanceConfigRouter(t *testing.T) {
 		testCmdCreateConfig: testOutputCreated,
 	})
 
-	err := svc.CreateInstance(t.Context(), "test", newTestInstanceConfigWithImages())
+	_, err := svc.CreateInstance(t.Context(), "test", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("CreateInstance() error = %v", err)
 	}
@@ -2216,7 +2677,7 @@ func TestServiceCloneInstanceConfigRouter(t *testing.T) {
 		testCmdCreateClone: testOutputCloned,
 	})
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", newTestInstanceConfigWithImages())
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -2232,7 +2693,7 @@ func TestServiceEditInstanceConfigRouter(t *testing.T) {
 		testCmdEditConfig: testOutputEdited,
 	})
 
-	err := svc.EditInstance(t.Context(), "test", newTestInstanceConfigWithImages())
+	_, err := svc.EditInstance(t.Context(), "test", newTestInstanceConfigWithImages())
 	if err != nil {
 		t.Errorf("EditInstance() error = %v", err)
 	}
@@ -2294,7 +2755,7 @@ func TestServiceCreateInstanceConfigRouterError(t *testing.T) {
 		c.CPUs = 2
 	})
 
-	err := svc.CreateInstance(t.Context(), "test", cfg)
+	_, err := svc.CreateInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error, got nil")
 	}
@@ -2321,7 +2782,7 @@ func TestServiceCloneInstanceConfigRouterError(t *testing.T) {
 		c.CPUs = 2
 	})
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
 	if err == nil {
 		t.Fatal("CloneInstance() expected error, got nil")
 	}
@@ -2348,7 +2809,7 @@ func TestServiceEditInstanceConfigRouterError(t *testing.T) {
 		c.CPUs = 2
 	})
 
-	err := svc.EditInstance(t.Context(), "test", cfg)
+	_, err := svc.EditInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("EditInstance() expected error, got nil")
 	}
@@ -2378,7 +2839,7 @@ func TestServiceCreateInstanceConfigRouterResolveError(t *testing.T) {
 		c.Config = ""
 	})
 
-	err := svc.CreateInstance(t.Context(), "test", cfg)
+	_, err := svc.CreateInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("CreateInstance() expected error from empty config, got nil")
 	}
@@ -2408,7 +2869,7 @@ func TestServiceCloneInstanceConfigRouterNoResolve(t *testing.T) {
 		c.Config = ""
 	})
 
-	err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
+	_, err := svc.CloneInstance(t.Context(), "source", "dest", cfg)
 	if err != nil {
 		t.Fatalf("CloneInstance() unexpected error = %v", err)
 	}
@@ -2439,7 +2900,7 @@ func TestServiceEditInstanceConfigRouterResolveError(t *testing.T) {
 
 	cfg := newTestInstanceConfig(nil)
 
-	err := svc.EditInstance(t.Context(), "test", cfg)
+	_, err := svc.EditInstance(t.Context(), "test", cfg)
 	if err == nil {
 		t.Fatal("EditInstance() expected error from ConfigRouter.Resolve, got nil")
 	}
@@ -2473,6 +2934,34 @@ func TestServiceDeleteInstanceKeepPolling(t *testing.T) {
 	err := svc.DeleteInstance(t.Context(), "test")
 	if err == nil {
 		t.Fatal("DeleteInstance() expected timeout error from keep-polling, got nil")
+	}
+}
+
+// TestBrokenAbortsPolling pins F30: polling an instance that reports the
+// broken status aborts with a dedicated error instead of spinning until the
+// poll timeout. The scripted delete exits 0 without removing the instance —
+// how Lima behaves when the VM failed to come up but the command returns —
+// so the instance stays registered as Broken.
+func TestBrokenAbortsPolling(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	// Fake delete succeeds but the instance stays registered as Broken.
+	ctrl := newFakeLimactl(t, tmpDir, map[string]string{
+		testCmdDeleteTest: testOutputDeleted,
+		testListJSONTest:  `{"name":"test","status":"Broken"}`,
+	})
+
+	svc := newTestService(t, ctrl)
+
+	err := svc.DeleteInstance(t.Context(), "test")
+	if err == nil {
+		t.Fatal("DeleteInstance() on a broken instance succeeded, want an error")
+	}
+
+	if !errors.Is(err, lima.ErrInstanceBroken) {
+		t.Errorf("error = %v, want it to wrap ErrInstanceBroken (fast abort, not a timeout)", err)
 	}
 }
 
@@ -2563,7 +3052,7 @@ func TestServiceCreateInstance_NoKeyedLock(t *testing.T) {
 		cfg.CPUs = 2
 	})
 
-	err := svc.CreateInstance(context.Background(), "test-no-lock", cfg)
+	_, err := svc.CreateInstance(context.Background(), "test-no-lock", cfg)
 	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
 	if !errors.Is(err, lima.ErrCreateInstanceRequiresConfig) {
 		t.Errorf("CreateInstance() error = %v, want ErrCreateInstanceRequiresConfig", err)
@@ -2597,7 +3086,7 @@ func TestServiceCloneInstance_NoKeyedLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := svc.CloneInstance(ctx, "source", "dest", nil)
+	_, err := svc.CloneInstance(ctx, "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -2737,7 +3226,7 @@ func TestServiceCreateInstance_WithKeyedLock(t *testing.T) {
 			"  digest: sha256:abc"
 	})
 
-	err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)
+	_, err := svc.CreateInstance(context.Background(), "test-with-lock", cfg)
 	// Expected: ErrCreateInstanceRequiresConfig because ConfigRouter is nil.
 	if !errors.Is(err, lima.ErrCreateInstanceRequiresConfig) {
 		t.Errorf("CreateInstance() error = %v, want ErrCreateInstanceRequiresConfig", err)
@@ -2772,7 +3261,7 @@ func TestServiceCloneInstance_WithKeyedLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := svc.CloneInstance(ctx, "source", "dest", nil)
+	_, err := svc.CloneInstance(ctx, "source", "dest", nil)
 	if err != nil {
 		t.Errorf("CloneInstance() error = %v", err)
 	}
@@ -2820,7 +3309,7 @@ func TestServiceCreateInstance_ConfigRouterResolveFail(t *testing.T) {
 		cfg.CPUs = 2
 	})
 
-	err := svc.CreateInstance(ctx, "test", cfg)
+	_, err := svc.CreateInstance(ctx, "test", cfg)
 	if err == nil {
 		t.Fatal("expected error from ConfigRouter.Resolve failure")
 	}
@@ -2870,13 +3359,93 @@ func TestServiceCloneInstance_ConfigRouterResolveFail(t *testing.T) {
 		cfg.CPUs = 2
 	})
 
-	err := svc.CloneInstance(ctx, "source", "dest", cfg)
+	_, err := svc.CloneInstance(ctx, "source", "dest", cfg)
 	if err == nil {
 		t.Fatal("expected error from ConfigRouter.Resolve failure")
 	}
 
 	if !strings.Contains(err.Error(), "resolve clone config") {
 		t.Errorf("CloneInstance() error = %v, want error containing 'resolve clone config'", err)
+	}
+}
+
+// ── ValidateInstance ───────────────────────────────────────────────────────────
+
+// TestServiceValidateInstance verifies ValidateInstance resolves the config and
+// runs `limactl validate` through the Controller; a valid config passes.
+func TestServiceValidateInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
+		"validate": "config valid",
+	})
+
+	ctrl := &lima.Controller{
+		Path:          fakeLimactl,
+		Home:          testLimaHome,
+		NamePrefix:    testVMName,
+		WaitDelay:     5 * time.Second,
+		Environment:   nil,
+		VersionParser: testVersionFactory(),
+		MinVersion:    nil,
+		MaxVersion:    nil,
+		Transport:     nil,
+	}
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     0})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
+
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
+
+	err := svc.ValidateInstance(t.Context(), testVMName, cfg)
+	if err != nil {
+		t.Fatalf("ValidateInstance() error = %v", err)
+	}
+}
+
+// TestServiceValidateInstance_ResolveFail verifies a config that fails to
+// resolve surfaces the resolve error before validate ever runs.
+func TestServiceValidateInstance_ResolveFail(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	ctrl := newFakeFailingLimactl(t, tmpDir)
+
+	failingYAML := &mockYAML{marshalErr: nil, unmarshalErr: errYAMLParse, marshalWithOptionsErr: nil}
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: failingYAML, Controller: &mockTemplateClient{},
+		Indent: 0})
+
+	poller := lima.NewPoller(lima.PollerOptions{
+		Timeout:      5 * time.Second,
+		MaxRetries:   3,
+		InitialDelay: 100 * time.Millisecond,
+		MaxDelay:     0})
+
+	svc := lima.NewService(ctrl, router, nil, poller, 30*time.Second, 60*time.Second, testServiceOptions())
+
+	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
+		cfg.CPUs = 2
+	})
+
+	err := svc.ValidateInstance(t.Context(), testVMName, cfg)
+	if err == nil {
+		t.Fatal("ValidateInstance() expected error from ConfigRouter.Resolve failure")
+	}
+
+	if !strings.Contains(err.Error(), "resolve instance config") {
+		t.Errorf("ValidateInstance() error = %v, want error containing 'resolve instance config'", err)
 	}
 }
 
@@ -3092,6 +3661,7 @@ func TestServiceViaSSHTransport(t *testing.T) {
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    sshTransport,
 	})
 
@@ -3141,6 +3711,7 @@ func TestServiceLocalDefaultUnchanged(t *testing.T) {
 		Timeout:      5 * time.Second,
 		StartTimeout: 5 * time.Second,
 		Environment:  nil,
+		NamePrefix:   "",
 		Transport:    nil,
 	})
 

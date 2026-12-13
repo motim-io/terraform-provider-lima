@@ -15,16 +15,21 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
-// ModifyPlan validates the planned template at plan time: a missing template
-// is an error (fail fast before any apply), a moving target is a warning
-// listing its pinned versioned siblings. Best-effort like the snapshot
-// check: every unreadable input silently skips validation.
+// ModifyPlan validates the planned instance at plan time: the template against
+// the host catalogue (a missing template is an error, a moving target a warning
+// listing its pinned versioned siblings), the resolved config through Lima's
+// authoritative `limactl validate`, the SSH socket path against the host's
+// LIMA_HOME budget (Lima only discovers an oversized path at create time), and
+// best-effort host-capability warnings (vm_type / arch / provision mode).
+// Best-effort like the snapshot check: unreadable inputs skip validation — and
+// when the host cannot be resolved or its info cannot be read, the skip is
+// surfaced as a warning instead of passing silently.
 func (r *instanceResource) ModifyPlan(
 	ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
 	resp.Plan = req.Plan
 
-	// A destroy plan removes the instance; there is no template to validate.
+	// A destroy plan removes the instance; there is nothing to validate.
 	if req.Plan.Raw.IsNull() {
 		return
 	}
@@ -42,13 +47,23 @@ func (r *instanceResource) ModifyPlan(
 		return
 	}
 
-	ref, ok := templateToValidate(ctx, req, &plan, &resp.Diagnostics)
-	if !ok {
+	// An unknown host cannot be resolved: hostFromModel would coerce it to the
+	// local host, and validating against the wrong host would produce false
+	// errors.
+	if plan.Host.IsUnknown() {
 		return
 	}
 
-	services, err := r.client.ForHost(hostFromModel(plan.Host))
+	host := hostFromModel(plan.Host)
+
+	services, err := r.client.ForHost(host)
 	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Template validation skipped",
+			fmt.Sprintf("host %q could not be resolved, so the template could not "+
+				"be validated: %v", host, err),
+		)
+
 		return
 	}
 
@@ -58,26 +73,47 @@ func (r *instanceResource) ModifyPlan(
 
 	info, err := services.Host.Info(ctx)
 	if err != nil {
+		resp.Diagnostics.AddWarning(
+			"Template validation skipped",
+			fmt.Sprintf("the host info could not be read, so the template could "+
+				"not be validated: %v", err),
+		)
+
 		return
 	}
 
-	validateTemplateRef(ref, info.Templates, &resp.Diagnostics)
+	validatePlannedTemplate(ctx, req, &plan, info, &resp.Diagnostics)
+	validatePlannedInstanceConfig(ctx, services.Instance, &plan, info, &resp.Diagnostics)
+	validatePlannedSocketPath(&plan, info, r.client.NamePrefix, &resp.Diagnostics)
+}
+
+// validatePlannedTemplate runs the template catalogue/path validation when the
+// plan calls for it; templateToValidate reports the skip conditions (null or
+// unknown template, unreadable state, unchanged template — no re-warning on
+// unrelated diffs).
+func validatePlannedTemplate(
+	ctx context.Context, req resource.ModifyPlanRequest, plan *InstanceModel,
+	info domain.HostInfo, diags *diag.Diagnostics,
+) {
+	ref, ok := templateToValidate(ctx, req, plan, diags)
+	if !ok {
+		return
+	}
+
+	validateTemplateRef(ref, info.Templates, diags)
 }
 
 // templateToValidate extracts the template reference to validate from the
-// plan, or reports whether validation must be skipped. Skips: a null or
-// unknown template; an unknown host (hostFromModel would coerce it to the
+// plan, or reports whether validation must be skipped. Callers guard an
+// unknown host before invoking this: hostFromModel would coerce it to the
 // local host, and validating against the wrong catalogue would produce
-// false errors); an unreadable state; an unchanged template — no re-warning
-// on unrelated diffs. A create has a null state, so it always validates.
+// false errors. Skips: a null or unknown template; an unreadable state; an
+// unchanged template — no re-warning on unrelated diffs. A create has a null
+// state, so it always validates.
 func templateToValidate(
 	ctx context.Context, req resource.ModifyPlanRequest, plan *InstanceModel, diags *diag.Diagnostics,
 ) (string, bool) {
 	if plan.Template.IsNull() || plan.Template.IsUnknown() {
-		return "", false
-	}
-
-	if plan.Host.IsUnknown() {
 		return "", false
 	}
 
@@ -103,13 +139,13 @@ func templateToValidate(
 // references are errors; moving targets are warnings listing their pinned
 // versioned siblings.
 func validateTemplateRef(ref string, catalogue []domain.TemplateInfo, diags *diag.Diagnostics) {
-	if !strings.HasPrefix(ref, templateRefPrefix) {
+	if !strings.HasPrefix(ref, domain.TemplateRefPrefix) {
 		validateLocalTemplatePath(ref, diags)
 
 		return
 	}
 
-	name := strings.TrimPrefix(ref, templateRefPrefix)
+	name := strings.TrimPrefix(ref, domain.TemplateRefPrefix)
 
 	if strings.Contains(name, "://") || skipsCatalogue(name) {
 		return
@@ -175,4 +211,39 @@ func validateLocalTemplatePath(templatePath string, diags *diag.Diagnostics) {
 		diags.AddError("Template File Not Found", fmt.Sprintf(
 			"template file %q does not exist on the host", templatePath))
 	}
+}
+
+// validatePlannedSocketPath checks that the planned instance's SSH socket path
+// fits inside UNIX_PATH_MAX for the host's LIMA_HOME: Lima places the socket
+// at <LIMA_HOME>/<name>/ssh.sock.<random> and only discovers an oversized path
+// at create time, failing mid-apply. The plan-time check turns that confusing
+// failure into an actionable error. The budget math is the shared
+// helpers.SocketPathExcess — the same one the apply-time guard uses. Unknown
+// or null names skip the check.
+func validatePlannedSocketPath(
+	plan *InstanceModel, info domain.HostInfo, prefix string, diags *diag.Diagnostics,
+) {
+	name, nameOK := validateInstanceName(plan.Name)
+	if !nameOK {
+		return
+	}
+
+	realName := effectiveName(prefix, name)
+
+	excess := helpers.SocketPathExcess(info.LimaHome, realName)
+	if excess <= 0 {
+		return
+	}
+
+	// The helper measured the resolved path; recover the total length it
+	// measured: excess = total - UnixPathMax + 1.
+	total := helpers.UnixPathMax + excess - 1
+
+	// Report the resolved home so the displayed path matches the measured
+	// length. info.LimaHome comes from limactl info already resolved by
+	// Lima, so this is idempotent — but self-consistent by construction.
+	diags.AddError("Socket Path Too Long", fmt.Sprintf(
+		"instance name %q for LIMA_HOME %q: socket path is %d characters "+
+			"(limit %d); shorten by %d or use shorter LIMA_HOME",
+		realName, helpers.ResolveHome(info.LimaHome), total, helpers.UnixPathMax, excess))
 }

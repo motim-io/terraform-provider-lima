@@ -34,3 +34,11 @@ Read-Only:
 - `mode` (String) Network mode.
 - `name` (String) Network name.
 - `netmask` (String) Netmask.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| host | Read-only (data source) |
+| networks | Read-only (data source) |
+| total_count | Read-only (data source) |

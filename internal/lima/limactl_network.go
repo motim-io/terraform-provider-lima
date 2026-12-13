@@ -3,12 +3,11 @@ package lima
 import (
 	"context"
 	"fmt"
-
-	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // CreateNetwork runs `Limactl network create`. Empty mode, bridgeAddress and
-// interface are omitted from the command line.
+// interface are omitted from the command line. A name collision is wrapped
+// with ErrNetworkExists.
 func (l Controller) CreateNetwork(ctx context.Context, name string, mode NetworkCreateMode,
 	bridgeAddress, iface string) error {
 	cmdArgs := []string{"network", defaultSubCommandCreate, defaultTtyFalseFlag, name}
@@ -25,6 +24,9 @@ func (l Controller) CreateNetwork(ctx context.Context, name string, mode Network
 	}
 
 	_, err := l.Run(ctx, cmdArgs...)
+	if err != nil && isNetworkExists(err) {
+		return fmt.Errorf("%w: %w", ErrNetworkExists, err)
+	}
 
 	return err
 }
@@ -37,40 +39,29 @@ func (l Controller) DeleteNetwork(ctx context.Context, name string) error {
 }
 
 // ListAllNetworks lists all Lima networks, returning every entry from
-// `limactl network list --json`. Lima network list has no name filter,
-// so no filtering is applied.
+// `limactl network list --json`. The CLI accepts positional name args, but we
+// list-all and filter in Go for uniformity across list commands.
 func (l Controller) ListAllNetworks(ctx context.Context) ([]Network, error) {
-	out, err := l.Run(ctx, "network", "list", "--json")
-	if err != nil {
-		return nil, err
-	}
-
-	networks, err := helpers.ParseJSONLines[Network](out)
-	if err != nil {
-		return nil, fmt.Errorf("parse Limactl network list output: %w", err)
-	}
-
-	if networks == nil {
-		return []Network{}, nil
-	}
-
-	return networks, nil
+	return l.listJSONLines[Network](ctx, "network list", "network", "list", "--json")
 }
 
-// ListNetwork looks up a single network by name. `Limactl network list`
-// has no name filter, so the one-object-per-line JSON output is filtered
-// here.
+// ListNetwork looks up a single network by name. We list-all and filter in
+// Go (see ListAllNetworks).
 func (l Controller) ListNetwork(ctx context.Context, name string) (Network, error) {
 	all, err := l.ListAllNetworks(ctx)
 	if err != nil {
 		return Network{}, err
 	}
 
-	for _, net := range all {
-		if net.Name == name {
-			return net, nil
-		}
+	idx, ok := findIndexByName(all, name, func(n Network) string { return n.Name })
+	if !ok {
+		return Network{}, ErrNetworkNotFound
 	}
 
-	return Network{}, ErrNetworkNotFound
+	return all[idx], nil
+}
+
+// isNetworkExists reports whether err indicates a network name collision.
+func isNetworkExists(err error) bool {
+	return isErrorReason(err, ErrNetworkExists, "already exists")
 }

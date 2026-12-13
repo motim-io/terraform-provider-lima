@@ -2,8 +2,39 @@
 
 Prioritized by value vs. effort: **Now** = high/medium value with low effort;
 **Next** = medium value with medium effort; **Later** = medium/low value with
-medium/high effort, or deferred by decision. Every entry states why it sits
-where it does, so the boundary is a decision rather than an omission.
+medium/high effort, or deferred by decision. **Blocked** = cannot proceed
+until an external condition is met. **Out of scope** = not part of the
+provider's scope at the moment. Every entry states why it sits where it
+does, so the boundary is a decision rather than an omission.
+
+## Blocked
+
+Cannot proceed until an external condition is met; each entry states why.
+Unblocking paths are deliberately not proposed.
+
+- **Terraform Registry publication** — deferred by operator. All automation
+  is in place (`terraform-plugin-docs`, `make docs`/`docs-check`,
+  `terraform-registry-manifest.json`, generated `docs/`, examples); only the
+  human steps remain — create the `motim/lima` provider on a registry
+  (registry.opentofu.org and registry.terraform.io both return 404) and push
+  a release tag. The repository is live at
+  `github.com/motim-io/opentofu-provider-lima` (the actual git remote),
+  but `github.com/motim/terraform-provider-lima` — the intended future
+  canonical URL for registry publication — is not yet created; links to it
+  in docs were replaced with maintainer-contact fallbacks and are pending
+  publication. Blocked: the remaining steps are human actions —
+  the canonical repository URL is not yet created, the registry entry
+  does not exist, and no release tag has been pushed.
+- **Linux host support** — the current target is macOS, but Lima runs on
+  Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
+  Linux acceptance paths, binary-safety checks, and docs before claiming
+  support. (Supersedes the former README claim that "Lima itself only runs on
+  macOS".) Strategic, high effort. Blocked: real Linux acceptance requires a
+  Linux host with KVM — unavailable on the Apple Silicon development host,
+  with no CI runners or remote Linux hosts.
+- **Real remote E2E** — deferred until a real second host exists; today
+  coverage is fake-ssh unit tests + local acceptance. High effort (needs
+  infrastructure). Blocked: a real second host does not exist.
 
 ## Now
 
@@ -12,107 +43,162 @@ High/medium value, low effort — quick wins.
 _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 `additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
-- **Audit remediation 2026-12-09** — 42 validated findings (3 critical, 16
-  medium, 23 low) from the daily repository audit: lossless disk size
-  parsing/formatting (`ParseSize`/`FormatSize`), non-destructive replace on
-  null transitions (import adoption / attribute removal), in-place-edit parity
-  with `limactl edit`, docs/examples correctness, and DRY cleanups. This plan
-  is the first activity agents implement daily:
-  `docs/superpowers/plans/2026-12-09-audit.md` (spec:
-  `docs/superpowers/specs/2026-12-09-audit-design.md`).
-
 ## Next
 
 Medium value, medium effort — substantive work.
 
-- **Instance rename** — `limactl rename` for in-place update
-  (`IsNameChanged()` plan modifier); the library wrapper (`RenameInstance`)
-  already exists, unwired. The reference does **not** have rename — this is a
-  standalone feature, not a port. Medium value, medium effort.
-- **Plan-time validators** — name shape (regex, 63-char limit), size parsing,
-  YAML parsing, port ranges, and `KnownValue` warnings (vm_type, arch,
-  provisioning mode); catch these at `terraform validate` without running
-  Lima. Medium value, medium effort.
-- **Cross-attribute validation suite** — duplicate mount locations, duplicate
-  port forwards, plain-mode warnings, socket-path budget vs `LIMA_HOME`. Some
-  mutual-exclusion checks (template vs images, clone sources) already exist.
-  Medium value, medium effort.
-- **Richer import** — record observed state on import (start/protect/vm_type/
-  arch/cpus/memory/disk) so plans are clean afterwards; today import sets
-  id/host/name only and imported instances are largely inert. Medium value,
-  medium effort.
-- **Singular data sources** — `lima_instance` and `lima_disk` (lookup by
-  name); today only list data sources exist. Medium value, medium effort.
+_Three Next items shipped 2026-12-10 — instance rename, richer import, and
+singular `lima_instance`/`lima_disk` data sources (see the 2026-12-10 audit
+remediation entry in Done)._
+
+_The last two Next items — the plan-time name shape validator and the
+cross-attribute validation suite — shipped 2026-12-10 (see the 2026-12-10
+plan-time validators entry in Done)._
+
+_Both remaining Next items — examples language compliance and gateway-less
+network acceptance coverage — shipped 2026-12-11 (see Done)._
 
 ## Later
 
 Medium/low value with medium/high effort, or deferred by decision.
 
-### Service parity — developer experience
-
-- **`actual_format`** — distinguish requested from actual disk format (vz
-  converts qcow2→raw; reading the stored format back would fight the config).
-  Low value.
-- **Normalized status vocabulary** — `status` (running/stopped/creating/
-  broken/unknown) plus `raw_status`; the broken state should abort polling
-  waits with an error. Low-medium value, medium effort.
-- **`config_hash` as a computed attribute** — expose the internally-computed
-  hash to make config drift visible. Low-medium value.
-- **Dedicated error hints** — disk-in-use errors naming the holding instance,
-  already-exists errors suggesting import, per-operation troubleshooting
-  hints. Medium-low value, medium effort.
-- **Per-resource `timeouts`** — granular create/update/delete/read timeouts
-  plus a provider-level default override. Low-medium value, medium effort.
-- **`name_prefix`** — provider-level prefix on instance names (validated; not
-  applied to disks), stripped on import. Low value, medium effort.
-
-### CI and platform
-
-- **Compatibility matrix** — validate against Terraform and OpenTofu version
-  ranges in CI. Medium-low value until version-specific reports appear,
-  medium effort.
-- **Security workflow** — govulncheck, CodeQL, dependency review; value grows
-  with publication and user base. Medium effort.
-- **Docs-accuracy tests** — beyond drift detection: every attribute
-  documented, mutability table matches plan modifiers, documented defaults
-  match constants. Medium-low value, medium effort.
-- **Linux host support** — the current target is macOS, but Lima runs on
-  Linux with qemu (the reference runs acceptance tests on ubuntu). Evaluate
-  Linux acceptance paths, binary-safety checks, and docs before claiming
-  support. (Supersedes the former README claim that "Lima itself only runs on
-  macOS".) Strategic, high effort.
-
-### Multi-host follow-ups
-
-- **Real remote E2E** — deferred until a real second host exists; today
-  coverage is fake-ssh unit tests + local acceptance. High effort (needs
-  infrastructure).
-- **Docker sshd transport-integration test** — designed, skipped: no Docker on
-  the dev host; the CI ubuntu runner has Docker. Defense-in-depth (the unit
-  fakes already cover the logic). Medium effort.
-
-### Standing deferrals
-
-- **Terraform Registry publication** — deferred by operator. All automation
-  is in place (`terraform-plugin-docs`, `make docs`/`docs-check`,
-  `terraform-registry-manifest.json`, generated `docs/`, examples); only the
-  human steps remain — create the `motim/lima` provider on a registry
-  (registry.opentofu.org and registry.terraform.io both return 404) and push
-  a release tag.
-- **Kubernetes / Docker convenience resources** — better served by existing
-  providers pointed at a Lima instance.
-- **Cluster orchestration** — out of scope for a provider whose job is one VM
-  at a time.
-- **Curated template marketplace (catalog as a product)** — provider-maintained
-  name→source mapping with version pinning (e.g. `data "lima_template"`
-  resolving a logical name + version to a pinned source). Deferred: the
-  curation/product complexity is not embraced now; discovery and pinning
-  guidance (Next) cover the user value.
+_All Later items shipped 2026-12-10/11 — dedicated error hints,
+compatibility matrix, security workflow, docs-accuracy tests, and the
+Docker sshd transport-integration test (see Done)._
 
 ## Done
 
 Newest first.
 
+- **Gateway-less network acceptance coverage 2026-12-11** —
+  `TestAccNetworkBridgedWithoutGateway` in `internal/lima`: proves the only
+  gateway-less mode works end-to-end — creates a bridged network with empty
+  gateway + interface `en0` through the service layer (hermetic `LIMA_HOME`,
+  cleanup registered before assertions, bounded host commands) and verifies
+  the live list shows mode `bridged`, empty gateway, interface `en0`. Skips
+  cleanly under `TF_TEST_TARGET=unit`; the real acceptance run passed on the
+  dev host (limactl 2.3.1). The mode×gateway matrix is now documented in the
+  `mode`/`gateway`/`interface` schema descriptions — matching
+  `validateNetworkModeCombination` rule-for-rule — and flows into the
+  generated docs (plan:
+  `docs/superpowers/plans/2026-12-11-gateway-less-network.md`).
+- **Examples language compliance 2026-12-11** — all 8 `examples/*/main.tf`
+  translated from Portuguese to English (header/inline comments, output
+  descriptions, `message`/`hint` attributes; text-only, zero semantic
+  change), and a CI language guard added to the `examples` job: fails on any
+  non-ASCII character in `examples/**/*.tf`, hardened to also fail on grep
+  errors (exit ≥2) via an explicit exit-code capture under
+  `bash -e -o pipefail` (plan:
+  `docs/superpowers/plans/2026-12-11-examples-language.md`).
+- **ROADMAP repository URL correction 2026-12-11** — the Blocked section's
+  "Terraform Registry publication" entry no longer calls the GitHub
+  repository URL "not yet live": it references the live repository at
+  `github.com/motim-io/opentofu-provider-lima` (the actual git remote) and
+  clarifies that `github.com/motim/terraform-provider-lima` is the intended
+  future canonical URL for registry publication (not yet created); the
+  Blocked summary was aligned to match, so the entry is internally
+  consistent (finding F01; spec:
+  `docs/superpowers/specs/2026-12-11-audit-design.md`; plan:
+  `docs/superpowers/plans/2026-12-11-audit.md`).
+- **Docker sshd transport-integration test 2026-12-11** — optional
+  `TestSSHTransportDocker` in `internal/lima`: exercises the real
+  `SSHTransport` against a live openssh container on the
+  lima+containerd+nerdctl stack (stub `limactl`, canned-JSON round-trip,
+  space+single-quote argument quoting, exit-3 passthrough as
+  `*lima.CommandError`, closed-port failure as `domain.ErrSSHTransport`).
+  Skips cleanly unless the Lima `default` instance is Running — never
+  boots the VM in the unit suite; every host command runs under a
+  bounded timeout (liveness guard, operator-endorsed); cleanup is
+  registered before any resource-creating step so no failure path leaks
+  the image, container, or guest dir. Runtime deviation from the spec
+  (Colima+docker → lima+containerd+nerdctl) is an operator decision
+  recorded in the plan (plan:
+  `docs/superpowers/plans/2026-12-10-docker-sshd-transport-test.md`).
+- **Docs-accuracy tests 2026-12-10** — mutability classifier
+  (`ClassifyResourceAttribute`/`ClassifyDataSourceAttribute` driven by
+  schema plan modifiers) plus the `internal/docgen` generator injecting a
+  generated `## Mutability table` into all 12 docs pages; `make docs`
+  runs tfplugindocs then the generator, and `docs-check` gates the full
+  chain including injection idempotence. Accuracy tests verify the
+  tables against schema plan modifiers, attribute coverage, and
+  documented defaults against constants — stale or hand-edited docs fail
+  the gate (plan:
+  `docs/superpowers/plans/2026-12-10-docs-accuracy-tests.md`).
+- **Error hints 2026-12-10** — `ErrDiskInUse`, `ErrInstanceExists`, and
+  `ErrNetworkExists` sentinels with lima-layer classification and
+  dual-`%w` wraps; dedicated `serviceError` diagnostics for six sentinel
+  families (disk in use; disk/instance/network already exists; disk
+  shrink refused; instance protected), each keeping the original error
+  text and appending an actionable remedy — import hints use the
+  `<host>/<name>` ID shape. Hints are additive text only; apply still
+  fails on every hinted error (plan:
+  `docs/superpowers/plans/2026-12-10-error-hints.md`).
+- **Compatibility matrix 2026-12-10** — `scripts/compat.sh` + pinned
+  version matrix running `fmt -check` + `validate` over every
+  `examples/` dir against four CLI versions (OpenTofu 1.13.11/1.12.13,
+  Terraform 1.17.3/1.16.7) via dev_overrides; `make compat` /
+  `make compat-update`; dormant `.github/workflows/compat.yaml`
+  activating once the repo is live on GitHub. The matrix caught a real
+  bug: `examples/k8s` was missing the gateway attribute the provider's
+  plan-time validation requires (plan:
+  `docs/superpowers/plans/2026-12-10-compatibility-matrix.md`).
+- **Security workflow 2026-12-10** — govulncheck pinned via mise +
+  `make vulncheck`; dormant `.github/workflows/security.yaml`
+  (govulncheck, CodeQL security-extended, dependency-review; SHA-pinned
+  actions, least-privilege permissions, cron Mondays) activating with
+  publication (plan:
+  `docs/superpowers/plans/2026-12-10-security-workflow.md`).
+- **Plan-time validators 2026-12-10** — the last two ROADMAP Next
+  validations shipped: a name-shape validator enforcing Lima's instance-name
+  rules at plan time — alphanumeric segments joined by single `.`, `_` or `-`
+  separators, no `.yml`/`.yaml` suffix, and the approved 76-char limit,
+  correcting the earlier 63-char figure to mirror Lima's
+  `identifiers.Validate` `maxLength = 76` — and a cross-attribute validation
+  suite: duplicate mount locations, duplicate port forwards, plain-mode
+  warnings, and the socket-path budget against `LIMA_HOME`, shared with the
+  apply-time guard via `helpers.SocketPathExcess` (plan:
+  `docs/superpowers/plans/2026-12-10-next-validators.md`).
+- **Provider-level `name_prefix`** — a validated `name_prefix` provider
+  attribute (with a `TF_LIMA_NAME_PREFIX` env fallback) prepended to the
+  `name` of every managed instance to form the real Lima instance name; disk,
+  network, and snapshot names are never prefixed. The provider applies the
+  prefix — Lima and the domain services always see real names while
+  configuration and state keep the logical name — and strips it on import so
+  the recorded `name` matches the configuration and imports round-trip
+  (finding F38; plan: `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Per-resource `timeouts` blocks** — every managed resource accepts a
+  `timeouts` block (`create`, `read`, `update`, `delete`) that overrides the
+  timeout for that operation, with a provider-level `default_timeout`
+  attribute as the middle tier (precedence: resource block > provider default
+  > built-in per-operation default) (finding F31; plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Normalized status vocabulary** — `lima_instance` exposes a normalized
+  `status` (`running`/`stopped`/`creating`/`broken`/`unknown`) with the raw
+  Lima value preserved in `raw_status`, so a status a newer Lima introduces
+  degrades gracefully instead of breaking a refresh; existence polling on a
+  broken instance aborts with a dedicated diagnostic instead of spinning to
+  the timeout (finding F30; plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
+- **`config_hash` computed attribute** — `lima_instance` exposes the SHA-256
+  hash of the resolved deterministic Lima configuration, making config drift
+  visible: recorded on create (including partial-create recovery) and on
+  successful in-place edits, carried forward across no-edit updates and reads
+  (finding F14; plan: `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Audit remediation 2026-12-10** — 38 validated findings (0 critical, 14
+  medium, 24 low) from the daily repository audit fixed across the provider
+  and Lima library: docs accuracy (stale ROADMAP entries, dead links,
+  outdated AGENTS.md/README claims), plan modifiers preserving
+  `protected`/`running`, DRY refactors (23× provider guards,
+  ListAll*/FromList duplication), plan-time validation (networks exclusivity,
+  mode/size/range validators), error-handling hardening, and ROADMAP feature
+  work (config_hash, singular data sources, richer import, plan-time
+  `limactl validate`, rename wiring) (plan:
+  `docs/superpowers/plans/2026-12-10-audit.md`).
+- **Audit remediation 2026-12-09** — 42 validated findings fixed across the
+  provider and Lima library: lossless disk size parsing/formatting
+  (`ParseSize`/`FormatSize`), non-destructive replace on null transitions,
+  in-place-edit parity with `limactl edit`, docs/examples correctness, and
+  DRY cleanups (plan: `docs/superpowers/plans/2026-12-09-audit.md`).
 - **Audit remediation 2026-12-08** — 42 validated findings from the daily
   repository audit fixed across the provider and Lima library: explicit
   provider `environment` wins over inherited env in `LocalTransport.Run`,
@@ -272,6 +358,21 @@ Newest first.
 - **`provision` support** — Lima provisioning scripts with mode, script,
   and rerun_token.
 - **`protect` writeable** — toggle deletion protection at resource level.
+
+## Out of scope
+
+Not part of the provider's scope at the moment; may be revisited and brought
+into scope later.
+
+- **Kubernetes / Docker convenience resources** — better served by existing
+  providers pointed at a Lima instance.
+- **Cluster orchestration** — out of scope for a provider whose job is one VM
+  at a time.
+- **Curated template marketplace (catalog as a product)** — provider-maintained
+  name→source mapping with version pinning (e.g. `data "lima_template"`
+  resolving a logical name + version to a pinned source). Deferred: the
+  curation/product complexity is not embraced now; discovery and pinning
+  guidance (Next) cover the user value.
 
 ## Explicitly never
 

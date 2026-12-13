@@ -8,13 +8,46 @@ const (
 	attrAutostart               = "autostart"
 	attrAutostartCondition      = "autostart_condition"
 	attrAutostartKeepAlive      = "autostart_keep_alive"
+	attrAutostartUser           = "autostart_user"
 	attrRunning                 = "running"
 	attrSSHUser                 = "ssh_user"
 	attrLimaVersion             = "lima_version"
+	attrConfigHash              = "config_hash"
+	attrMessage                 = "message"
 
-	// Declarative autostart condition values (M7).
+	// Singular data source (lima_instance / lima_disk) attribute names not
+	// already covered above.
+	attrArch          = "arch"
+	attrStatus        = "status"
+	attrMemory        = "memory"
+	attrDisk          = "disk"
+	attrSSHAddress    = "ssh_address"
+	attrSSHConfigFile = "ssh_config_file"
+	attrSSHLocalPort  = "ssh_local_port"
+	attrHostname      = "hostname"
+	attrDir           = "dir"
+	attrFSType        = "fs_type"
+
+	// Provider type names shared by resource and data source metadata tests.
+	typeNameInstance = "lima_instance"
+	typeNameDisk     = "lima_disk"
+
+	// sshUserGuest is the guest SSH user embedded in fake instance configs
+	// (config user.name).
+	sshUserGuest = "vinicius"
+
+	// config_hash values the fake instance service reports (F14).
+	configHashCreate    = "create-hash"
+	configHashEdit      = "edit-hash"
+	configHashOld       = "old-hash"
+	configHashRecovered = "recovered-hash"
+	configHashRead      = "read-hash"
+
+	// Declarative autostart condition values (M7) and the autostart_user test
+	// username.
 	autostartConditionBoot  = "boot"
 	autostartConditionLogin = "login"
+	autostartTestUser       = "bob"
 	attrCPUs                = "cpus"
 	attrFormat              = "format"
 	attrActualFormat        = "actual_format"
@@ -39,37 +72,47 @@ const (
 	instanceImport          = "inst-imported"
 	instanceName            = "inst-1"
 	instanceOther           = "inst-a"
+	instanceRenamed         = "inst-renamed"
+	cloneSourceName         = "source-instance"
 	instanceHostname        = "testhost"
 	instanceMemoryFlag      = "4GiB"
 	instanceStatus          = "Running"
 	instanceStatusStopped   = "Stopped"
-	instanceTemplate        = "template:ubuntu"
-	templateMissingRef      = "template:nonexistent"
-	imageDigest             = "sha256:abc123"
-	imageURL                = "https://example.com/image.qcow2"
-	hostArch                = "arm64"
-	hostOS                  = "macOS"
-	hostVersion             = "2.3.0"
-	limaHomeDir             = "/tmp/lima"
-	netGateway              = "192.168.42.1/24"
-	netInterface            = "en0"
-	netNetmask              = "255.255.255.0"
-	netName                 = "net-1"
-	snapshotID              = "snap-1"
-	snapshotTag             = "test-snapshot"
-	snapshotCreatedAt       = "2026-12-07T12:00:00Z"
-	attrName                = "name"
-	attrTemplates           = "templates"
-	attrNamePrefix          = "name_prefix"
-	attrIncludeInternal     = "include_internal"
-	attrMovingTarget        = "moving_target"
-	attrTotalCount          = "total_count"
-	attrNames               = "names"
-	attrRemoteNames         = "remote_names"
-	attrProtected           = "protected"
-	attrImages              = "images"
-	sshAddress              = "192.168.0.2"
-	sshConfigFile           = "/tmp/ssh-config"
+	// Normalized status vocabulary (the resource status attribute values).
+	normalizedStatusRunning  = "running"
+	normalizedStatusStopped  = "stopped"
+	normalizedStatusCreating = "creating"
+	normalizedStatusBroken   = "broken"
+	normalizedStatusUnknown  = "unknown"
+	instanceTemplate         = "template:ubuntu"
+	guestAgentFailed         = "guest agent failed"
+	templateMissingRef       = "template:nonexistent"
+	imageDigest              = "sha256:abc123"
+	imageURL                 = "https://example.com/image.qcow2"
+	hostArch                 = "arm64"
+	hostOS                   = "macOS"
+	hostVersion              = "2.3.0"
+	limaHomeDir              = "/tmp/lima"
+	netGateway               = "192.168.42.1/24"
+	netInterface             = "en0"
+	netNetmask               = "255.255.255.0"
+	netName                  = "net-1"
+	qemuSocket               = "/run/qemu.sock"
+	snapshotID               = "snap-1"
+	snapshotTag              = "test-snapshot"
+	snapshotCreatedAt        = "2026-12-07T12:00:00Z"
+	attrName                 = "name"
+	attrTemplates            = "templates"
+	attrNamePrefix           = "name_prefix"
+	attrIncludeInternal      = "include_internal"
+	attrMovingTarget         = "moving_target"
+	attrTotalCount           = "total_count"
+	attrNames                = "names"
+	attrRemoteNames          = "remote_names"
+	attrProtected            = "protected"
+	attrImages               = "images"
+	sshAddress               = "192.168.0.2"
+	sshConfigFile            = "/tmp/ssh-config"
 
 	// Remote host names used across provider hosts configuration tests.
 	hostNameWeb   = "web"
@@ -92,6 +135,7 @@ const (
 
 	attrTimeoutSecs      = "timeout_seconds"
 	attrStartTimeoutSecs = "start_timeout_seconds"
+	attrDefaultTimeout   = "default_timeout"
 	attrEnvironment      = "environment"
 	hostWebTarget        = "web.example.com"
 	hostCITarget         = "ci.example.com"
@@ -181,6 +225,7 @@ const (
 	// Shared model literal values (model_decode_test.go).
 	variantUbuntu = "ubuntu"
 	archAarch64   = "aarch64"
+	archX86_64    = "x86_64"
 
 	// Shared list-edit values (listedit_test.go).
 	listMountHome    = "/Users/tester/home"
@@ -199,6 +244,7 @@ const (
 	attrPortForwards    = "port_forwards"
 	attrAdditionalDisks = "additional_disks"
 	attrProvision       = "provision"
+	attrPlain           = "plain"
 
 	// Instance attributes made editable in place by the 2026-12-09 audit
 	// (A4-1): resource_instance_edit_test.go.
