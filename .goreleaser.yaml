@@ -12,13 +12,10 @@ builds:
     goos:
       - linux
       - darwin
+      - windows
     goarch:
       - amd64
       - arm64
-    # windows/amd64 is temporarily excluded: the code does not compile for
-    # Windows (syscall.SysProcAttr.Setsid is a Unix-only field, used in
-    # internal/lima/transport.go and ssh_transport.go). A follow-up task will
-    # fix the code and restore the platform (spec: windows/amd64 in the matrix).
 
 archives:
   # zip is the registry-friendly archive format.
