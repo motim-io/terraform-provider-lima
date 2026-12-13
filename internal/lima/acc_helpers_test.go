@@ -11,7 +11,7 @@ import (
 	"github.com/motim/terraform-provider-lima/internal/lima"
 )
 
-// Per-test Lima home and cleanup helpers shared by the acceptance tests.
+// Per-test Lima home, cleanup, skip-guard, and host-type helpers shared by the acceptance tests.
 //
 // Every acceptance test builds its Service through accService(), which binds
 // the test to a private LIMA_HOME (a short /tmp/lima-test-* directory). Nothing
@@ -213,7 +213,30 @@ func registerInstanceCleanupWithUnprotect(t *testing.T, svc *lima.Service, name 
 func requireVZ(t *testing.T) {
 	t.Helper()
 
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != testGoOSDarwin {
 		t.Skip("skipping VZ test (Virtualization.framework is macOS-only)")
 	}
+}
+
+// hostEditVMType returns the VM type an acceptance-test edit should set for a
+// host OS: VZ on macOS (exercising the vz path), the zero value elsewhere —
+// omitempty drops the field and limactl edit preserves the instance's
+// host-native type (qemu on Linux).
+func hostEditVMType(goos string) lima.InstanceType {
+	if goos == testGoOSDarwin {
+		return lima.InstanceTypeVZ
+	}
+
+	return ""
+}
+
+// hostEditMountType returns the mount type an acceptance-test edit should set
+// for a host OS: reverse-sshfs on macOS, the zero value elsewhere (the field
+// is omitted and the instance's host-native mount is preserved).
+func hostEditMountType(goos string) lima.MountType {
+	if goos == testGoOSDarwin {
+		return lima.MountTypeReverseSSHFS
+	}
+
+	return ""
 }

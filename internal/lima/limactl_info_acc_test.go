@@ -1,6 +1,7 @@
 package lima_test
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -335,8 +336,8 @@ func operateInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.Test30GiB
-		cfg.VMType = lima.InstanceTypeVZ
-		cfg.MountType = lima.MountTypeReverseSSHFS
+		cfg.VMType = hostEditVMType(runtime.GOOS)
+		cfg.MountType = hostEditMountType(runtime.GOOS)
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 

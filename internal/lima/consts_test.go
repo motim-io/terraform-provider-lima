@@ -31,6 +31,10 @@ const (
 	testGoArchAMD64 = "amd64"
 	testGoArchARM64 = "arm64"
 
+	// testGoOSDarwin is the Go OS name (runtime.GOOS value) for macOS hosts,
+	// used by the VZ skip guard and the host-edit VM/mount type helpers.
+	testGoOSDarwin = "darwin"
+
 	// testVMTypeQEMU and testVMTypeVZ are VM backend types used in test data.
 	testVMTypeQEMU = "qemu"
 	testVMTypeVZ   = "vz"

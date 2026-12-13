@@ -1797,3 +1797,29 @@ func TestTestImageForArch(t *testing.T) {
 		}
 	}
 }
+
+// ── Host Edit Helpers ────────────────────────────────────────────────────────
+
+func TestHostEditVMType(t *testing.T) {
+	t.Parallel()
+
+	if got := hostEditVMType("darwin"); got != lima.InstanceTypeVZ {
+		t.Errorf("hostEditVMType(darwin) = %q, want %q", got, lima.InstanceTypeVZ)
+	}
+
+	if got := hostEditVMType("linux"); got != "" {
+		t.Errorf("hostEditVMType(linux) = %q, want empty (host-native)", got)
+	}
+}
+
+func TestHostEditMountType(t *testing.T) {
+	t.Parallel()
+
+	if got := hostEditMountType("darwin"); got != lima.MountTypeReverseSSHFS {
+		t.Errorf("hostEditMountType(darwin) = %q, want %q", got, lima.MountTypeReverseSSHFS)
+	}
+
+	if got := hostEditMountType("linux"); got != "" {
+		t.Errorf("hostEditMountType(linux) = %q, want empty (host-native)", got)
+	}
+}

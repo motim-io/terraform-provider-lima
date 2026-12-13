@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -2127,8 +2128,8 @@ func editVMInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 4
 		cfg.Memory = lima.TestSmallDiskSize
 		cfg.Disk = lima.TestExtraLargeDiskSize
-		cfg.VMType = lima.InstanceTypeVZ
-		cfg.MountType = lima.MountTypeReverseSSHFS
+		cfg.VMType = hostEditVMType(runtime.GOOS)
+		cfg.MountType = hostEditMountType(runtime.GOOS)
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
