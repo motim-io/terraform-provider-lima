@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
@@ -47,7 +46,7 @@ type SSHTransportOptions struct {
 // related are delegated to the user's SSH setup (~/.ssh/config, known_hosts,
 // agent); the provider never manages SSH identities and no key material
 // enters state. The remote limactl binary's safety is the host owner's
-// responsibility — verifyBinarySafe guards only the LOCAL binaries the
+// responsibility — resolveBinaryTarget guards only the LOCAL binaries the
 // provider execs (limactl for LocalTransport, ssh for this transport).
 type SSHTransport struct {
 	sshPath      string
@@ -60,6 +59,11 @@ type SSHTransport struct {
 
 	mu          sync.Mutex
 	limactlPath string // override or discovered remote limactl path
+
+	// shimWarn guards the once-per-instance mise shim warning (see
+	// warnShimDispatch): ssh is resolved on every runRemote, so a per-call
+	// warning would be noise.
+	shimWarn sync.Once
 }
 
 // NewSSHTransport creates an SSHTransport from options.
@@ -99,6 +103,7 @@ func NewSSHTransport(opts SSHTransportOptions) (*SSHTransport, error) {
 		waitDelay:    waitDelay,
 		mu:           sync.Mutex{},
 		limactlPath:  opts.LimactlPath,
+		shimWarn:     sync.Once{},
 	}, nil
 }
 
@@ -229,10 +234,7 @@ func (t *SSHTransport) buildRemoteCommand(args []string) string {
 
 	maps.Copy(env, t.environment)
 
-	// The "env" keyword and the limactl path are two fixed parts.
-	const fixedParts = 2
-
-	parts := make([]string, 0, len(env)+len(args)+fixedParts)
+	parts := make([]string, 0, len(env))
 	parts = append(parts, "env")
 
 	for _, assignment := range helpers.SortedMap(env) {
@@ -249,7 +251,7 @@ func (t *SSHTransport) buildRemoteCommand(args []string) string {
 }
 
 // runRemote executes one command on the remote host through ssh. ssh is
-// resolved with LookPath + verifyBinarySafeNamed like the local binary;
+// resolved with LookPath + resolveBinaryTarget like the local binary;
 // args after the target are joined by ssh into the remote command string.
 func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io.Reader) (string, error) {
 	path := t.sshPath
@@ -262,9 +264,17 @@ func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io
 		}
 	}
 
-	resolvedPath, err := verifyBinarySafeNamed(path, "ssh")
+	execPath, argv0, err := resolveBinaryTarget(path, defaultSSHBinary)
 	if err != nil {
 		return "", err
+	}
+
+	// argv[0] differs from the exec path only in the shim case: the
+	// validated target is the mise multi-call dispatcher, exec'd with
+	// argv[0] set to the invoked name so it dispatches to the correct CLI.
+	// Warn once per transport instance.
+	if argv0 != execPath {
+		warnShimDispatch(&t.shimWarn, path, execPath, argv0)
 	}
 
 	args := []string{"-o", "BatchMode=yes"}
@@ -280,12 +290,12 @@ func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io
 
 	var stdout, stderr bytes.Buffer
 
-	cmd := execSSH(ctx, resolvedPath, args)
+	cmd := execValidatedBinary(ctx, execPath, argv0, args)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	// stdin is forwarded by ssh to the remote command.
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = newSysProcAttr()
 	cmd.WaitDelay = t.waitDelay
 
 	runErr := cmd.Run()
@@ -294,14 +304,4 @@ func (t *SSHTransport) runRemote(ctx context.Context, remoteCmd string, stdin io
 	}
 
 	return stdout.String(), nil
-}
-
-// execSSH builds the ssh process for the validated binary path. The binary
-// path arrives as a parameter so the exec call never sees a call-derived
-// variable (gosec G204).
-func execSSH(ctx context.Context, binary string, args []string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, binary)
-	cmd.Args = append([]string{binary}, args...)
-
-	return cmd
 }

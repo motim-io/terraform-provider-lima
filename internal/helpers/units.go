@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"reflect"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -63,17 +61,17 @@ func iecBytes(value float64, unit string) (int64, error) {
 
 	switch strings.ToUpper(unit) {
 	case "KIB":
-		bytes, err = iecScaled(value, kib)
+		bytes, err = scaledBytes(value, kib)
 	case "MIB":
-		bytes, err = iecScaled(value, mib)
+		bytes, err = scaledBytes(value, mib)
 	case "GIB":
-		bytes, err = iecScaled(value, gib)
+		bytes, err = scaledBytes(value, gib)
 	case "TIB":
-		bytes, err = iecScaled(value, tib)
+		bytes, err = scaledBytes(value, tib)
 	case "PIB":
-		bytes, err = iecScaled(value, tib*kib)
+		bytes, err = scaledBytes(value, tib*kib)
 	case "EIB":
-		bytes, err = iecScaled(value, tib*mib)
+		bytes, err = scaledBytes(value, tib*mib)
 	}
 
 	if err != nil {
@@ -83,8 +81,10 @@ func iecBytes(value float64, unit string) (int64, error) {
 	return bytes, nil
 }
 
-// iecScaled converts a float value times a byte constant to int64.
-func iecScaled(value float64, bytesPerUnit int64) (int64, error) {
+// scaledBytes converts a float value times a byte constant to int64, refusing
+// results that would overflow int64. Shared by the IEC (base 1024) and decimal
+// (base 1000) paths: the base is carried by the bytesPerUnit argument.
+func scaledBytes(value float64, bytesPerUnit int64) (int64, error) {
 	product := value * float64(bytesPerUnit)
 	if product > float64(math.MaxInt64) || product < float64(math.MinInt64) {
 		return 0, errSizeOverflow
@@ -104,17 +104,17 @@ func decimalBytes(value float64, unit string) (int64, error) {
 
 	switch strings.ToUpper(unit) {
 	case "KB":
-		bytes, err = decimalScaled(value, kilo)
+		bytes, err = scaledBytes(value, kilo)
 	case "MB":
-		bytes, err = decimalScaled(value, mega)
+		bytes, err = scaledBytes(value, mega)
 	case "GB":
-		bytes, err = decimalScaled(value, giga)
+		bytes, err = scaledBytes(value, giga)
 	case "TB":
-		bytes, err = decimalScaled(value, tera)
+		bytes, err = scaledBytes(value, tera)
 	case "PB":
-		bytes, err = decimalScaled(value, peta)
+		bytes, err = scaledBytes(value, peta)
 	case "EB":
-		bytes, err = decimalScaled(value, exa)
+		bytes, err = scaledBytes(value, exa)
 	default:
 		return 0, errInvalidSizeFormat
 	}
@@ -124,16 +124,6 @@ func decimalBytes(value float64, unit string) (int64, error) {
 	}
 
 	return bytes, nil
-}
-
-// decimalScaled converts a float value times a byte constant to int64.
-func decimalScaled(value float64, bytesPerUnit int64) (int64, error) {
-	product := value * float64(bytesPerUnit)
-	if product > float64(math.MaxInt64) || product < float64(math.MinInt64) {
-		return 0, errSizeOverflow
-	}
-
-	return int64(product), nil
 }
 
 const (
@@ -206,81 +196,4 @@ func GiBFlagValue(bytes int64) (string, error) {
 	}
 
 	return strconv.FormatFloat(gib, 'f', -1, 32), nil
-}
-
-// DeepCopy creates a deep copy of a YAML tree (map[string]any / []any).
-func DeepCopy(input any) any {
-	switch typed := input.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, val := range typed {
-			out[key] = DeepCopy(val)
-		}
-
-		return out
-	case []any:
-		out := make([]any, len(typed))
-		for idx, val := range typed {
-			out[idx] = DeepCopy(val)
-		}
-
-		return out
-	default:
-		return input
-	}
-}
-
-// FilterZeroValues removes entries whose value is the zero value for its type.
-func FilterZeroValues(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-
-	for key, value := range m {
-		if !IsZero(value) {
-			out[key] = value
-		}
-	}
-
-	return out
-}
-
-// IsZero reports whether a value is the zero value for its type.
-// Uses reflect to avoid cyclomatic complexity from switch-case.
-// Maps and slices: empty (len == 0) counts as zero.
-func IsZero(value any) bool {
-	if value == nil {
-		return true
-	}
-
-	switch val := value.(type) {
-	case map[string]any:
-		return len(val) == 0
-	case []any:
-		return len(val) == 0
-	}
-
-	rv := reflect.ValueOf(value)
-
-	return rv.IsZero()
-}
-
-// SortedMap returns a sorted list of "key=value" strings from a map.
-// This ensures deterministic ordering.
-func SortedMap(entries map[string]string) []string {
-	if len(entries) == 0 {
-		return nil
-	}
-
-	keys := make([]string, 0, len(entries))
-	for k := range entries {
-		keys = append(keys, k)
-	}
-
-	slices.Sort(keys)
-
-	result := make([]string, 0, len(keys))
-	for _, k := range keys {
-		result = append(result, k+"="+entries[k])
-	}
-
-	return result
 }

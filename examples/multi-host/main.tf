@@ -1,18 +1,18 @@
-# Exemplo multi-host: um provider gerenciando o host local e hosts remotes
-# via SSH.
+# Multi-host example: one provider managing the local host and remote hosts
+# over SSH.
 #
-#   - hosts: mapa de hosts remotes declarados no provider (o host local
-#     implícito não precisa de entrada)
-#   - data.lima_hosts: nomes de todos os hosts configurados — drive o
-#     for_each sem nomes hardcoded
-#   - host: atributo de cada recurso e data source; o default é o host
-#     local ("local")
-#   - segurança: a conexão SSH delega inteiramente para a sua configuração
-#     SSH (~/.ssh/config); o provider passa -o BatchMode=yes e nunca pede
-#     senha interativa
+#   - hosts: map of remote hosts declared in the provider (the implicit
+#     local host needs no entry)
+#   - data.lima_hosts: names of all configured hosts - drive the for_each
+#     without hardcoded names
+#   - host: attribute of every resource and data source; the default is
+#     the local host ("local")
+#   - security: the SSH connection delegates entirely to your SSH
+#     configuration (~/.ssh/config); the provider passes -o BatchMode=yes
+#     and never prompts for an interactive password
 #
-# Requer limactl instalado no host macOS (local) e SSH não-interativo
-# configurado para cada host remote.
+# Requires limactl installed on the macOS host (local) and non-interactive
+# SSH configured for each remote host.
 
 terraform {
   required_providers {
@@ -36,12 +36,12 @@ provider "lima" {
   }
 }
 
-# Todos os hosts configurados: names inclui "local" + os remotes;
-# remote_names traz só os remotes — ideal para drives de for_each.
+# All configured hosts: names includes "local" + the remotes;
+# remote_names returns only the remotes - ideal for driving for_each.
 data "lima_hosts" "all" {}
 
-# Uma instância por host remote — sem nomes hardcoded. Cada host mantém
-# seu próprio namespace de instâncias.
+# One instance per remote host - no hardcoded names. Each host keeps
+# its own instance namespace.
 resource "lima_instance" "remote_runner" {
   for_each = toset(data.lima_hosts.all.remote_names)
 
@@ -54,7 +54,7 @@ resource "lima_instance" "remote_runner" {
   running = false
 }
 
-# O host local funciona exatamente como antes: host omitido = "local".
+# The local host works exactly as before: omitted host = "local".
 resource "lima_instance" "local_playground" {
   name     = "tf-lima-example-multi-host-local"
   template = "template:alpine"
@@ -64,17 +64,17 @@ resource "lima_instance" "local_playground" {
   running = false
 }
 
-# Data sources também aceitam host: inspecione um host remoto.
+# Data sources also accept host: inspect a remote host.
 data "lima_instances" "ci" {
   host = "ci"
 }
 
 output "remote_host_names" {
-  description = "Nomes dos hosts remotes declarados no provider."
+  description = "Names of the remote hosts declared in the provider."
   value       = data.lima_hosts.all.remote_names
 }
 
 output "local_playground_status" {
-  description = "Status da instância no host local."
+  description = "Status of the instance on the local host."
   value       = lima_instance.local_playground.status
 }

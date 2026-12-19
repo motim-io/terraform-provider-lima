@@ -28,16 +28,21 @@ type HostService interface {
 	Version(ctx context.Context) (string, error)
 }
 
-// InstanceCreator covers Lima instance creation operations.
+// InstanceCreator covers Lima instance creation operations. The mutators
+// return the resolved configuration whenever resolution succeeded — even
+// when a later step failed — so callers can record the applied fingerprint;
+// the resolved config is nil only when resolution failed.
 type InstanceCreator interface {
-	CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) error
-	CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) error
+	CreateInstance(ctx context.Context, name string, cfg *InstanceConfig) (*ResolvedConfig, error)
+	CloneInstance(ctx context.Context, from, name string, cfg *InstanceConfig) (*ResolvedConfig, error)
 }
 
-// InstanceUpdater covers Lima instance update operations.
+// InstanceUpdater covers Lima instance update operations. EditInstance
+// follows the InstanceCreator contract: the resolved configuration is
+// returned whenever resolution succeeded, nil only when it failed.
 type InstanceUpdater interface {
 	RenameInstance(ctx context.Context, oldName, newName string) error
-	EditInstance(ctx context.Context, name string, cfg *InstanceConfig) error
+	EditInstance(ctx context.Context, name string, cfg *InstanceConfig) (*ResolvedConfig, error)
 }
 
 // InstanceDeleter covers Lima instance deletion operations.
@@ -54,8 +59,9 @@ type InstanceProtector interface {
 // InstanceAutostarter covers Lima instance autostart operations.
 type InstanceAutostarter interface {
 	// EnableAutostart registers the instance for automatic startup with the
-	// given condition ("login" or "boot") and keep-alive behavior.
-	EnableAutostart(ctx context.Context, name, condition string, keepAlive bool) error
+	// given condition ("login" or "boot"), keep-alive behavior, and macOS user
+	// (empty defers to Lima's $USER default; only honored with "boot").
+	EnableAutostart(ctx context.Context, name, condition string, keepAlive bool, user string) error
 	DisableAutostart(ctx context.Context, name string) error
 }
 
@@ -82,6 +88,13 @@ type InstanceExecutor interface {
 	ExecInInstance(ctx context.Context, name string, command string) error
 }
 
+// InstanceValidator covers Lima config validation. ValidateInstance runs
+// Lima's authoritative template validation on the config resolved from cfg,
+// so an invalid vm_type/arch/provisioning config fails before any apply.
+type InstanceValidator interface {
+	ValidateInstance(ctx context.Context, name string, cfg *InstanceConfig) error
+}
+
 // InstanceService covers all Lima instance operations.
 type InstanceService interface {
 	InstanceCreator
@@ -93,6 +106,7 @@ type InstanceService interface {
 	InstanceReader
 	InstanceVerifier
 	InstanceExecutor
+	InstanceValidator
 }
 
 // SnapshotService covers Lima instance snapshot operations. Snapshot restore

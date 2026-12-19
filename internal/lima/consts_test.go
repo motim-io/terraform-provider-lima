@@ -26,6 +26,15 @@ const (
 	// (qemu-system-aarch64, not qemu-system-arm64).
 	testArchAARCH64 = "aarch64"
 
+	// testGoArchAMD64 and testGoArchARM64 are the Go architecture names
+	// (runtime.GOARCH values) used by the arch-mapping helpers and tests.
+	testGoArchAMD64 = "amd64"
+	testGoArchARM64 = "arm64"
+
+	// testGoOSDarwin is the Go OS name (runtime.GOOS value) for macOS hosts,
+	// used by the VZ skip guard and the host-edit VM/mount type helpers.
+	testGoOSDarwin = "darwin"
+
 	// testVMTypeQEMU and testVMTypeVZ are VM backend types used in test data.
 	testVMTypeQEMU = "qemu"
 	testVMTypeVZ   = "vz"
@@ -163,9 +172,29 @@ const (
 	testProtectOutput = "protected"
 	testVersionOutput = "Limactl version 2.3.0"
 
+	// Start-timeout test fixtures: the stderr limactl writes when its
+	// --timeout expires (Lima's real message — the hostagent watch ends
+	// without a running event), and `list --json` lines for the
+	// re-inspection.
+	testDeadlineStderr      = "did not receive an event with the `running` status"
+	testInstanceRunningJSON = `{"name":"test","status":"Running"}`
+	testInstanceStoppedJSON = `{"name":"test","status":"Stopped"}`
+
 	// Fake limactl command keys and outputs used across transport tests.
 	testListCommand = "list"
 	testListOutput  = "list-output"
+
+	// testShimDispatcherName and testShimDispatchOutput are the fake mise
+	// dispatcher's name and stdout used in the shim dispatch tests.
+	testShimDispatcherName = "mise"
+	testShimDispatchOutput = "shim-dispatched"
+
+	// testShimWarningFragment is the distinctive substring of the mise shim
+	// dispatch warning. Transport-level tests assert its presence (dispatcher
+	// case) or absence (non-dispatcher case) in captured log output; matching
+	// on the fragment keeps assertions immune to other parallel tests' log
+	// output interleaving into the shared logger buffer.
+	testShimWarningFragment = "mise multi-call dispatcher"
 
 	// Remote host names used across SSH transport tests.
 	testRemoteHost = "host"
@@ -177,6 +206,9 @@ const (
 
 	// testMissingBinary is a binary name that never resolves via PATH.
 	testMissingBinary = "definitely-not-a-real-binary-xyz"
+
+	// testSSHBinary is the fake ssh binary name used across SSH transport tests.
+	testSSHBinary = "ssh"
 
 	// SSH arguments asserted in recorded argv.
 	testSSHBatchMode = "BatchMode=yes"
@@ -193,24 +225,33 @@ const (
 	testAutostartSubcommand = "autostart"
 	testStopCmdKey          = "stop test"
 
+	// Recorded autostart enable argv fragments shared by the
+	// condition/keep-alive flag tests and the F28 --user tests.
+	testAutostartEnableAction  = "enable"
+	testAutostartBootFlag      = "--condition=boot"
+	testAutostartKeepAliveFlag = "--keep-alive=true"
+
 	// Fake limactl JSON outputs reused by multiple tests.
-	testDiskJSONLine = `{"name":"data","size":1073741824,"format":"qcow2"}`
-	testNetJSONLine  = `{"name":"mynet","mode":"nat"}`
+	testDiskJSONLine     = `{"name":"data","size":1073741824,"format":"qcow2"}`
+	testDiskJSONLine1MiB = `{"name":"data","size":1048576,"format":"qcow2"}`
+	testDiskJSONLine2MiB = `{"name":"data","size":2097152,"format":"qcow2"}`
+	testNetJSONLine      = `{"name":"mynet","mode":"nat"}`
 
 	// Fake limactl command keys and outputs reused by multiple tests.
-	testCmdEditConfig     = "edit --tty=false --config=-"
-	testCmdCreateConfig   = "create --tty=false --config=-"
-	testCmdCreateClone    = "create --tty=false source dest"
-	testOutputCreated     = "created"
-	testOutputCloned      = "cloned"
-	testOutputEdited      = "edited"
-	testOutputDeleted     = "deleted"
-	testOutputResized     = "resized"
-	testCmdDeleteTest     = "delete test"
-	testCmdDiskCreateData = "disk create --tty=false data"
-	testCmdDiskResizeData = "disk resize --tty=false data --size=1073741824"
-	testCmdNetDeleteMynet = "network delete --force --tty=false mynet"
-	testListJSONTest      = "list --json test"
+	testCmdEditConfig         = "edit --tty=false --config=-"
+	testCmdCreateConfig       = "create --tty=false --config=-"
+	testCmdCreateClone        = "create --tty=false source dest"
+	testOutputCreated         = "created"
+	testOutputCloned          = "cloned"
+	testOutputEdited          = "edited"
+	testOutputDeleted         = "deleted"
+	testOutputResized         = "resized"
+	testCmdDeleteTest         = "delete test"
+	testCmdDiskCreateData     = "disk create --tty=false data"
+	testCmdDiskResizeData     = "disk resize --tty=false data --size=1073741824"
+	testCmdDiskResizeData1000 = "disk resize --tty=false data --size=1000"
+	testCmdNetDeleteMynet     = "network delete --force --tty=false mynet"
+	testListJSONTest          = "list --json test"
 
 	// Fake limactl command keys and outputs for snapshot tests.
 	testSnapshotCmdCreate  = "snapshot create --tty=false my-instance --tag=snap-1"

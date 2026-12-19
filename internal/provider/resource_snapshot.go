@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -27,7 +30,7 @@ func (r *snapshotResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 // Schema defines the snapshot attributes.
-func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *snapshotResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Lima instance snapshot. Snapshots are created with " +
 			"`limactl snapshot create` and removed with `limactl snapshot delete`. The VM " +
@@ -64,6 +67,7 @@ func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Computed:    true,
 				Description: "Snapshot creation time (RFC3339), when reported by the VM backend.",
 			},
+			attrTimeouts: timeouts.AttributesAll(ctx),
 		},
 	}
 }
@@ -82,9 +86,7 @@ func (r *snapshotResource) Configure(
 
 // Create saves a new snapshot of the instance and records its Lima ID.
 func (r *snapshotResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -96,6 +98,9 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Create, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	cfg, err := snapshotInputFromModel(&model)
 	if err != nil {
@@ -121,7 +126,11 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 	snap, err := services.Snapshot.FindSnapshotByTag(ctx, cfg.instance, cfg.tag)
 	if err != nil {
 		sum, detail := serviceError(err, "Unable to Read Created Snapshot")
-		resp.Diagnostics.AddError(sum, detail)
+		resp.Diagnostics.AddError(sum, detail+fmt.Sprintf(
+			". The snapshot WAS created in Lima (instance %q, tag %q): list it with "+
+				"`limactl snapshot list %s` and remove it with `limactl snapshot delete %s --id <id>` "+
+				"so state and Lima agree",
+			cfg.instance, cfg.tag, cfg.instance, cfg.instance))
 
 		return
 	}
@@ -133,9 +142,7 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 // Read refreshes the Terraform state from the live snapshots. A snapshot
 // Lima no longer knows about (or an instance that is gone) is removed.
 func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -148,7 +155,9 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 		return
 	}
 
-	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
+	ctx, cancel, services, ok := beginHostRead(ctx, r.client, model.Host, model.Timeouts.Read, &resp.Diagnostics)
+	defer cancel()
+
 	if !ok {
 		return
 	}
@@ -191,9 +200,7 @@ func (r *snapshotResource) Read(ctx context.Context, _ resource.ReadRequest, res
 // Update refreshes the live snapshot state. Snapshots are immutable here:
 // the whole resource is replaced on attribute change (see PlanModifiers).
 func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -206,6 +213,9 @@ func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Update, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
+
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
 		return
@@ -217,9 +227,7 @@ func (r *snapshotResource) Update(ctx context.Context, req resource.UpdateReques
 
 // Delete removes the snapshot from Lima.
 func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -231,6 +239,9 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ctx, cancel := applyTimeout(ctx, &resp.Diagnostics, model.Timeouts.Delete, r.client.OpTimeout(defaultTimeout))
+	defer cancel()
 
 	services, ok := resolveHostServices(r.client, model.Host, &resp.Diagnostics)
 	if !ok {
@@ -271,9 +282,7 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 func (r *snapshotResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(r.client, &resp.Diagnostics) {
 		return
 	}
 
@@ -297,15 +306,27 @@ func (r *snapshotResource) ImportState(
 		return
 	}
 
-	var model SnapshotModel
+	// Compute the imported fields through a throwaway model (ApplySnapshot
+	// qualifies the ID from the host and formats created_at), then write them
+	// attribute by attribute. A whole-model Set is avoided: the import state
+	// starts null, and a zero timeouts.Value would fail its type check.
+	var computed SnapshotModel
 
-	model.Host = types.StringValue(host)
-	model.Instance = types.StringValue(instance)
-	model.Tag = types.StringValue(tag)
-	model.ApplySnapshot(snap)
+	computed.Host = types.StringValue(host)
+	computed.ApplySnapshot(snap)
 
-	diags := resp.State.Set(ctx, &model)
-	resp.Diagnostics.Append(diags...)
+	for _, entry := range []struct {
+		path  path.Path
+		value attr.Value
+	}{
+		{path.Root(attrID), computed.ID},
+		{path.Root(attrHost), types.StringValue(host)},
+		{path.Root(attrInstance), types.StringValue(instance)},
+		{path.Root(attrTag), computed.Tag},
+		{path.Root(attrCreatedAt), computed.CreatedAt},
+	} {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, entry.path, entry.value)...)
+	}
 }
 
 // ModifyPlan warns at plan time when the target instance's VM backend cannot

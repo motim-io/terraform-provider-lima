@@ -450,6 +450,7 @@ func TestEditInstance_SetExpressions(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("edited config"),
 		OverrideFlags:  []string{testCpus4Flag},
 		SetExpressions: []string{".mounts = []", ".portForwards = []"},
@@ -483,6 +484,7 @@ func TestEditInstance_NoSetExpressions(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("edited config"),
 		OverrideFlags:  []string{testCpus4Flag},
 		SetExpressions: nil,

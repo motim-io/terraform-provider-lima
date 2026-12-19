@@ -139,7 +139,11 @@ func TestLocalTransportWorldWritable(t *testing.T) {
 		testListCommand: testListOutput,
 	})
 
-	chmodErr := os.Chmod(fake, testWorldWritableFilePerm)
+	// Intentional world-writable perm: this test verifies that the local
+	// transport rejects world-writable binaries (ErrWorldWritableBinary). The
+	// perm is the test's subject, and gosec's file-permission rule targets
+	// production code.
+	chmodErr := os.Chmod(fake, testWorldWritableFilePerm) // #nosec G302
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod fake: %v", chmodErr)
 	}

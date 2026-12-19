@@ -22,6 +22,7 @@ var (
 	errMissingSnapshotTag          = errors.New("tag is required")
 	errMissingDiskSize             = errors.New("a disk size is required (e.g. `20GiB`)")
 	errMissingDiskSizeUnlessSource = errors.New("a disk size is required (e.g. `20GiB`) unless `source` is set")
+	errNonPositiveDiskSize         = errors.New("disk size must be positive")
 	errDiskSourceWithSize          = errors.New("size cannot be combined with source; " +
 		"an imported disk takes its size from the source file")
 	errDiskSourceWithFormat = errors.New("format cannot be combined with source; " +
@@ -39,7 +40,6 @@ var (
 	errMissingPortForward           = errors.New("port_forwards entries must be objects")
 	errMissingCopyToHost            = errors.New("copy_to_host entries must be objects")
 	errMissingNetwork               = errors.New("networks entries must be objects")
-	errMissingNetworkName           = errors.New("networks entries require a name")
 	errMissingFileImage             = errors.New("image entries must be objects")
 	errMissingFileImageLocation     = errors.New("image entries require a location")
 	errInvalidPortForwardRange      = errors.New("port_forwards ranges must contain exactly 2 elements")
@@ -48,7 +48,8 @@ var (
 	errInvalidOsOptsObject          = errors.New("os_opts must not be a null object; absence is handled by the caller")
 	errInvalidResourceID            = errors.New("invalid resource ID")
 	errInvalidSnapshotImport        = errors.New("invalid snapshot import ID")
-	errNegativeEnvValue             = errors.New("must not be negative")
+	errNegativeValue                = errors.New("must not be negative")
+	errInvalidNamePrefix            = errors.New("must not contain '/', ':', or whitespace")
 )
 
 // Exported sentinels for provider configuration validation and per-host
@@ -60,8 +61,10 @@ var (
 )
 
 // serviceError renders a service error for a diagnostic: SSH transport
-// failures and missing remote limactl get dedicated summaries with actionable
-// remedies; everything else keeps the caller's summary and the raw error text.
+// failures, missing remote limactl, and broken instances get dedicated
+// summaries with actionable remedies; everything else falls through to
+// serviceErrorHint. Unmatched errors keep the caller's summary and the raw
+// error text.
 func serviceError(err error, summary string) (string, string) {
 	switch {
 	case errors.Is(err, domain.ErrSSHTransport):
@@ -71,8 +74,50 @@ func serviceError(err error, summary string) (string, string) {
 			"could not run limactl over SSH on the host"
 	case errors.Is(err, domain.ErrRemoteLimactlNotFound):
 		return "Remote limactl Not Found", err.Error() +
-			". Install limactl on the remote host (>= 2.2.1) or set " +
-			"limactl_path for the host"
+			". Install limactl on the remote host (>= " + domain.MinLimactlVersion +
+			") or set limactl_path for the host"
+	case errors.Is(err, domain.ErrInstanceBroken):
+		return "Instance Broken", err.Error() +
+			". The Lima VM failed to come up, so the instance is registered but unusable; " +
+			"polling was aborted instead of waiting for it to settle. Inspect it with " +
+			"'limactl list' and 'limactl logs', or destroy and recreate it"
+	default:
+		return serviceErrorHint(err, summary)
+	}
+}
+
+// serviceErrorHint renders the dedicated diagnostics for the error-hints
+// sentinel families: disks held by another instance, resources that already
+// exist on the host, refused disk shrinks, and protected instances. Each
+// detail keeps the original error text (which names the holder / colliding
+// resource) and appends the remedy. Unmatched errors keep the caller's
+// summary and the raw error text.
+func serviceErrorHint(err error, summary string) (string, string) {
+	switch {
+	case errors.Is(err, domain.ErrDiskInUse):
+		return "Disk In Use", err.Error() +
+			". The disk is held by another instance: stop the holding instance " +
+			"first (or remove the disk from its additional_disks), then retry"
+	case errors.Is(err, domain.ErrDiskExists):
+		return "Disk Already Exists", err.Error() +
+			". The disk exists on the host but is not managed in this state — " +
+			"import it: terraform import lima_disk <host>/<name>"
+	case errors.Is(err, domain.ErrInstanceExists):
+		return "Instance Already Exists", err.Error() +
+			". The instance exists on the host but is not managed in this state — " +
+			"import it: terraform import lima_instance <host>/<name>"
+	case errors.Is(err, domain.ErrNetworkExists):
+		return "Network Already Exists", err.Error() +
+			". The network exists on the host but is not managed in this state — " +
+			"import it: terraform import lima_network <host>/<name>"
+	case errors.Is(err, domain.ErrDiskShrink):
+		return "Disk Shrink Refused", err.Error() +
+			". Lima disks are grow-only: recreate the resource with the " +
+			"smaller size to shrink it"
+	case errors.Is(err, domain.ErrInstanceProtected):
+		return "Instance Protected", err.Error() +
+			". The instance is protected from deletion: unprotect it first, " +
+			"then retry"
 	default:
 		return summary, err.Error()
 	}

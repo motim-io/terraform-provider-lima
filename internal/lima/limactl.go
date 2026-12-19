@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/motim/terraform-provider-lima/internal/abi"
 	"github.com/motim/terraform-provider-lima/internal/abi/interfaces"
+	"github.com/motim/terraform-provider-lima/internal/helpers"
 )
 
 // unsupportedLimactlVersionError returns a version mismatch error.
@@ -152,20 +155,6 @@ func validateLimactlVersion(installed abi.GoVersion, minVersion, maxVersion inte
 	return "", nil
 }
 
-// execLimactl builds the limactl process for the validated binary path.
-//
-// The binary path is fully resolved and validated by verifyBinarySafe before
-// this is called; args is the complete argument vector, built from internal
-// values by the caller (never from raw user input). io/exec's default
-// argument handling is reproduced explicitly on cmd.Args (the same argv
-// exec.Command would produce).
-func execLimactl(ctx context.Context, binary string, args []string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, binary)
-	cmd.Args = append([]string{binary}, args...)
-
-	return cmd
-}
-
 // run executes limactl with the given arguments and optional stdin by
 // delegating to the Controller's Transport.
 func (l Controller) run(ctx context.Context, args []string, stdin io.Reader) (string, error) {
@@ -281,42 +270,142 @@ func verifyBinarySafe(path string) (string, error) {
 }
 
 // verifyBinarySafeNamed is verifyBinarySafe with an explicit binary name for
-// error messages.
+// error messages. It delegates to resolveBinaryTarget, discarding the argv[0]
+// (the resolved path for non-dispatcher targets) — callers that need the
+// argv[0] for the child process use resolveBinaryTarget directly.
 func verifyBinarySafeNamed(path, name string) (string, error) {
+	execPath, _, err := resolveBinaryTarget(path, name)
+
+	return execPath, err
+}
+
+// resolveBinaryTarget resolves path to the binary that will actually be
+// executed. It returns the exec path and the argv[0] for the child process.
+//
+// Symlinks are resolved iteratively (chained symlinks) to the final target,
+// which must be a regular file and not world-writable. The target's basename
+// must be the expected binary (name) or the mise dispatcher — a symlink
+// pointing at an unexpected binary is rejected (ErrUnexpectedBinaryTarget).
+//
+// When the target is the mise dispatcher (the shim case), argv[0] is the
+// invoked binary name (the basename of path) so the dispatcher runs the
+// correct CLI; callers detect this case (argv[0] != exec path) and emit the
+// once-per-transport warning. Otherwise argv[0] is the resolved path. The
+// exec path is exactly the validated target: callers exec it directly,
+// leaving no TOCTOU swap window. This function is pure — it never logs.
+func resolveBinaryTarget(path, name string) (string, string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return "", fmt.Errorf("%s binary %q not found: %w", name, path, err)
+		return "", "", fmt.Errorf("%s binary %q not found: %w", name, path, err)
 	}
 
-	if info.Mode()&os.ModeSymlink != 0 {
-		// coverage: macOS ignores chmod on symlinks — permissions always 0755.
-		// Only reachable on Linux where symlink permissions can differ.
-		if info.Mode().Perm()&0o002 != 0 {
-			return path, ErrWorldWritableBinary
+	if info.Mode()&os.ModeSymlink == 0 {
+		if !info.Mode().IsRegular() || info.Mode().Perm()&0o002 != 0 {
+			return path, "", ErrWorldWritableBinary
 		}
 
-		resolved, err := resolveSymlink(path)
+		return path, path, nil
+	}
+
+	// On Linux, os.Lstat always reports mode 0777 for symlinks (the kernel
+	// ignores symlink permissions and there is no lchmod), so the symlink's
+	// own permissions are not a security signal there and the resolved
+	// target is validated below instead. On macOS/BSD, symlink permissions
+	// are real, so the check applies.
+	if runtime.GOOS != "linux" && info.Mode().Perm()&0o002 != 0 {
+		return path, "", ErrWorldWritableBinary
+	}
+
+	return resolveSymlinkedBinary(path, name)
+}
+
+// resolveSymlinkedBinary follows a symlink chain to the final target,
+// validates it (regular file, not world-writable, expected name), and
+// returns the exec path plus the argv[0] for the child process. See
+// resolveBinaryTarget for the contract.
+func resolveSymlinkedBinary(path, name string) (string, string, error) {
+	target := path
+
+	resolved := false
+
+	for range maxSymlinkHops {
+		// coverage: the first Lstat cannot fail — resolveBinaryTarget
+		// already Lstat'd path successfully. Later hops can: a symlink
+		// target deleted mid-resolution (TOCTOU race, practically
+		// untestable) surfaces here with the same error shape as the
+		// historical single-hop resolution.
+		info, err := os.Lstat(target)
 		if err != nil {
-			// coverage: resolveSymlink fails only if the path is deleted between
-			// Lstat and Readlink — a TOCTOU race that cannot be exercised in a test.
-			return "", err
+			return "", "", fmt.Errorf("%s binary %q (symlink target) not found: %w", name, target, err)
 		}
 
-		// coverage: TOCTOU race — symlink target deleted between Readlink and Lstat.
-		// Theoretically possible but practically untestable.
-		info, err = os.Lstat(resolved)
+		if info.Mode()&os.ModeSymlink == 0 {
+			if !info.Mode().IsRegular() || info.Mode().Perm()&0o002 != 0 {
+				return target, "", ErrWorldWritableBinary
+			}
+
+			resolved = true
+
+			break
+		}
+
+		next, err := resolveSymlink(target)
 		if err != nil {
-			return "", fmt.Errorf("%s binary %q (symlink target) not found: %w", name, resolved, err)
+			// coverage: resolveSymlink fails only if the path is deleted
+			// between Lstat and Readlink — a TOCTOU race that cannot be
+			// exercised in a test.
+			return "", "", err
 		}
 
-		path = resolved
+		target = next
 	}
 
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o002 != 0 {
-		return path, ErrWorldWritableBinary
+	if !resolved {
+		return "", "", fmt.Errorf("%w: %q", ErrSymlinkChainTooDeep, path)
 	}
 
-	return path, nil
+	return finalizeResolvedTarget(target, name, path)
+}
+
+// finalizeResolvedTarget validates the resolved target's name and returns the
+// exec path plus the argv[0] for the child process: the invoked binary name
+// when the target is the mise dispatcher (multi-call dispatch — the shim
+// case), the resolved path otherwise. See resolveBinaryTarget for the
+// contract. This function is pure — it never logs; callers detect the shim
+// case (argv[0] != exec path) and emit the warning themselves.
+func finalizeResolvedTarget(target, name, path string) (string, string, error) {
+	base := filepath.Base(target)
+
+	if base != name && base != miseDispatcherName {
+		return "", "", fmt.Errorf("%w: %s binary %q resolves to %q",
+			ErrUnexpectedBinaryTarget, name, path, target)
+	}
+
+	if base == miseDispatcherName {
+		return target, filepath.Base(path), nil
+	}
+
+	return target, target, nil
+}
+
+// shimDispatchWarning builds the warning message for the shim case: the
+// invoked path is a shim symlink to the multi-call dispatcher, executed with
+// argv[0] set to the invoked name so the dispatcher runs the correct CLI.
+func shimDispatchWarning(path, target, invoked string) string {
+	return fmt.Sprintf("lima: %q resolves to the mise multi-call dispatcher %q; "+
+		"executing it with argv[0] %q so the dispatcher runs the %q CLI",
+		path, target, invoked, invoked)
+}
+
+// warnShimDispatch logs the shim warning once per guard. The guard is a
+// per-transport-instance sync.Once (a field on each transport), not
+// package-level state: gochecknoglobals rejects package-level mutable state,
+// and in production each transport is built once per process, so the warning
+// is effectively once per process per binary.
+func warnShimDispatch(once *sync.Once, path, target, invoked string) {
+	once.Do(func() {
+		log.Print(shimDispatchWarning(path, target, invoked))
+	})
 }
 
 // buildCommandError creates a structured CommandError from a Lima command failure.
@@ -601,27 +690,23 @@ func redactArgs(args []string) []string {
 // inside UNIX_PATH_MAX for the given LIMA_HOME.
 //
 // Lima only discovers this at create time and fails mid-apply; checking it up
-// front turns a confusing failure into an actionable create-time error.
+// front turns a confusing failure into an actionable create-time error. The
+// budget math lives in helpers.SocketPathExcess — the provider's plan-time
+// check shares it.
 func validateSocketPath(name, home string) error {
-	// Expand "~" and "~/..." to the real home directory. "~user" and any
-	// other form is treated as a literal path — Lima does not expand them.
-	if home == "~" || strings.HasPrefix(home, "~/") {
-		expanded, err := os.UserHomeDir()
-		if err == nil {
-			home = filepath.Join(expanded, strings.TrimPrefix(home, "~"))
-		}
+	excess := helpers.SocketPathExcess(home, name)
+	if excess <= 0 {
+		return nil
 	}
 
-	// The path is: <LIMA_HOME>/<name>/ssh.sock.<random>
-	// Counting characters: home + "/" + name + "/" + defaultSSHSockSuffix + random(16)
-	total := len(home) + 1 + len(name) + 1 + len(defaultSSHSockSuffix) + defaultSSHSockRandomLen
-	if total >= defaultUnixPathMax {
-		excess := total - defaultUnixPathMax + 1
+	// The helper measured the resolved path; recover the total length it
+	// measured: excess = total - UnixPathMax + 1.
+	total := helpers.UnixPathMax + excess - 1
 
-		return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
-			"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
-			ErrSocketPathTooLong, name, home, total, defaultUnixPathMax, excess)
-	}
-
-	return nil
+	// Report the resolved home so the displayed path matches the measured
+	// length: for a symlinked or relative home the literal string would not
+	// add up to the reported total.
+	return fmt.Errorf("%w: instance name %q for LIMA_HOME %q: "+
+		"socket path is %d characters (limit %d); shorten by %d or use shorter LIMA_HOME",
+		ErrSocketPathTooLong, name, helpers.ResolveHome(home), total, helpers.UnixPathMax, excess)
 }

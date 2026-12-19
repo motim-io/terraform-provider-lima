@@ -11,6 +11,16 @@ const (
 		"737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0" +
 		"f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
 
+	// TestAlpineImageURLX8664 is the Alpine Linux x86_64 cloud image URL used
+	// in acceptance tests on amd64 hosts.
+	TestAlpineImageURLX8664 = "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
+		"nocloud_alpine-3.23.4-x86_64-uefi-cloudinit-r0.qcow2"
+
+	// TestAlpineImageDigestX8664 is the SHA512 digest for the image above.
+	TestAlpineImageDigestX8664 = "sha512:" +
+		"849196e26640b33fb1f106d46cebdf341c715f7f49363564eacece8097464b6a" +
+		"f7041618e94c4eb1a006394663252a86c0fb3158fee5d0ffb094899730679a71"
+
 	// TestExampleImageURL is a placeholder image URL used in tests.
 	TestExampleImageURL = "https://example.com/image.qcow2"
 

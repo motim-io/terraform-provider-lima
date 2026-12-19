@@ -14,6 +14,7 @@ CLAUDE.md
 
 !.gitignore
 !.gitmodules
+!.releaserc.json
 
 !go.mod
 !go.sum
@@ -39,4 +40,11 @@ CLAUDE.md
 !templates/
 !templates/**/
 
+!scripts/
+!scripts/**/
+!scripts/compat-versions.txt
+
 !terraform-registry-manifest.json
+
+!.superpowers/
+!.superpowers/**/

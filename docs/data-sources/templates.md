@@ -34,3 +34,13 @@ Read-Only:
 - `location` (String) Template file location.
 - `moving_target` (Boolean) True when the template is a moving target: a bare name (e.g. `ubuntu`) that Lima updates over time. Prefer a versioned sibling (e.g. `ubuntu-24.04`) for reproducible plans.
 - `name` (String) Template name (e.g. `ubuntu-24.04`).
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| host | Read-only (data source) |
+| include_internal | Read-only (data source) |
+| name_prefix | Read-only (data source) |
+| templates | Read-only (data source) |
+| total_count | Read-only (data source) |

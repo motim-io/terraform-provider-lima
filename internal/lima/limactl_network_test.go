@@ -79,6 +79,56 @@ func TestCreateNetwork_Empty(t *testing.T) {
 	}
 }
 
+// TestCreateNetwork_CollisionSentinel verifies CreateNetwork wraps the
+// limactl name collision with ErrNetworkExists so consumers match it via
+// errors.Is, keeps the underlying CommandError matchable through the dual-%w
+// wrap, and leaves unrelated failures unwrapped.
+func TestCreateNetwork_CollisionSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("collision wraps ErrNetworkExists", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"network `n` already exists\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateNetwork(t.Context(), "n", lima.NetworkModeCreateUserV2, "", "")
+		if err == nil {
+			t.Fatal("CreateNetwork() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrNetworkExists) {
+			t.Errorf("CreateNetwork() error = %v, want ErrNetworkExists", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("CreateNetwork() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateNetwork(t.Context(), "n", lima.NetworkModeCreateUserV2, "", "")
+		if err == nil {
+			t.Fatal("CreateNetwork() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrNetworkExists) {
+			t.Errorf("CreateNetwork() error = %v, want no ErrNetworkExists", err)
+		}
+	})
+}
+
 // ── DeleteNetwork ────────────────────────────────────────────────────────────
 
 func TestDeleteNetwork(t *testing.T) {
@@ -254,5 +304,55 @@ func TestListNetwork_Error(t *testing.T) {
 	_, err := client.ListNetwork(t.Context(), "any-net")
 	if err == nil {
 		t.Fatal("ListNetwork() expected error for failing limactl, got nil")
+	}
+}
+
+// ── IsNetworkExists ──────────────────────────────────────────────────────────
+
+// TestIsNetworkExists verifies the matcher covers the limactl network create
+// collision refusal (cmd/limactl/network.go: network `n` already exists) and
+// rejects unrelated errors.
+func TestIsNetworkExists(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "ErrNetworkExists sentinel",
+			err:  lima.ErrNetworkExists,
+			want: true,
+		},
+		{
+			name: "CommandError with collision",
+			err: newCommandErrorWithReason([]string{testNetSubcommand, testSubCommandCreate},
+				"network `n` already exists"),
+			want: true,
+		},
+		{
+			name: "CommandError with unrelated network reason",
+			err: newCommandErrorWithReason([]string{testNetSubcommand, testSubCommandCreate},
+				"network not found"),
+			want: false,
+		},
+		{
+			name: testErrNil,
+			err:  nil,
+			want: false,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := lima.IsNetworkExistsFunc(testCase.err)
+			if got != testCase.want {
+				t.Errorf("IsNetworkExists() = %v, want %v", got, testCase.want)
+			}
+		})
 	}
 }

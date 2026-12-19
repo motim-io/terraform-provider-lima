@@ -1769,7 +1769,11 @@ func TestNetworksFromListOverflowMetric(t *testing.T) {
 	}
 }
 
-func TestNetworksFromListMissingName(t *testing.T) {
+// TestNetworksFromListEmptyName pins that decode no longer requires a name:
+// the name/socket exclusivity is enforced at plan time by the instance
+// resource's ValidateConfig (TestNetworksExclusivity), so an empty name
+// decodes to an empty Lima reference.
+func TestNetworksFromListEmptyName(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
@@ -1778,13 +1782,13 @@ func TestNetworksFromListMissingName(t *testing.T) {
 		attrName: types.StringValue(""),
 	})
 
-	_, err := limaProvider.NetworksFromList(objectList(t, attrTypes, network))
-	if err == nil {
-		t.Fatal("NetworksFromList(missing name) error = nil, want error")
+	networks, err := limaProvider.NetworksFromList(objectList(t, attrTypes, network))
+	if err != nil {
+		t.Fatalf("NetworksFromList(empty name) error = %v", err)
 	}
 
-	if !strings.Contains(err.Error(), "networks entries require a name") {
-		t.Errorf("error = %q, want substring %q", err.Error(), "networks entries require a name")
+	if networks[0].Lima != "" {
+		t.Errorf("Lima = %q, want empty", networks[0].Lima)
 	}
 }
 
@@ -2657,11 +2661,7 @@ func TestInstanceConfigFromModelWrapsNetworksError(t *testing.T) {
 
 	attrTypes := networkType()
 	model.Name = types.StringValue("inst-1")
-	model.Networks = objectList(t, attrTypes,
-		obj(t, attrTypes, map[string]attr.Value{
-			attrName: types.StringValue(""),
-		}),
-	)
+	model.Networks = objectList(t, attrTypes, types.ObjectNull(attrTypes))
 
 	_, err := limaProvider.InstanceConfigFromModel(model)
 	if err == nil {

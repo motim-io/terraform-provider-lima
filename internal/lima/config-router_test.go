@@ -269,6 +269,48 @@ func TestResolve_LocalTemplate(t *testing.T) {
 	}
 }
 
+// TestResolve_ConfigNullRemovesTemplateKey verifies the A5-B1 decision
+// evidence: the `config` layer removes a template-contributed key with an
+// explicit null, so a separate merge-last `config_overrides` layer is not
+// required for that escape hatch. The typed layer stays empty here (no typed
+// attribute set), so the config null survives to the final document.
+func TestResolve_ConfigNullRemovesTemplateKey(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	templatePath := filepath.Join(tmpDir, "template.yaml")
+
+	err := os.WriteFile(templatePath, []byte("cpus: 4\nmemory: 4GiB"), 0o600)
+	if err != nil {
+		t.Fatalf("failed to write template: %v", err)
+	}
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+	cfg := makeTestConfig()
+	cfg.Template = templatePath
+	cfg.Config = "cpus: null"
+
+	resolved, err := router.Resolve(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	yaml := string(resolved.YAML)
+
+	if !strings.Contains(yaml, "cpus: null") {
+		t.Errorf("Resolve() YAML = %q, want it to carry `cpus: null`", yaml)
+	}
+
+	if strings.Contains(yaml, "cpus: 4") {
+		t.Errorf("Resolve() YAML = %q, want the template cpus removed", yaml)
+	}
+
+	if !strings.Contains(yaml, "memory: 4GiB") {
+		t.Errorf("Resolve() YAML = %q, want the unrelated template key preserved", yaml)
+	}
+}
+
 func TestResolve_LocalTemplate_NoReadPermission(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
@@ -2462,5 +2504,90 @@ func TestResolveLimaTemplate_ControllerYAMLError(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "parse resolved template") {
 		t.Errorf("ResolveBase() error = %v, want 'parse resolved template'", err)
+	}
+}
+
+// sha256HexLen is the length of a SHA-256 digest rendered as lowercase hex.
+const sha256HexLen = 64
+
+// TestConfigHashStable pins the F14 config fingerprint: the same resolved
+// document always hashes to the same 64-char lowercase hex SHA-256 digest.
+func TestConfigHashStable(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	doc := map[string]any{testCPUsKey: 4, "memory": "8GiB"}
+
+	first, err := router.ConfigHash(doc)
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	second, err := router.ConfigHash(doc)
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	if first != second {
+		t.Errorf("ConfigHash() unstable: %q != %q", first, second)
+	}
+
+	if len(first) != sha256HexLen {
+		t.Errorf("ConfigHash() = %q, want %d chars", first, sha256HexLen)
+	}
+
+	for _, char := range first {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			t.Errorf("ConfigHash() = %q, want lowercase hex", first)
+
+			break
+		}
+	}
+}
+
+// TestConfigHashDiffers pins the F14 config fingerprint: different documents
+// hash to different digests.
+func TestConfigHashDiffers(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(defaultRouterOptions())
+
+	first, err := router.ConfigHash(map[string]any{testCPUsKey: 4})
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	second, err := router.ConfigHash(map[string]any{testCPUsKey: 8})
+	if err != nil {
+		t.Fatalf("ConfigHash() error = %v", err)
+	}
+
+	if first == second {
+		t.Errorf("ConfigHash() collision: both documents hash to %q", first)
+	}
+}
+
+// TestConfigHashMarshalError pins F14: a deterministic marshalling failure
+// surfaces as a ConfigHash error instead of a digest.
+func TestConfigHashMarshalError(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	router, _ := lima.NewConfigRouter(lima.ConfigRouterOptions{YAML: &mockYAML{
+		marshalErr:            nil,
+		unmarshalErr:          nil,
+		marshalWithOptionsErr: errMockMarshal,
+	}, Indent: 2, Controller: &mockTemplateClient{}})
+
+	_, err := router.ConfigHash(map[string]any{testCPUsKey: 4})
+	if err == nil {
+		t.Fatal("ConfigHash() expected error for marshal failure")
+	}
+
+	if !strings.Contains(err.Error(), "serialising Lima configuration") {
+		t.Errorf("ConfigHash() error = %v, want 'serialising Lima configuration'", err)
 	}
 }

@@ -33,6 +33,7 @@ Read-Only:
 - `cpus` (Number) Number of CPUs.
 - `dir` (String) Instance directory.
 - `disk` (Number) Disk size in bytes.
+- `errors` (List of String) Guest errors reported by Lima.
 - `hostname` (String) Instance hostname.
 - `lima_version` (String) Lima version that created the instance.
 - `memory` (Number) Memory in bytes.
@@ -45,3 +46,11 @@ Read-Only:
 - `ssh_user` (String) Guest SSH user (config `user.name`).
 - `status` (String) Current status.
 - `vm_type` (String) VM backend.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| host | Read-only (data source) |
+| instances | Read-only (data source) |
+| total_count | Read-only (data source) |

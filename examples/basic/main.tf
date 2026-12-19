@@ -1,10 +1,10 @@
-# Exemplo básico: uma instância Lima mínima + saídas de SSH.
+# Basic example: a minimal Lima instance + SSH outputs.
 #
-#   - instância Alpine com template oficial
-#   - iniciada (running = true) para que os comandos on_create rodem
-#   - saídas com endereço SSH, porta local e status
+#   - Alpine instance with the official template
+#   - started (running = true) so the on_create commands run
+#   - outputs with the SSH address, local port, and status
 #
-# Requer limactl instalado no host macOS.
+# Requires limactl installed on the macOS host.
 
 terraform {
   required_providers {
@@ -23,33 +23,33 @@ resource "lima_instance" "basic_web" {
   memory   = "2GiB"
   disk     = "10GiB"
 
-  # true liga a VM na criação (on_create roda em guest iniciado);
-  # false a mantém desligada.
+  # true turns the VM on at creation (on_create runs in a started guest);
+  # false keeps it off.
   running = true
 
-  # Inicia a VM automaticamente quando o host liga.
+  # Starts the VM automatically when the host boots.
   autostart = false
 
-  # Protege contra `terraform destroy` acidental.
+  # Protects against accidental `terraform destroy`.
   protected = false
 
   message = <<-EOT
-    Instância de exemplo. Conecte-se com:
+    Example instance. Connect with:
       ssh -F {{.SSHConfigFile}} {{.Name}}
   EOT
 }
 
 output "basic_ssh_address" {
-  description = "Endereço SSH da instância."
+  description = "SSH address of the instance."
   value       = lima_instance.basic_web.ssh_address
 }
 
 output "basic_ssh_local_port" {
-  description = "Porta local de túnel SSH para a instância."
+  description = "Local SSH tunnel port for the instance."
   value       = lima_instance.basic_web.ssh_local_port
 }
 
 output "basic_status" {
-  description = "Status atual da instância (Running, Stopped, ...)."
+  description = "Current status of the instance (Running, Stopped, ...)."
   value       = lima_instance.basic_web.status
 }

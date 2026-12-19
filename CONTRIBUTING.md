@@ -110,7 +110,7 @@ $ make inspect       # list tf-lima-* VMs, disks, and networks
 $ make install       # build and copy to OpenTofu plugin directory
 $ make uninstall     # clean + remove the installed provider binary
 $ make clean_lima    # delete all tf-lima-* VMs/disks/networks
-$ make clean         # full clean (bin + Lima test artifacts)
+$ make clean         # full clean (bin + Lima resources + coverage + cache + misc)
 ```
 
 ## Before opening a pull request

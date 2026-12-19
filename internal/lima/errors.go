@@ -39,6 +39,15 @@ var (
 	// ErrWorldWritableBinary is returned when the limactl binary is world-writable.
 	// This is a security check to prevent accidentally executing a modified binary.
 	ErrWorldWritableBinary = errors.New("limactl binary is world-writable, refusing to execute")
+	// ErrUnexpectedBinaryTarget is returned when a binary path resolves
+	// through a symlink to a file whose name is neither the expected binary
+	// nor the mise dispatcher: a symlink pointing at an unexpected binary is
+	// rejected.
+	ErrUnexpectedBinaryTarget = errors.New("unexpected resolved binary")
+	// ErrSymlinkChainTooDeep is returned when a binary path's symlink chain
+	// exceeds the resolution hop limit — a symlink cycle or a pathological
+	// chain.
+	ErrSymlinkChainTooDeep = errors.New("symlink chain too deep")
 	// ErrSocketPathTooLong is returned when an instance name's SSH socket path
 	// exceeds macOS's UNIX_PATH_MAX limit.
 	ErrSocketPathTooLong = errors.New("socket path too long for LIMA_HOME")
@@ -92,4 +101,17 @@ var (
 	// ErrCreateInstanceRequiresConfig is returned when CreateInstance is called
 	// without an InstanceConfig and a configured ConfigRouter.
 	ErrCreateInstanceRequiresConfig = errors.New("CreateInstance requires InstanceConfig")
+)
+
+// ResizeDisk drift-correction errors.
+var (
+	// ErrDiskShrinkDrift is returned when the size Lima reports after a resize
+	// is smaller than the requested one: correcting the drift would shrink the
+	// disk, which Lima refuses. Surfaced up front instead of a confusing
+	// shrink error from the retry.
+	ErrDiskShrinkDrift = errors.New("correcting the drift would shrink the disk, which Lima refuses")
+	// ErrDiskDriftUnsettled is returned when the drift-correction retry
+	// succeeds but Lima still reports a different size afterwards, so the
+	// correction did not settle.
+	ErrDiskDriftUnsettled = errors.New("drift correction did not settle")
 )

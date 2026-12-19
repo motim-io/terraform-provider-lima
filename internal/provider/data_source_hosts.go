@@ -63,9 +63,7 @@ func (d *hostsDataSource) Configure(
 // Read reports the configured host names. It performs no service calls and
 // needs no SSH: the names come from the provider configuration alone.
 func (d *hostsDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(d.client, &resp.Diagnostics) {
 		return
 	}
 

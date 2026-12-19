@@ -59,11 +59,9 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the maintainers responsible for enforcement by opening a
-[GitHub security advisory](https://github.com/motim/terraform-provider-lima/security/advisories/new)
-— which is private — or by contacting the repository owner directly through
-their GitHub profile. All complaints will be reviewed and investigated promptly
-and fairly.
+reported to the maintainers responsible for enforcement by contacting them
+directly (contact details in the repository metadata). All complaints will be
+reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.

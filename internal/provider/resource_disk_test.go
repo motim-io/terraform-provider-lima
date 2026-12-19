@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -24,7 +26,7 @@ import (
 func diskAttrs(overrides map[string]any) map[string]any {
 	attrs := map[string]any{
 		attrName:   diskName,
-		attrSize:   "20GiB",
+		attrSize:   testSizeSmall,
 		attrFormat: diskFormatQcow2,
 	}
 
@@ -43,8 +45,8 @@ func TestDiskMetadata(t *testing.T) {
 	var resp resource.MetadataResponse
 	res.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &resp)
 
-	if resp.TypeName != "lima_disk" {
-		t.Errorf("TypeName = %q, want %q", resp.TypeName, "lima_disk")
+	if resp.TypeName != typeNameDisk {
+		t.Errorf("TypeName = %q, want %q", resp.TypeName, typeNameDisk)
 	}
 }
 
@@ -760,6 +762,30 @@ func TestDiskUpdateResizeError(t *testing.T) {
 	}
 }
 
+func TestDiskUpdateResizeDiskInUse(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	svc.resizeErr = fmt.Errorf("resize of %s: %w", diskName, domain.ErrDiskInUse)
+	svc.disks[diskName] = baseDisk()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	planAttrs := diskAttrs(map[string]any{attrSize: testSizeLarge})
+	stateAttrs := diskAttrs(nil)
+
+	resp := updateResponse(t, res)
+	res.Update(context.Background(), updateRequest(t, res, planAttrs, stateAttrs), resp)
+
+	if !slices.ContainsFunc(resp.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Severity() == diag.SeverityError && d.Summary() == "Disk In Use" &&
+			strings.Contains(d.Detail(), "stop the holding instance")
+	}) {
+		t.Errorf("diagnostics = %v, want a %q error", resp.Diagnostics, "Disk In Use")
+	}
+}
+
 func TestDiskDelete(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
@@ -1108,5 +1134,110 @@ func TestDiskSchemaGrowOnlyModifier(t *testing.T) {
 
 	if len(attr.PlanModifiers) != 1 {
 		t.Fatalf("size has %d plan modifiers, want 1 (grow-only)", len(attr.PlanModifiers))
+	}
+}
+
+func TestDiskFormatValidator(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{name: "qcow2 accepted", value: types.StringValue(diskFormatQcow2), wantErr: false},
+		{name: "raw accepted", value: types.StringValue(diskFormatRaw), wantErr: false},
+		{name: "null accepted (optional)", value: types.StringNull(), wantErr: false},
+		{name: "unknown accepted", value: types.StringUnknown(), wantErr: false},
+		{name: "unsupported rejected", value: types.StringValue("bar"), wantErr: true},
+		{name: "empty rejected", value: types.StringValue(""), wantErr: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := &validator.StringResponse{}
+			limaProvider.DiskFormatValidator{}.ValidateString(context.Background(),
+				validator.StringRequest{
+					Path:        path.Root(attrFormat),
+					ConfigValue: test.value,
+				}, resp)
+
+			if got := resp.Diagnostics.HasError(); got != test.wantErr {
+				t.Fatalf("ValidateString(%s) hasError = %v, want %v: %v",
+					test.name, got, test.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestDiskFormatValidatorDescription(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	mod := limaProvider.DiskFormatValidator{}
+
+	for _, desc := range []string{
+		mod.Description(context.Background()),
+		mod.MarkdownDescription(context.Background()),
+	} {
+		if desc == "" {
+			t.Error("description is empty")
+		}
+
+		if strings.HasSuffix(desc, ".") {
+			t.Errorf("description = %q, want no trailing period", desc)
+		}
+	}
+}
+
+func TestDiskSchemaFormatValidator(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+
+	var resp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	// Attribute validators run inside the providerserver's plan phase, so the
+	// validator behavior itself is unit-tested directly (TestDiskFormatValidator);
+	// this test pins the attachment to the format attribute.
+	attr, ok := resp.Schema.Attributes[attrFormat].(schema.StringAttribute)
+	if !ok {
+		t.Fatalf("format attribute is %T, want schema.StringAttribute", resp.Schema.Attributes[attrFormat])
+	}
+
+	if len(attr.Validators) != 1 {
+		t.Fatalf("format has %d validators, want 1 (qcow2/raw)", len(attr.Validators))
+	}
+}
+
+// TestDiskSizeZeroRejected pins the F15 guard: a zero size is rejected with
+// a clear message instead of reaching `limactl disk create --size=0` at
+// apply (the size regex accepts "0").
+func TestDiskSizeZeroRejected(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	svc := newFakeDiskService()
+	res := limaProvider.New(nil, "0.1.0").Resources(context.Background())[1]()
+	configureResource(t, res, newDiskClient(svc))
+
+	resp := createResponse(t, res)
+	res.Create(context.Background(), createRequest(t, res, diskAttrs(map[string]any{attrSize: "0GiB"})), resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("Create() expected error for zero size, got none")
+	}
+
+	if !strings.Contains(resp.Diagnostics[0].Detail(), "positive") {
+		t.Errorf("Create() diagnostic = %q, want substring %q", resp.Diagnostics[0].Detail(), "positive")
+	}
+
+	if svc.lastCreate != nil {
+		t.Error("CreateDisk was called despite zero size")
 	}
 }

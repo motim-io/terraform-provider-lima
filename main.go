@@ -90,48 +90,68 @@ func limaFactory(input limaProvider.FactoryInput) (*limaProvider.Client, error) 
 		Timeout:      input.Timeout,
 		StartTimeout: input.StartTimeout,
 		Environment:  input.Environment,
+		NamePrefix:   input.NamePrefix,
 		Transport:    nil,
 	})
 
 	remotes := make(map[string]limaProvider.HostServices, len(input.Hosts))
 
 	for _, host := range input.Hosts {
-		transport, err := lima.NewSSHTransport(lima.SSHTransportOptions{
-			SSHPath:      input.SSHPath,
-			Target:       host.Target,
-			User:         host.User,
-			Port:         host.Port,
-			IdentityFile: host.IdentityFile,
-			LimactlPath:  host.LimactlPath,
-			Home:         host.LimaHome,
-			Environment:  input.Environment,
-			WaitDelay:    0,
-		})
+		svc, err := remoteHostServices(input, host)
 		if err != nil {
-			return nil, fmt.Errorf("host %q: %w", host.Name, err)
+			return nil, err
 		}
 
-		// Remote exec is owned by the transport; Path/Home stay empty and
-		// normalizeDefaultServiceOptions fills harmless defaults. The
-		// environment rides on the SSH transport, not on these options.
-		svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
-			Path:         "",
-			Home:         "",
-			Timeout:      input.Timeout,
-			StartTimeout: input.StartTimeout,
-			Environment:  nil,
-			Transport:    transport,
-		})
-
-		remotes[host.Name] = limaProvider.HostServices{
-			Host: svc, Instance: svc, Disk: svc, Network: svc, Snapshot: svc,
-		}
+		remotes[host.Name] = svc
 	}
 
 	return &limaProvider.Client{
 		Local: limaProvider.HostServices{
 			Host: local, Instance: local, Disk: local, Network: local, Snapshot: local,
 		},
-		Remotes: remotes,
+		Remotes:        remotes,
+		DefaultTimeout: input.DefaultTimeout,
+		NamePrefix:     input.NamePrefix,
 	}, nil
+}
+
+// remoteHostServices builds the SSH transport and Lima service for a declared
+// remote host. Remote exec is owned by the transport; Path stays empty (the
+// transport runs limactl remotely) and Home carries the host's configured
+// LIMA_HOME, so the apply-time socket-path guard measures the same budget the
+// transport passes to the remote via LIMA_HOME. An empty value falls back to
+// the library default — the control machine's ~/.lima — which may differ from
+// the remote's own default; for such remotes the plan-time check, which reads
+// the remote's real home via limactl info, is the authoritative socket-path
+// guard. The environment rides on the SSH transport, not on the service
+// options.
+func remoteHostServices(
+	input limaProvider.FactoryInput, host limaProvider.HostConfig,
+) (limaProvider.HostServices, error) {
+	transport, err := lima.NewSSHTransport(lima.SSHTransportOptions{
+		SSHPath:      input.SSHPath,
+		Target:       host.Target,
+		User:         host.User,
+		Port:         host.Port,
+		IdentityFile: host.IdentityFile,
+		LimactlPath:  host.LimactlPath,
+		Home:         host.LimaHome,
+		Environment:  input.Environment,
+		WaitDelay:    0,
+	})
+	if err != nil {
+		return limaProvider.HostServices{}, fmt.Errorf("host %q: %w", host.Name, err)
+	}
+
+	svc := lima.NewDefaultServiceWith(lima.NewDefaultServiceOptions{
+		Path:         "",
+		Home:         host.LimaHome,
+		Timeout:      input.Timeout,
+		StartTimeout: input.StartTimeout,
+		Environment:  nil,
+		NamePrefix:   input.NamePrefix,
+		Transport:    transport,
+	})
+
+	return limaProvider.HostServices{Host: svc, Instance: svc, Disk: svc, Network: svc, Snapshot: svc}, nil
 }

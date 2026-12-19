@@ -693,7 +693,11 @@ func TestSSHTransportWorldWritable(t *testing.T) {
 	tmpDir := t.TempDir()
 	fakeSSH, _ := createFakeSSH(t, tmpDir, "echo \"list-output\"\n")
 
-	chmodErr := os.Chmod(fakeSSH, testWorldWritableFilePerm)
+	// Intentional world-writable perm: this test verifies that the SSH
+	// transport rejects world-writable binaries (ErrWorldWritableBinary). The
+	// perm is the test's subject, and gosec's file-permission rule targets
+	// production code.
+	chmodErr := os.Chmod(fakeSSH, testWorldWritableFilePerm) // #nosec G302
 	if chmodErr != nil {
 		t.Fatalf("failed to chmod fake ssh: %v", chmodErr)
 	}

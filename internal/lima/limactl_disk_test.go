@@ -205,6 +205,58 @@ func TestResizeDisk_ShrinkSentinel(t *testing.T) {
 	})
 }
 
+// TestResizeDisk_InUseSentinel verifies ResizeDisk wraps the limactl
+// in-use refusal — a disk held by a running instance — with ErrDiskInUse
+// so consumers match it via errors.Is, keeps the underlying CommandError
+// matchable through the dual-%w wrap, and leaves unrelated failures
+// unwrapped.
+func TestResizeDisk_InUseSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("in-use refusal wraps ErrDiskInUse", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\""+
+				"cannot resize disk `d` used by running instance `v`. Please stop the VM instance\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.ResizeDisk(t.Context(), "mydisk", 536870912)
+		if err == nil {
+			t.Fatal("ResizeDisk() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrDiskInUse) {
+			t.Errorf("ResizeDisk() error = %v, want ErrDiskInUse", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("ResizeDisk() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.ResizeDisk(t.Context(), "mydisk", 536870912)
+		if err == nil {
+			t.Fatal("ResizeDisk() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrDiskInUse) {
+			t.Errorf("ResizeDisk() error = %v, want no ErrDiskInUse", err)
+		}
+	})
+}
+
 // ── DeleteDisk ───────────────────────────────────────────────────────────────
 
 func TestDeleteDisk(t *testing.T) {
@@ -393,6 +445,77 @@ func TestIsDiskShrink(t *testing.T) {
 	t.Parallel()
 
 	testIsFunc(t, lima.IsDiskShrinkFunc, lima.ErrDiskShrink, "shrinking not supported")
+}
+
+// ── IsDiskInUse ─────────────────────────────────────────────────────────────
+
+// newCommandErrorWithReason builds a *lima.CommandError carrying the given
+// logrus-decorated fatal reason on stderr, mirroring testIsFunc's shape.
+func newCommandErrorWithReason(args []string, reason string) *lima.CommandError {
+	return &lima.CommandError{
+		Binary:   testLimactlBinary,
+		Stdout:   "",
+		Args:     args,
+		ExitCode: 1,
+		Stderr:   fmt.Sprintf(`time="2026-07-27T07:54:14+02:00" level=fatal msg="%s"`, reason),
+		Cause:    errTestExit,
+	}
+}
+
+// TestIsDiskInUse verifies the matcher covers both limactl in-use refusals —
+// the resize refusal for a disk held by a running instance (cmd/limactl/
+// disk.go) and the driver's disk-lock refusal on start (pkg/store/disk.go,
+// LockForInstance) — and rejects unrelated errors, including a CommandError
+// whose reason does not name a held disk.
+func TestIsDiskInUse(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "ErrDiskInUse sentinel",
+			err:  lima.ErrDiskInUse,
+			want: true,
+		},
+		{
+			name: "CommandError with resize refusal",
+			err: newCommandErrorWithReason([]string{testDiskSubcommand, "resize"},
+				"cannot resize disk `d` used by running instance `v`. Please stop the VM instance"),
+			want: true,
+		},
+		{
+			name: "CommandError with disk-lock refusal",
+			err: newCommandErrorWithReason([]string{"start", testInstanceName},
+				"in use by instance `other`"),
+			want: true,
+		},
+		{
+			name: "CommandError with unrelated reason",
+			err: newCommandErrorWithReason([]string{"start", testInstanceName},
+				"instance not found"),
+			want: false,
+		},
+		{
+			name: testErrNil,
+			err:  nil,
+			want: false,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := lima.IsDiskInUseFunc(testCase.err)
+			if got != testCase.want {
+				t.Errorf("IsDiskInUse() = %v, want %v", got, testCase.want)
+			}
+		})
+	}
 }
 
 // ── Disk.InUse ───────────────────────────────────────────────────────────────

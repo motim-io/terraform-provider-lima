@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/motim/terraform-provider-lima/internal/helpers"
 	"github.com/motim/terraform-provider-lima/internal/lima"
@@ -28,6 +29,7 @@ func TestCreateInstance(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
 		YAML: []byte("cpus: 2\nmemory: 4GiB\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
@@ -73,6 +75,7 @@ func TestCreateInstance_Error(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -82,6 +85,108 @@ func TestCreateInstance_Error(t *testing.T) {
 	if err == nil {
 		t.Fatal("CreateInstance() expected error for failing limactl, got nil")
 	}
+}
+
+// TestCreateInstance_InUseSentinel verifies CreateInstance wraps a
+// disk-in-use refusal with ErrDiskInUse so consumers match it via errors.Is,
+// and keeps the underlying CommandError matchable through the dual-%w wrap.
+func TestCreateInstance_InUseSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+		"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"in use by instance `other`\"' >&2\nexit 1\n")
+
+	client := newTestController(t, fake)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
+		YAML: []byte("cpus: 2\nimages:\n" +
+			"  - location: https://example.com/image.qcow2\n" +
+			"    arch: x86_64\n" +
+			"    digest: sha256:abc123\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.CreateInstance(t.Context(), "test-instance", resolved)
+	if err == nil {
+		t.Fatal("CreateInstance() expected error, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrDiskInUse) {
+		t.Errorf("CreateInstance() error = %v, want ErrDiskInUse", err)
+	}
+
+	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+		t.Errorf("CreateInstance() error = %v, want the underlying CommandError still matchable", err)
+	}
+}
+
+// newCollisionConfig returns a resolved config that passes validateYAMLConfig
+// (non-empty with images) so the create-collision tests reach the limactl
+// invocation.
+func newCollisionConfig() *lima.ResolvedConfig {
+	return &lima.ResolvedConfig{
+		ConfigHash: "",
+		YAML: []byte("cpus: 2\nimages:\n" +
+			"  - location: https://example.com/image.qcow2\n" +
+			"    arch: x86_64\n" +
+			"    digest: sha256:abc123\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+}
+
+// TestCreateInstance_CollisionSentinel verifies CreateInstance wraps the
+// limactl name collision with ErrInstanceExists so consumers match it via
+// errors.Is, keeps the underlying CommandError matchable through the dual-%w
+// wrap, and leaves unrelated failures unwrapped.
+func TestCreateInstance_CollisionSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("collision wraps ErrInstanceExists", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance `x` already exists\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateInstance(t.Context(), "test-instance", newCollisionConfig())
+		if err == nil {
+			t.Fatal("CreateInstance() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("CreateInstance() error = %v, want ErrInstanceExists", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("CreateInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.CreateInstance(t.Context(), "test-instance", newCollisionConfig())
+		if err == nil {
+			t.Fatal("CreateInstance() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("CreateInstance() error = %v, want no ErrInstanceExists", err)
+		}
+	})
 }
 
 // TestCreateInstance_SocketPathTooLong verifies CreateInstance fails fast with
@@ -126,6 +231,117 @@ func TestCloneInstance_SocketPathTooLong(t *testing.T) {
 		"this-is-a-very-long-instance-name-that-exceeds-reasonable-limits", nil)
 	if !errors.Is(err, lima.ErrSocketPathTooLong) {
 		t.Fatalf("CloneInstance() error = %v, want ErrSocketPathTooLong", err)
+	}
+}
+
+// ── ValidateInstance ───────────────────────────────────────────────────────────
+
+// testValidateScript backs the ValidateInstance tests: `limactl validate`
+// receives the temp config path as $3 (after the --tty=false flag) and fails
+// when the config carries an unsupported vmType, mirroring Lima's authoritative
+// validator rejecting a bad vm_type.
+const testValidateScript = `
+if [ "$1" = "validate" ]; then
+	if grep -q "badvmtype" "$3"; then
+		echo "validation failed: unsupported vmType badvmtype" >&2
+		exit 1
+	fi
+	echo "config valid"
+	exit 0
+fi
+exit 0
+`
+
+// TestValidateInstance verifies ValidateInstance writes the resolved YAML to a
+// private temp file and runs `limactl validate` on it; a valid config exits 0.
+func TestValidateInstance(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testValidateScript)
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte("cpus: 2\nmemory: 4GiB\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err != nil {
+		t.Fatalf("ValidateInstance() error = %v", err)
+	}
+}
+
+// TestValidateInstance_Invalid verifies a config Lima rejects surfaces as a
+// wrapped error naming the validate operation.
+func TestValidateInstance_Invalid(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl", testValidateScript)
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte("vmType: badvmtype\n"),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err == nil {
+		t.Fatal("ValidateInstance() expected error for invalid config, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "validate instance") {
+		t.Errorf("ValidateInstance() error = %v, want it to name the validate operation", err)
+	}
+}
+
+// TestValidateInstance_NoConfig verifies a nil resolved config is a no-op:
+// there is nothing to validate.
+func TestValidateInstance_NoConfig(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{})
+
+	client := newTestController(t, fakeLimactl)
+
+	err := client.ValidateInstance(t.Context(), testVMName, nil)
+	if err != nil {
+		t.Fatalf("ValidateInstance() with nil config error = %v", err)
+	}
+}
+
+// TestValidateInstance_EmptyYAML verifies a non-nil resolved config with empty
+// YAML is a no-op.
+func TestValidateInstance_EmptyYAML(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{})
+
+	client := newTestController(t, fakeLimactl)
+
+	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
+		YAML:           []byte(""),
+		OverrideFlags:  nil,
+		SetExpressions: nil,
+	}
+
+	err := client.ValidateInstance(t.Context(), testVMName, resolved)
+	if err != nil {
+		t.Fatalf("ValidateInstance() with empty YAML error = %v", err)
 	}
 }
 
@@ -181,23 +397,195 @@ func TestIsInstanceProtected(t *testing.T) {
 	}
 }
 
+// ── IsInstanceExists ─────────────────────────────────────────────────────────
+
+// TestIsInstanceExists verifies the matcher covers both limactl collision
+// reasons — the plain refusal (cmd/limactl/start.go: instance `x` already
+// exists) and the create-path variant naming the instance dir (pkg/instance/
+// create.go: instance `x` already exists (`y`)) — and rejects unrelated
+// errors.
+func TestIsInstanceExists(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "ErrInstanceExists sentinel",
+			err:  lima.ErrInstanceExists,
+			want: true,
+		},
+		{
+			name: "CommandError with collision",
+			err: newCommandErrorWithReason([]string{testSubCommandCreate, "--name=x"},
+				"instance `x` already exists"),
+			want: true,
+		},
+		{
+			name: "CommandError with collision variant",
+			err: newCommandErrorWithReason([]string{testSubCommandCreate, "--name=x"},
+				"instance `x` already exists (`y`)"),
+			want: true,
+		},
+		{
+			name: "CommandError with unrelated instance reason",
+			err: newCommandErrorWithReason([]string{testSubCommandCreate, "--name=y"},
+				"instance not found"),
+			want: false,
+		},
+		{
+			name: testErrNil,
+			err:  nil,
+			want: false,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := lima.IsInstanceExistsFunc(testCase.err)
+			if got != testCase.want {
+				t.Errorf("IsInstanceExists() = %v, want %v", got, testCase.want)
+			}
+		})
+	}
+}
+
 // ── StartInstance ────────────────────────────────────────────────────────────
 
+// TestStartInstance verifies StartInstance passes the start timeout to
+// limactl via --timeout; a non-positive timeout omits the flag and keeps
+// Lima's own default.
 func TestStartInstance(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
+	tests := []struct {
+		name     string
+		timeout  time.Duration
+		wantFlag string
+	}{
+		{name: "with timeout", timeout: 10 * time.Minute, wantFlag: "--timeout=10m0s"},
+		{name: "zero timeout keeps Lima default", timeout: 0, wantFlag: ""},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			argsFile := filepath.Join(tmpDir, "argv.log")
+			fakeLimactl := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+				"printf '%s\\n' \"$*\" >> "+argsFile+"\necho instance started\n")
+
+			client := newTestController(t, fakeLimactl)
+
+			err := client.StartInstance(t.Context(), "test-instance", testCase.timeout)
+			if err != nil {
+				t.Fatalf("StartInstance() error = %v", err)
+			}
+
+			got, readErr := os.ReadFile(filepath.Clean(argsFile))
+			if readErr != nil {
+				t.Fatalf("read argv file: %v", readErr)
+			}
+
+			if testCase.wantFlag == "" {
+				if strings.Contains(string(got), "--timeout") {
+					t.Errorf("recorded argv = %q, want no --timeout flag", string(got))
+				}
+
+				return
+			}
+
+			if !strings.Contains(string(got), testCase.wantFlag) {
+				t.Errorf("recorded argv = %q, want containing %q", string(got), testCase.wantFlag)
+			}
+		})
+	}
+}
+
+// TestStartInstance_InUseSentinel verifies StartInstance wraps the driver's
+// disk-in-use refusal — an additional disk locked by another instance — with
+// ErrDiskInUse so consumers match it via errors.Is, and keeps the underlying
+// CommandError matchable through the dual-%w wrap.
+func TestStartInstance_InUseSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
 	tmpDir := t.TempDir()
-	fakeLimactl := helpers.CreateFakeCommand(t, tmpDir, "limactl", map[string]string{
-		"start": "instance started",
+	fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+		"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"in use by instance `other`\"' >&2\nexit 1\n")
+
+	client := newTestController(t, fake)
+
+	err := client.StartInstance(t.Context(), "test-instance", 0)
+	if err == nil {
+		t.Fatal("StartInstance() expected error, got nil")
+	}
+
+	if !errors.Is(err, lima.ErrDiskInUse) {
+		t.Errorf("StartInstance() error = %v, want ErrDiskInUse", err)
+	}
+
+	if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+		t.Errorf("StartInstance() error = %v, want the underlying CommandError still matchable", err)
+	}
+}
+
+// TestStartInstance_CollisionSentinel verifies StartInstance wraps the
+// limactl name collision — `limactl start` refuses when the instance already
+// exists (cmd/limactl/start.go) — with ErrInstanceExists so consumers match
+// it via errors.Is, keeps the underlying CommandError matchable through the
+// dual-%w wrap, and leaves unrelated failures unwrapped.
+func TestStartInstance_CollisionSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("collision wraps ErrInstanceExists", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance `x` already exists\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.StartInstance(t.Context(), "test-instance", 0)
+		if err == nil {
+			t.Fatal("StartInstance() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("StartInstance() error = %v, want ErrInstanceExists", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("StartInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
 	})
 
-	client := newTestController(t, fakeLimactl)
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
 
-	err := client.StartInstance(t.Context(), "test-instance")
-	if err != nil {
-		t.Fatalf("StartInstance() error = %v", err)
-	}
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFailingCommand(t, tmpDir, "limactl")
+
+		client := newTestController(t, fake)
+
+		err := client.StartInstance(t.Context(), "test-instance", 0)
+		if err == nil {
+			t.Fatal("StartInstance() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrInstanceExists) {
+			t.Errorf("StartInstance() error = %v, want no ErrInstanceExists", err)
+		}
+	})
 }
 
 // ── StopInstance ─────────────────────────────────────────────────────────────
@@ -233,6 +621,7 @@ func TestEditInstance(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("edited config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -280,6 +669,63 @@ func TestDeleteInstance(t *testing.T) {
 	}
 }
 
+// TestDeleteInstance_ProtectedSentinel verifies DeleteInstance wraps Lima's
+// protected-instance refusal — `limactl delete` refuses to delete a protected
+// instance (pkg/instance/delete.go) — with ErrInstanceProtected so consumers
+// match it via errors.Is, keeps the underlying CommandError matchable through
+// the dual-%w wrap, and leaves unrelated failures unwrapped.
+func TestDeleteInstance_ProtectedSentinel(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	t.Run("protected refusal wraps ErrInstanceProtected", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance is protected "+
+				"to prohibit accidental removal (Hint: use `limactl unprotect`)\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.DeleteInstance(t.Context(), "test-instance")
+		if err == nil {
+			t.Fatal("DeleteInstance() expected error, got nil")
+		}
+
+		if !errors.Is(err, lima.ErrInstanceProtected) {
+			t.Errorf("DeleteInstance() error = %v, want ErrInstanceProtected", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("DeleteInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+
+	t.Run("unrelated failure stays unwrapped", func(t *testing.T) {
+		t.Parallel()
+
+		tmpDir := t.TempDir()
+		fake := helpers.CreateFakeScriptCommand(t, tmpDir, "limactl",
+			"echo 'time=\"2026-12-09T10:00:00Z\" level=fatal msg=\"instance not found\"' >&2\nexit 1\n")
+
+		client := newTestController(t, fake)
+
+		err := client.DeleteInstance(t.Context(), "test-instance")
+		if err == nil {
+			t.Fatal("DeleteInstance() expected error, got nil")
+		}
+
+		if errors.Is(err, lima.ErrInstanceProtected) {
+			t.Errorf("DeleteInstance() error = %v, want no ErrInstanceProtected", err)
+		}
+
+		if _, ok := errors.AsType[*lima.CommandError](err); !ok {
+			t.Errorf("DeleteInstance() error = %v, want the underlying CommandError still matchable", err)
+		}
+	})
+}
+
 // ── EnableAutostart ──────────────────────────────────────────────────────────
 
 func TestEnableAutostart(t *testing.T) {
@@ -293,7 +739,7 @@ func TestEnableAutostart(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "login", true)
+	err := client.EnableAutostart(t.Context(), "test-instance", "login", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
@@ -312,12 +758,15 @@ func TestEnableAutostartFlags(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false)
+	err := client.EnableAutostart(t.Context(), "test-instance", "boot", false, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
 
-	want := []string{testAutostartSubcommand, "enable", "--condition=boot", "--keep-alive=false", testEditTargetName}
+	want := []string{
+		testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+		"--keep-alive=false", testEditTargetName,
+	}
 
 	got := readEditArgs(t, argsFile)
 	if !slices.Equal(got, want) {
@@ -337,16 +786,72 @@ func TestEnableAutostartEmptyConditionDefaults(t *testing.T) {
 
 	client := newTestController(t, fakeLimactl)
 
-	err := client.EnableAutostart(t.Context(), "test-instance", "", true)
+	err := client.EnableAutostart(t.Context(), "test-instance", "", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
 
-	want := []string{testAutostartSubcommand, "enable", "--condition=login", "--keep-alive=true", testEditTargetName}
+	want := []string{
+		testAutostartSubcommand, testAutostartEnableAction, "--condition=login",
+		testAutostartKeepAliveFlag, testEditTargetName,
+	}
 
 	got := readEditArgs(t, argsFile)
 	if !slices.Equal(got, want) {
 		t.Errorf("EnableAutostart() args = %#v, want %#v", got, want)
+	}
+}
+
+// TestEnableAutostartUser pins the F28 --user flag: `limactl autostart enable
+// --user=<u>` carries the macOS username when set and omits the flag when
+// empty (cmd/limactl/autostart.go: --user defaults to $USER, used only with
+// --condition=boot).
+func TestEnableAutostartUser(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		user string
+		want []string
+	}{
+		{
+			name: "user flag passed when set",
+			user: "bob",
+			want: []string{
+				testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+				testAutostartKeepAliveFlag, "--user=bob", testEditTargetName,
+			},
+		},
+		{
+			name: "user flag omitted when empty",
+			user: "",
+			want: []string{
+				testAutostartSubcommand, testAutostartEnableAction, testAutostartBootFlag,
+				testAutostartKeepAliveFlag, testEditTargetName,
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			fakeLimactl, argsFile := captureEditArgs(t, tmpDir)
+
+			client := newTestController(t, fakeLimactl)
+
+			err := client.EnableAutostart(t.Context(), "test-instance", "boot", true, test.user)
+			if err != nil {
+				t.Fatalf("EnableAutostart() error = %v", err)
+			}
+
+			got := readEditArgs(t, argsFile)
+			if !slices.Equal(got, test.want) {
+				t.Errorf("EnableAutostart() args = %#v, want %#v", got, test.want)
+			}
+		})
 	}
 }
 
@@ -445,6 +950,7 @@ func TestCloneInstance_WithConfig(t *testing.T) {
 	client := newTestController(t, fakeLimactl)
 
 	resolved := &lima.ResolvedConfig{
+		ConfigHash:     "",
 		YAML:           []byte("cloned config"),
 		OverrideFlags:  nil,
 		SetExpressions: nil,
@@ -1124,27 +1630,18 @@ func TestVerifyTemplate_ResolveError(t *testing.T) {
 	}
 }
 
-// testFakeBinaryPerm is the file permission for the fake binaries created in tests.
-const testFakeBinaryPerm = 0o755
-
 func TestListInstance_UnmatchedInstances(t *testing.T) {
 	helpers.SkipTestUnit(t)
 	t.Parallel()
 
 	tmpDir := t.TempDir()
 	// Create a custom fake that writes to stderr (not stdout).
-	binaryName := lima.TestLimactlBinary
-	binaryPath := filepath.Join(tmpDir, binaryName)
-
 	script := `#!/bin/sh
 echo "unmatched instances" >&2
 exit 1
 `
 
-	err := os.WriteFile(binaryPath, []byte(script), testFakeBinaryPerm)
-	if err != nil {
-		t.Fatalf("Write error: %v", err)
-	}
+	binaryPath := helpers.CreateFakeScriptCommand(t, tmpDir, lima.TestLimactlBinary, script)
 
 	client := lima.Controller{
 		Path:          binaryPath,
@@ -1159,7 +1656,7 @@ exit 1
 		Transport: nil,
 	}
 
-	_, err = client.ListInstance(context.Background(), "my-inst")
+	_, err := client.ListInstance(context.Background(), "my-inst")
 	if err == nil {
 		t.Fatal("ListInstance() expected error, got nil")
 	}
@@ -1236,6 +1733,7 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 
 	// YAML passes validateYAMLConfig (non-empty + images) but the binary fails.
 	resolved := &lima.ResolvedConfig{
+		ConfigHash: "",
 		YAML: []byte("cpus: 2\nimages:\n" +
 			"  - location: https://example.com/image.qcow2\n" +
 			"    arch: x86_64\n" +
@@ -1251,5 +1749,79 @@ func TestCreateInstance_RunWithStdinError(t *testing.T) {
 
 	if errors.Is(err, lima.ErrEmptyConfig) || errors.Is(err, lima.ErrInstanceRequiresImages) {
 		t.Errorf("CreateInstance() error = %v, want RunWithStdin error, not config validation", err)
+	}
+}
+
+// ── Test Image Selection ─────────────────────────────────────────────────────
+
+func TestTestImageForArch(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	cases := []struct {
+		goarch string
+		want   lima.InstanceImage
+	}{
+		{testGoArchAMD64, lima.InstanceImage{
+			Location:    lima.TestAlpineImageURLX8664,
+			Arch:        lima.ArchX86_64,
+			Digest:      lima.TestAlpineImageDigestX8664,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}},
+		{testGoArchARM64, lima.InstanceImage{
+			Location:    lima.TestAlpineImageURL,
+			Arch:        lima.ArchAARCH64,
+			Digest:      lima.TestAlpineImageDigest,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}},
+		{"ppc64le", lima.InstanceImage{ // unknown arch: aarch64 fallback
+			Location:    lima.TestAlpineImageURL,
+			Arch:        lima.ArchAARCH64,
+			Digest:      lima.TestAlpineImageDigest,
+			Variant:     "",
+			ArchVariant: "",
+			Kernel:      nil,
+			Initrd:      nil,
+		}},
+	}
+
+	for _, tc := range cases {
+		if got := testImageForArch(tc.goarch); got != tc.want {
+			t.Errorf("testImageForArch(%q) = %+v, want %+v", tc.goarch, got, tc.want)
+		}
+	}
+}
+
+// ── Host Edit Helpers ────────────────────────────────────────────────────────
+
+func TestHostEditVMType(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	if got := hostEditVMType("darwin"); got != lima.InstanceTypeVZ {
+		t.Errorf("hostEditVMType(darwin) = %q, want %q", got, lima.InstanceTypeVZ)
+	}
+
+	if got := hostEditVMType("linux"); got != "" {
+		t.Errorf("hostEditVMType(linux) = %q, want empty (host-native)", got)
+	}
+}
+
+func TestHostEditMountType(t *testing.T) {
+	helpers.SkipTestUnit(t)
+	t.Parallel()
+
+	if got := hostEditMountType("darwin"); got != lima.MountTypeReverseSSHFS {
+		t.Errorf("hostEditMountType(darwin) = %q, want %q", got, lima.MountTypeReverseSSHFS)
+	}
+
+	if got := hostEditMountType("linux"); got != "" {
+		t.Errorf("hostEditMountType(linux) = %q, want empty (host-native)", got)
 	}
 }

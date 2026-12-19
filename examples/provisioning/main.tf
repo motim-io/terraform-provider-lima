@@ -1,13 +1,13 @@
-# Exemplo de provisionamento e probes.
+# Provisioning and probes example.
 #
-#   - provision mode "system": script executado como root na primeira criação
-#   - provision mode "user": script executado como usuário padrão do guest
-#   - provision a partir de arquivo remoto (file.url + digest opcional)
-#   - provision mode "data": grava conteúdo em um arquivo do guest
-#   - probe de readiness que atrasa o "finish" até o serviço subir
+#   - provision mode "system": script run as root on first creation
+#   - provision mode "user": script run as the guest's default user
+#   - provision from a remote file (file.url + optional digest)
+#   - provision mode "data": writes content to a file in the guest
+#   - readiness probe that delays "finish" until the service is up
 #
-# Provisioners rodam uma única vez, na criação/edição da instância — não são
-# um executador por apply. Para rodar comandos a cada atualização, use
+# Provisioners run only once, on instance creation/edit - they are not
+# a per-apply executor. To run commands on every update, use
 # `lifecycle_command` (on_create / on_update).
 
 terraform {
@@ -31,7 +31,7 @@ resource "lima_instance" "provisioning_demo" {
 
   provision = [
     {
-      # Script de sistema: roda como root antes do usuário.
+      # System script: runs as root before the user.
       mode   = "system"
       script = <<-EOT
         #!/bin/sh
@@ -41,7 +41,7 @@ resource "lima_instance" "provisioning_demo" {
       EOT
     },
     {
-      # Script de usuário: roda como o usuário padrão do guest.
+      # User script: runs as the guest's default user.
       mode   = "user"
       script = <<-EOT
         #!/bin/sh
@@ -51,7 +51,7 @@ resource "lima_instance" "provisioning_demo" {
       EOT
     },
     {
-      # Arquivo remoto com verificação de integridade opcional.
+      # Remote file with optional integrity verification.
       mode = "system"
       file = {
         url    = "https://example.com/scripts/setup.sh"
@@ -59,7 +59,7 @@ resource "lima_instance" "provisioning_demo" {
       }
     },
     {
-      # Grava conteúdo direto em um arquivo do guest.
+      # Writes content directly to a file in the guest.
       mode      = "data"
       content   = "server {\n    listen 8080;\n}\n"
       path      = "/etc/nginx/http.d/app.conf"
@@ -70,13 +70,13 @@ resource "lima_instance" "provisioning_demo" {
   probes = [
     {
       mode        = "readiness"
-      description = "nginx respondendo na porta 80"
+      description = "nginx responding on port 80"
       script      = <<-EOT
         #!/bin/sh
         timeout 60 sh -c 'until wget -q -O /dev/null http://127.0.0.1:80/; do sleep 2; done'
       EOT
       hint        = <<-EOT
-        O nginx ainda não respondeu. Verifique com:
+        nginx has not responded yet. Check with:
           limactl shell tf-lima-example-provisioning-demo
       EOT
     },
@@ -84,6 +84,6 @@ resource "lima_instance" "provisioning_demo" {
 }
 
 output "provisioning_demo_status" {
-  description = "Status da instância após o provisionamento."
+  description = "Status of the instance after provisioning."
   value       = lima_instance.provisioning_demo.status
 }

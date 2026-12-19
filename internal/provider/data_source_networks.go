@@ -88,9 +88,7 @@ func (d *networksDataSource) Configure(
 
 // Read reads the live network list.
 func (d *networksDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.client == nil {
-		resp.Diagnostics.AddError("Provider Not Configured", "The Lima provider was not configured.")
-
+	if !requireConfiguredClient(d.client, &resp.Diagnostics) {
 		return
 	}
 

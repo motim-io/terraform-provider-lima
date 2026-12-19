@@ -26,8 +26,9 @@ import (
 // The framework provides one plan-modifier interface per attribute type, so
 // one type is defined per used type (String, Bool, List, Map, Object); the
 // logic is identical. Attributes that must keep replacing on null transitions
-// (name, host — identity — and source — create-only provisioning input) keep
-// the plain RequiresReplace modifier.
+// (host — identity — and source — create-only provisioning input) keep the
+// plain RequiresReplace modifier; name changes rename the instance in place
+// (Update's applyRename), so attrName carries no modifier.
 const replaceOnRealChangeDescription = "replaces the resource only when this attribute changes between two known values"
 
 // replaceOnRealChangeString is the planmodifier.String variant.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -206,17 +207,7 @@ func TestAccNetworkIsolation(t *testing.T) {
 
 	// ── 2. Create VMs on each network ─────────────────────────────────────
 	vmCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestDiskSize
@@ -257,17 +248,7 @@ func testTypedConfig(t *testing.T, svc *lima.Service) {
 	t.Helper()
 
 	typedCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.TestLargeDiskSize
@@ -275,7 +256,7 @@ func testTypedConfig(t *testing.T, svc *lima.Service) {
 
 	name := "tf-lima-instance-" + randomSuffix()
 
-	err := svc.CreateInstance(t.Context(), name, typedCfg)
+	_, err := svc.CreateInstance(t.Context(), name, typedCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(typed config) error = %v", err)
 	}
@@ -301,7 +282,7 @@ func testLocalTemplate(t *testing.T, svc *lima.Service) {
 		cfg.Template = templatePath
 	})
 
-	err = svc.CreateInstance(t.Context(), name, templateCfg)
+	_, err = svc.CreateInstance(t.Context(), name, templateCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(template) error = %v", err)
 	}
@@ -314,22 +295,12 @@ func testLimaTemplate(t *testing.T, svc *lima.Service) {
 
 	limaCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
 		cfg.Template = lima.TestTemplateName
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 	})
 
 	name := "tf-lima-instance-" + randomSuffix()
 
-	err := svc.CreateInstance(t.Context(), name, limaCfg)
+	_, err := svc.CreateInstance(t.Context(), name, limaCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(lima template) error = %v", err)
 	}
@@ -338,20 +309,16 @@ func testLimaTemplate(t *testing.T, svc *lima.Service) {
 }
 
 func buildAlpineTemplateContent() string {
-	alpineURL := "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/" +
-		"nocloud_alpine-3.23.4-aarch64-uefi-cloudinit-r0.qcow2"
-	alpineDigest := "sha512:" +
-		"737b0eb365944ffcf6da477c059c105bbde222942fd5a8380c07db088365b18dbc60a0" +
-		"f2824ea9a3904d57e194e0d05a7074302c3ebc104d0aecb6ddc6ffd91c"
+	image := testImage()
 
 	return fmt.Sprintf(`
 cpus: 4
 memory: 8GiB
 images:
   - location: %s
-    arch: aarch64
+    arch: %s
     digest: %s
-`, alpineURL, alpineDigest)
+`, image.Location, image.Arch, image.Digest)
 }
 
 // ── Acceptance Test: ApplyOverrides with ContainerdMode ──────────────────────
@@ -368,24 +335,14 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	baseCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
 	// ── 1. Create instance ────────────────────────────────────────────────
-	err := svc.CreateInstance(t.Context(), instanceName, baseCfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, baseCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -398,7 +355,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(true), User: nil, Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, systemCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, systemCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(containerd=system) error = %v", err)
 	}
@@ -408,7 +365,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: nil, User: new(true), Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, userCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, userCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(containerd=user) error = %v", err)
 	}
@@ -418,7 +375,7 @@ func TestAccApplyOverridesContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, noneCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, noneCfg)
 	if err != nil {
 		t.Fatalf("EditInstance(containerd=off) error = %v", err)
 	}
@@ -1005,23 +962,13 @@ func TestAccServiceRenameInstance(t *testing.T) {
 	currentName := oldName
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), oldName, cfg)
+	_, err := svc.CreateInstance(t.Context(), oldName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1055,23 +1002,13 @@ func TestAccServiceProtectInstance(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1121,23 +1058,13 @@ func TestAccServiceAutostart(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1145,7 +1072,7 @@ func TestAccServiceAutostart(t *testing.T) {
 	// Register cleanup immediately — a failure mid-test still deletes.
 	registerInstanceCleanup(t, svc, &instanceName)
 
-	err = svc.EnableAutostart(t.Context(), instanceName, "login", true)
+	err = svc.EnableAutostart(t.Context(), instanceName, "login", true, "")
 	if err != nil {
 		t.Fatalf("EnableAutostart() error = %v", err)
 	}
@@ -1265,23 +1192,13 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 	svc := accService(t)
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1293,7 +1210,7 @@ func TestAccServiceWithKeyedLock(t *testing.T) {
 
 	cloneName := "tf-lima-clone-" + suffix
 
-	err = svcWithLock.CloneInstance(t.Context(), instanceName, cloneName, nil)
+	_, err = svcWithLock.CloneInstance(t.Context(), instanceName, cloneName, nil)
 	if err != nil {
 		t.Fatalf("CloneInstance() with KeyedLock error = %v", err)
 	}
@@ -1321,23 +1238,13 @@ func TestAccVerifyTemplate(t *testing.T) {
 	svc := accService(t)
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1429,6 +1336,46 @@ func TestAccServiceDeleteNetworkKeyedLock(t *testing.T) {
 	}
 }
 
+// ── Acceptance Test: Bridged Network Without Gateway ─────────────────────────
+
+// TestAccNetworkBridgedWithoutGateway proves the only gateway-less mode
+// works end-to-end: bridged requires an interface and rejects a gateway
+// (validateNetworkModeCombination), and Lima accepts the create with no
+// gateway. en0 matches Lima's own default bridged network (DefaultConfig).
+func TestAccNetworkBridgedWithoutGateway(t *testing.T) {
+	helpers.SkipTestAcc(t)
+	t.Parallel()
+
+	svc := accService(t)
+
+	networkName := "tf-lima-network-" + randomSuffix()
+
+	err := svc.CreateNetwork(t.Context(), networkName, lima.NetworkModeCreateBridged, "", "en0")
+	if err != nil {
+		t.Fatalf("CreateNetwork() bridged without gateway error = %v", err)
+	}
+
+	// Register cleanup immediately — the body then checks the live state.
+	registerNetworkCleanup(t, svc, &networkName)
+
+	net, err := svc.ListNetwork(t.Context(), networkName)
+	if err != nil {
+		t.Fatalf("ListNetwork() error = %v", err)
+	}
+
+	if net.Mode != lima.NetworkModeCreateBridged {
+		t.Errorf("ListNetwork() mode = %q, want %q", net.Mode, lima.NetworkModeCreateBridged)
+	}
+
+	if net.Gateway != "" {
+		t.Errorf("ListNetwork() gateway = %q, want empty", net.Gateway)
+	}
+
+	if net.Interface != "en0" {
+		t.Errorf("ListNetwork() interface = %q, want %q", net.Interface, "en0")
+	}
+}
+
 // ── Acceptance Test: Service DeleteDisk with KeyedLock ───────────────────────
 
 // TestAccServiceDeleteDiskKeyedLock verifies DeleteDisk with KeyedLock.
@@ -1485,23 +1432,13 @@ func TestAccServiceDeleteInstanceKeyedLock(t *testing.T) {
 	svc := accService(t)
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1587,24 +1524,14 @@ func TestAccServiceApplyOverridesContainerd(t *testing.T) {
 
 	// Test with containerd user.
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = "10GiB"
 		cfg.Containerd = &lima.ContainerdConfig{System: nil, User: new(true), Archives: nil}
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(containerd=user) error = %v", err)
 	}
@@ -1631,23 +1558,13 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 	instanceName := "tf-lima-instance-" + suffix
 
 	cfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestDiskSize
 		cfg.Disk = lima.TestLargeMemorySize
 	})
 
-	err := svc.CreateInstance(t.Context(), instanceName, cfg)
+	_, err := svc.CreateInstance(t.Context(), instanceName, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance() error = %v", err)
 	}
@@ -1659,7 +1576,7 @@ func TestAccServiceEditContainerdMode(t *testing.T) {
 		cfg.Containerd = &lima.ContainerdConfig{System: new(true), User: nil, Archives: nil}
 	})
 
-	err = svc.EditInstance(t.Context(), instanceName, editCfg)
+	_, err = svc.EditInstance(t.Context(), instanceName, editCfg)
 	if err != nil {
 		t.Fatalf("EditInstance() error = %v", err)
 	}
@@ -2160,7 +2077,7 @@ func createTestNetwork(t *testing.T, svc *lima.Service, name, subnet string) {
 func createTestInstance(t *testing.T, svc *lima.Service, name string, cfg *lima.InstanceConfig) {
 	t.Helper()
 
-	err := svc.CreateInstance(t.Context(), name, cfg)
+	_, err := svc.CreateInstance(t.Context(), name, cfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
@@ -2189,23 +2106,13 @@ func createVMInstance(t *testing.T, svc *lima.Service, name string) {
 	t.Helper()
 
 	vmCfg := newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 2
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.TestLargeDiskSize
 	})
 
-	err := svc.CreateInstance(t.Context(), name, vmCfg)
+	_, err := svc.CreateInstance(t.Context(), name, vmCfg)
 	if err != nil {
 		t.Fatalf("CreateInstance(%s) error = %v", name, err)
 	}
@@ -2221,12 +2128,12 @@ func editVMInstance(t *testing.T, svc *lima.Service, name string) {
 		cfg.CPUs = 4
 		cfg.Memory = lima.TestSmallDiskSize
 		cfg.Disk = lima.TestExtraLargeDiskSize
-		cfg.VMType = lima.InstanceTypeVZ
-		cfg.MountType = lima.MountTypeReverseSSHFS
+		cfg.VMType = hostEditVMType(runtime.GOOS)
+		cfg.MountType = hostEditMountType(runtime.GOOS)
 		cfg.Containerd = &lima.ContainerdConfig{System: new(false), User: new(false), Archives: nil}
 	})
 
-	err := svc.EditInstance(t.Context(), name, editCfg)
+	_, err := svc.EditInstance(t.Context(), name, editCfg)
 	if err != nil {
 		t.Logf("EditInstance(%s) error = %v (continuing)", name, err)
 	}

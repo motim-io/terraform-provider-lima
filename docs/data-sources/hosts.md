@@ -19,3 +19,10 @@ Returns the host names configured in the provider, for driving `for_each` across
 
 - `names` (List of String) All host names, including the implicit local host.
 - `remote_names` (List of String) Declared remote host names only.
+
+## Mutability
+
+| Attribute | Mutability |
+| --- | --- |
+| names | Read-only (data source) |
+| remote_names | Read-only (data source) |

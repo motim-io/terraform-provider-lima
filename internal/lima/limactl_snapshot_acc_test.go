@@ -54,17 +54,7 @@ func newSnapshotTestConfig(vmType lima.InstanceType) *lima.InstanceConfig {
 	falseVal := false
 
 	return newTestInstanceConfig(func(cfg *lima.InstanceConfig) {
-		cfg.Images = []lima.InstanceImage{
-			{
-				Location:    lima.TestAlpineImageURL,
-				Arch:        lima.ArchAARCH64,
-				Digest:      lima.TestAlpineImageDigest,
-				Variant:     "",
-				ArchVariant: "",
-				Kernel:      nil,
-				Initrd:      nil,
-			},
-		}
+		cfg.Images = []lima.InstanceImage{testImage()}
 		cfg.CPUs = 1
 		cfg.Memory = lima.TestMemorySize
 		cfg.Disk = lima.TestDiskSize
@@ -200,6 +190,7 @@ func deleteSnapshotAndVerify(t *testing.T, svc *lima.Service, instanceName, snap
 // sentinel error with a QEMU hint.
 func TestAccSnapshotUnsupportedOnVZ(t *testing.T) {
 	helpers.SkipTestAcc(t)
+	requireVZ(t)
 	t.Parallel()
 
 	svc := accService(t)
