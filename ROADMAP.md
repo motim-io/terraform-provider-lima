@@ -40,6 +40,15 @@ Unblocking paths are deliberately not proposed.
 
 High/medium value, low effort — quick wins.
 
+- **Audit 2026-12-19 remediation** — 29 validated findings (1 CRITICAL, 15 MEDIUM,
+  13 LOW); see `docs/superpowers/specs/2026-12-19-audit-design.md` and
+  `docs/superpowers/plans/2026-12-19-audit.md`. Top low-effort quick wins: fix the
+  CRITICAL Windows binary-safety rejection (A4-C1 — advertised Windows support is
+  non-functional); align the registry identity to `motim-io` (A6-M1 — every example
+  fails `tofu init` post-publication); wire the clone path's side effects + `--set`
+  (A4-M1/M2); fix the size-handling decimal/binary split (A5-M1 — silent ~7% memory
+  shrink on edit). Full task breakdown in the plan.
+
 _The first **Next** item — in-place edits for `mounts`, `port_forwards`,
 `additional_disks` with drift reconciliation — shipped 2026-12-08 (see Done)._
 
